@@ -62,6 +62,11 @@ onBeforeUnmount(() => clearInterval(timer));
       <p v-if="!rows.length && !error">暂无消息</p>
       <article v-for="n in rows" :key="n.id" :class="{ unread: !n.seen }">
         <p>{{ n.body }}</p>
+        <a
+          v-if="/广场帖子#(\d+)/.test(n.body)"
+          :href="'/?forumPost=' + n.body.match(/广场帖子#(\d+)/)[1]"
+          >查看广场内容</a
+        >
         <small>{{
           new Date(n.created).toLocaleString("zh-CN", { hour12: false })
         }}</small>

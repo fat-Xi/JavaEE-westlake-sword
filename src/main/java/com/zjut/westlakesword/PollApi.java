@@ -49,7 +49,7 @@ public class PollApi {
     if ("ADMIN".equals(auth.role(s))) auth.admin(s);
     else auth.approved(s, id);
     var rows = store.db.queryForList(
-      "SELECT * FROM polls WHERE event_id=? ORDER BY id DESC",
+      "SELECT * FROM polls WHERE event_id=?" + ("ADMIN".equals(auth.role(s)) ? "" : " AND (release_mode<>'MANUAL' OR enabled=TRUE)") + " ORDER BY id DESC",
       id
     );
     for (var row : rows) {

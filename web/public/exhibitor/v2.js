@@ -96,7 +96,7 @@ setInterval(() => {
     scrollY < 250
   )
     moveSlide(1);
-}, 5500);
+}, 3500);
 function selectDetail(n) {
   detailTab = n;
   const m = page === "preview" ? editor : active();

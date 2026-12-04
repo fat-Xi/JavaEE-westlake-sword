@@ -16,7 +16,13 @@ public class AiApi {
 
   record Ask(String question) {}
 
-  record PlatformAsk(String question, Long eventId) {}
+  record Turn(String question, String answer) {}
+
+  record PlatformAsk(String question, Long eventId, List<Turn> history) {
+    PlatformAsk(String question, Long eventId) {
+      this(question, eventId, List.of());
+    }
+  }
 
   record Reply(
     String mode,
@@ -24,7 +30,8 @@ public class AiApi {
     List<AiKnowledge.Source> sources,
     String notice,
     String model,
-    String replyId
+    String replyId,
+    List<String> suggestions
   ) {
     Reply(
       String mode,
@@ -33,7 +40,7 @@ public class AiApi {
       String notice,
       String model
     ) {
-      this(mode, answer, sources, notice, model, null);
+      this(mode, answer, sources, notice, model, null, List.of());
     }
   }
 
@@ -130,7 +137,21 @@ public class AiApi {
 
   @PostMapping("/ai/ask")
   public Reply platformAsk(@RequestBody PlatformAsk ask, HttpSession s) {
-    return respond(ask.eventId(), ask.question(), s);
+    String question = Store.word(ask.question(), 500, "问题");
+    // 仅取当前会议最近三轮；历史是用户输入，不能当作业务事实或权限依据。
+    String context = "";
+    if (ask.history() != null) {
+      var turns = ask.history();
+      for (var t : turns.subList(Math.max(0, turns.size() - 3), turns.size())) {
+        if (t == null) continue;
+        context +=
+          "\n用户此前问题：" +
+          clip(t.question(), 120) +
+          "\n此前回答（仅帮助理解指代，不作为事实）：" +
+          clip(t.answer(), 250);
+      }
+    }
+    return respond(ask.eventId(), question, context, s);
   }
 
   private void access(Long id, HttpSession s) {
@@ -185,7 +206,8 @@ public class AiApi {
       reply.sources(),
       reply.notice(),
       reply.model(),
-      id
+      id,
+      reply.suggestions()
     );
   }
 
@@ -250,7 +272,81 @@ public class AiApi {
     );
   }
 
+  // 只推荐系统支持的参会服务问题；模型只排序，不允许臆造新功能。
+  private List<String> followups(String question, String answer, boolean useModel) {
+    var candidates = new LinkedHashSet<String>();
+    String text = question + " " + answer;
+    if (text.matches("(?s).*(报名|审核|资料).*")) candidates.addAll(
+      List.of(
+        "报名需要哪些资料？",
+        "在哪里查看报名审核进度？",
+        "审核通过后怎么签到？"
+      )
+    );
+    if (text.matches("(?s).*(签到|到场|票据).*")) candidates.addAll(
+      List.of(
+        "在哪里出示个人签到码？",
+        "如何查看我的签到记录？",
+        "重复签到会怎样？"
+      )
+    );
+    if (text.matches("(?s).*(议程|日程|推荐|冲突).*")) candidates.addAll(
+      List.of(
+        "如何把议程加入个人日程？",
+        "我的日程有没有时间冲突？",
+        "如何查看议程时间和地点？"
+      )
+    );
+    candidates.addAll(
+      List.of(
+        "在哪里查看我的报名记录？",
+        "如何修改个人兴趣标签？",
+        "如何查看个人日程？",
+        "会议资料在哪里查看？"
+      )
+    );
+    candidates.removeIf(q ->
+      q
+        .replaceAll("[？?。\\s]", "")
+        .equals(question.replaceAll("[？?。\\s]", ""))
+    );
+    var fallback = candidates.stream().limit(3).toList();
+    if (!useModel || !client.configured()) return fallback;
+    try {
+      var result = client.suggest(
+        "请根据本轮用户问题和回答，从候选中选择最相关的三个后续问题，只原样逐行输出问题，不回答它们。用户问题：" +
+          clip(question, 200) +
+          "\n回答：" +
+          clip(answer, 900),
+        List.of(
+          new AiKnowledge.Source(
+            "followups",
+            "service",
+            "系统支持的候选追问",
+            String.join("\n", candidates),
+            ""
+          )
+        )
+      );
+      var selected = new ArrayList<String>();
+      for (String q : candidates)
+        if (result.answer().contains(q)) selected.add(q);
+      if (selected.size() >= 3) return selected.stream().limit(3).toList();
+    } catch (RuntimeException e) {
+      LOG.debug("追问生成降级为业务建议");
+    }
+    return fallback;
+  }
+
+  private static String clip(String text, int max) {
+    return text == null ? "" : text.substring(0, Math.min(text.length(), max));
+  }
+
   private Reply respond(Long id, String input, HttpSession s) {
+    return respond(id, input, "", s);
+  }
+
+  private Reply respond(Long id, String input, String context, HttpSession s) {
     access(id, s);
     String question = Store.word(input, 500, "问题");
     long user = auth.id(s);
@@ -298,7 +394,13 @@ public class AiApi {
         );
         else {
           try {
-            var answer = client.answer(question, sources);
+            var answer = client.answer(
+              question +
+                (context.isBlank()
+                  ? ""
+                  : "\n以下仅用于理解追问，仍须以本次检索资料为准：" + context),
+              sources
+            );
             reply = answer.answerable()
               ? modelReply(answer, sources)
               : refused();
@@ -311,6 +413,16 @@ public class AiApi {
       // 长请求结束前重新检查资格，报名被撤销或会议关闭后不再返回资料。
       access(id, s);
       for (long event : additionalEventIds) eligible(event, s);
+      var suggestions = followups(question, reply.answer(), "model".equals(reply.mode()));
+      reply = new Reply(
+        reply.mode(),
+        reply.answer(),
+        reply.sources(),
+        reply.notice(),
+        reply.model(),
+        null,
+        suggestions
+      );
       return remember(reply, user, id, additionalEventIds, s);
     } finally {
       if (acquired) slots.release();

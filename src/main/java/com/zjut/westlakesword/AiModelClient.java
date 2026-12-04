@@ -71,6 +71,11 @@ public class AiModelClient {
     return answer(question, sources, false, "");
   }
 
+  /** 追问与业务回答分开，失败由调用方使用业务建议。 */
+  public Answer suggest(String question, List<AiKnowledge.Source> sources) {
+    return answer(question, sources, false, "只选择资料中的候选追问，逐行原样输出，不回答问题。");
+  }
+
   public Answer summarize(String question, List<AiKnowledge.Source> sources) {
     return answer(
       question,

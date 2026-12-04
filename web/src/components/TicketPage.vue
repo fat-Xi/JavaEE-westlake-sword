@@ -20,7 +20,11 @@ async function ticket() {
   await run(async () => {
     const t = await api(`/events/${eventId.value}/ticket`);
     token.value = t.token;
-    qr.value = await QRCode.toDataURL(t.token, { width: 240 });
+    qr.value = await QRCode.toDataURL(t.token, {
+      width: 480,
+      margin: 4,
+      errorCorrectionLevel: "H",
+    });
   });
 }
 let timer;

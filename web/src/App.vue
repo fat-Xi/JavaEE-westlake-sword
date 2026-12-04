@@ -16,6 +16,7 @@ import ExhibitorApp from "./components/ExhibitorApp.vue";
 import AiPage from "./components/AiPage.vue";
 import EventList from "./components/EventList.vue";
 import EventDetail from "./components/EventDetail.vue";
+import ForumPage from "./components/ForumPage.vue";
 import ProfilePage from "./components/ProfilePage.vue";
 import ProfileFields from "./components/ProfileFields.vue";
 import AdminPanel from "./components/AdminPanel.vue";
@@ -46,6 +47,7 @@ const mode = ref("login"),
     tags: "",
     avatar: "",
   });
+const forumTarget = ref({});
 const detailTab = ref("intro"),
   focusPost = ref(null);
 // 页面切换回顶部，聊天发送仅滚动聊天区，不滚动整页。
@@ -57,7 +59,10 @@ let pending = 0;
 // 四个角色的页面树独立，不用同一参会主页叠加后台按钮。
 const menus = {
   ADMIN: [["admin", "管理中心"]],
-  EXHIBITOR: [["exhibit", "展商工作台"]],
+  EXHIBITOR: [
+    ["exhibit", "展商工作台"],
+    ["topic", "热点广场"],
+  ],
   STAFF: [
     ["checkin", "签到工作台"],
     ["meetings", "会议执行信息"],
@@ -83,6 +88,13 @@ function home() {
     user.value && user.value.status !== "APPROVED"
       ? "mine"
       : nav.value[0]?.[0] || "login";
+}
+function showForum(postId = null, commentId = null, editId = null) {
+  const url = new URL(location.href);
+  url.searchParams.delete("forumPost");
+  history.replaceState(null, "", url.pathname + url.search);
+  forumTarget.value = { postId, commentId, editId };
+  page.value = "topic";
 }
 function can(code) {
   return user.value?.role === "ADMIN" || user.value?.perms?.includes(code);
@@ -171,15 +183,38 @@ provide("app", {
   search,
   detailTab,
   focusPost,
+  showForum,
 });
+function forumMessage(event) {
+  if (
+    event.origin !== location.origin ||
+    event.data?.type !== "forum-open-event"
+  )
+    return;
+  const id = Number(event.data.id);
+  if (Number.isInteger(id) && id > 0 && user.value?.role === "USER") open(id);
+}
+watch(
+  () => user.value?.id,
+  () => {
+    if (
+      user.value?.role === "USER" &&
+      new URLSearchParams(location.search).has("forumPost")
+    )
+      page.value = "topic";
+  },
+);
 onMounted(async () => {
   window.addEventListener("session-ended", resetSession);
+  window.addEventListener("message", forumMessage);
   try {
     await refresh();
     home();
     if (new URLSearchParams(location.search).get("page") === "mine")
       page.value = "mine";
     const shared = new URLSearchParams(location.search);
+    if (user.value.role === "USER" && shared.has("forumPost"))
+      page.value = "topic";
     if (
       user.value.role === "USER" &&
       user.value.status === "APPROVED" &&
@@ -212,13 +247,16 @@ watch(
   <AdminApp v-if="ready && user?.role === 'ADMIN'" />
   <ExhibitorApp
     v-else-if="
-      ready && user?.role === 'EXHIBITOR' && user.status === 'APPROVED'
+      ready &&
+      user?.role === 'EXHIBITOR' &&
+      user.status === 'APPROVED' &&
+      !['mine', 'topic'].includes(page)
     "
   />
   <div
     v-else
     :class="[
-      ['USER', 'STAFF'].includes(user?.role)
+      ['USER', 'STAFF', 'EXHIBITOR'].includes(user?.role)
         ? 'attendee-app'
         : !user
           ? 'auth-app'
@@ -237,7 +275,7 @@ watch(
           v-for="[key, label] in nav"
           :key="key"
           :class="{ active: page === key }"
-          @click="page = key"
+          @click="key === 'topic' ? showForum() : (page = key)"
         >
           {{ label }}
         </button>
@@ -337,13 +375,18 @@ watch(
         ><EventList v-if="page === 'events'" /><EventDetail
           v-else-if="page === 'detail'"
           :key="eventId"
-          :event-id="eventId" /><AiPage v-else-if="page === 'ai'" /><FeaturePage
-          v-else-if="['topic', 'ai'].includes(page)"
+          :event-id="eventId" /><AiPage v-else-if="page === 'ai'" /><ForumPage
+          v-else-if="page === 'topic'"
+          :target="forumTarget" /><FeaturePage
+          v-else-if="['ai'].includes(page)"
           :key="page"
           :name="page"
       /></template>
       <AdminPanel v-else-if="user.role === 'ADMIN'" />
-      <ExhibitorPanel v-else-if="user.role === 'EXHIBITOR'" />
+      <ForumPage
+        v-else-if="user.role === 'EXHIBITOR' && page === 'topic'"
+        :target="forumTarget"
+      /><ExhibitorPanel v-else-if="user.role === 'EXHIBITOR'" />
       <template v-else-if="user.role === 'STAFF'"
         ><CheckinPanel v-if="page === 'checkin' && can('checkin')" />
         <p v-else-if="page === 'checkin'" class="empty">

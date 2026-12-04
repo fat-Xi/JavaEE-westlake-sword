@@ -50,3 +50,6 @@ __pycache__/
 !.env.example
 *.sql.gz
 /*backup*.sql
+
+# Isolated load-test machine configuration
+/tools/loadtest/local-run.json

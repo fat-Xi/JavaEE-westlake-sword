@@ -97,8 +97,46 @@ public class Store {
       "INSERT INTO logs(user_id,action,detail) VALUES(?,?,?)",
       user,
       action,
-      String.valueOf(detail)
+      describe(action, String.valueOf(detail))
     );
+  }
+
+  // 保留原始编号，并为后续日志补充可读业务对象；不记录凭据或正文。
+  private String describe(String action, String detail) {
+    String table = null,
+      column = "title";
+    if (action.contains("问卷")) table = "surveys";
+    else if (action.contains("投票")) table = "polls";
+    else if (action.contains("会议") && action.contains("展商")) {
+      table = "exhibit_meetings";
+      column = "JSON_UNQUOTE(JSON_EXTRACT(payload,'$.title'))";
+    } else if (action.contains("议程") && !action.contains("签到")) table =
+      "talks";
+    else if (action.contains("活动")) table = "events";
+    if (table != null && detail.matches("[0-9]+")) {
+      var names = db.queryForList(
+        "SELECT " + column + " label FROM " + table + " WHERE id=?",
+        Long.parseLong(detail)
+      );
+      if (!names.isEmpty()) detail =
+        "对象#" + detail + " · " + names.get(0).get("label");
+    }
+    if (action.contains("核销") && detail.matches("[0-9]+:[0-9]+")) {
+      String[] ids = detail.split(":");
+      var rows = db.queryForList(
+        "SELECT t.title,u.name FROM attendance a JOIN talks t ON t.id=a.talk_id JOIN users u ON u.id=? WHERE a.id=?",
+        Long.parseLong(ids[1]),
+        Long.parseLong(ids[0])
+      );
+      if (!rows.isEmpty()) detail =
+        "签到场次#" +
+        ids[0] +
+        " · 议程：" +
+        rows.get(0).get("title") +
+        " · 参会者：" +
+        rows.get(0).get("name");
+    }
+    return detail.length() > 500 ? detail.substring(0, 500) : detail;
   }
 
   public void note(long user, String body) {

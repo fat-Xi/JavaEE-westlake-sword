@@ -2292,3 +2292,22 @@
     margin-right: 0;
   }
 }
+
+/* 首页会议卡片悬停保持原色。 */
+.attendee-app .activity-card:hover {
+  box-shadow: none;
+}
+.attendee-app .activity-cover:hover {
+  filter: none;
+}
+
+/* 使用每张卡片自己的色值，避免全局按钮悬停样式覆盖。 */
+.attendee-app .activity-cover { --cover-bg: linear-gradient(120deg, #394698, #877be4); }
+.attendee-app .activity-cover.cover-1 { --cover-bg: linear-gradient(120deg, #245d70, #6bbcb2); }
+.attendee-app .activity-cover.cover-2 { --cover-bg: linear-gradient(120deg, #574978, #b294c7); }
+.attendee-app .activity-card:nth-child(2n) .activity-cover { --cover-bg: linear-gradient(120deg, #075667, #4bbdb3); }
+.attendee-app button.activity-cover:hover:not(:disabled) { background: var(--cover-bg); color: white; border-color: transparent; }
+
+/* 个人记录导航较多时在侧栏内部滚动，统计区始终位于按钮前。 */
+@media(min-width:801px){.attendee-app .prototype-profile .personal-page>.tabs{max-height:calc(100vh - 135px);overflow-y:auto;scrollbar-width:thin}}
+@media(max-width:800px){.profile-social{width:100%;flex-basis:100%}}

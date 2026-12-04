@@ -30,6 +30,7 @@ public class Upgrade implements CommandLineRunner {
   }
 
   public void run(String... args) {
+    column("polls", "release_mode", "VARCHAR(10) NOT NULL DEFAULT 'AUTO'");
     column("polls", "heading", "VARCHAR(120) NOT NULL DEFAULT ''");
     column("events", "cover", "MEDIUMTEXT");
     column("events", "poster", "MEDIUMTEXT");

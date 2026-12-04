@@ -53,7 +53,8 @@ public class WebConfig implements WebMvcConfigurer {
                 "/api/password",
                 "/api/notes",
                 "/api/notes/read",
-                "/api/visits"
+                "/api/visits",
+                "/api/analytics/pulse"
               ).contains(uri)
             ) {
               auth.active(req.getSession());
@@ -77,6 +78,7 @@ public class WebConfig implements WebMvcConfigurer {
               if ("EXHIBITOR".equals(role)) {
                 boolean allowed =
                   uri.startsWith("/api/exhibitor/") ||
+                  uri.startsWith("/api/forum") ||
                   uri.startsWith("/api/requests") ||
                   (read &&
                     (uri.equals("/api/events") ||

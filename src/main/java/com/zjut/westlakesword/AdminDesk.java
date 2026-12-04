@@ -84,7 +84,7 @@ public class AdminDesk {
     d.put(
       "logs",
       store.db.queryForList(
-        "SELECT l.*,u.name actor FROM logs l LEFT JOIN users u ON u.id=l.user_id ORDER BY l.id DESC"
+        "SELECT l.*,u.name actor,u.role actor_role FROM logs l LEFT JOIN users u ON u.id=l.user_id ORDER BY l.id DESC"
       )
     );
     d.put(
@@ -110,6 +110,7 @@ public class AdminDesk {
         "SELECT j.*,u.name FROM joins j JOIN users u ON u.id=j.user_id ORDER BY j.id DESC"
       )
     );
+    d.put("forumPending",store.count("SELECT COUNT(*) FROM forum_posts WHERE status='PENDING' OR draft IS NOT NULL")+store.count("SELECT COUNT(*) FROM forum_reports WHERE status='PENDING'"));
     return d;
   }
 

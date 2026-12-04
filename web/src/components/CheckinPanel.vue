@@ -1,12 +1,14 @@
 <script setup>
 // 个人票据证明参会身份；工作人员选择的场次决定签到记在哪个议程。
 import { computed, inject, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { decodePhoto } from "../scan-photo";
 import { Html5Qrcode } from "html5-qrcode";
 import { api, time } from "../api";
 const { run, busy } = inject("app");
 const events = ref([]),
   eligible = ref(0),
   loading = ref(true),
+  photoInput = ref(null),
   token = ref(""),
   rows = ref([]);
 const scanning = ref(false),
@@ -148,10 +150,12 @@ async function camera() {
   await run(async () => {
     starting.value = true;
     try {
-      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia)
-        throw new Error(
-          "摄像头需要 HTTPS 或本机 localhost/127.0.0.1。手机直接访问电脑的 HTTP 局域网地址不能调用摄像头，可使用图片识别。",
-        );
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        photoInput.value?.click();
+        error.value =
+          "当前手机连接请使用系统相机拍摄个人签到码，拍照后自动识别签到。实时扫码需使用HTTPS。";
+        return;
+      }
       if (!canScan.value) throw new Error("请先选择正在签到的场次");
       cameras.value = await Html5Qrcode.getCameras();
       if (!cameras.value.length)
@@ -164,7 +168,9 @@ async function camera() {
       if (disposed) return;
       reader ||= new Html5Qrcode("qr-reader");
       await reader.start(
-        cameraId.value,
+        /Android|iPhone|iPad/i.test(navigator.userAgent)
+          ? { facingMode: "environment" }
+          : cameraId.value,
         {
           fps: 8,
           qrbox: (width, height) => {
@@ -208,19 +214,21 @@ async function image(event) {
   await run(async () => {
     try {
       if (
-        !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
-        file.size > 10 * 1024 * 1024
+        (file.type && !file.type.startsWith("image/")) ||
+        file.size > 25 * 1024 * 1024
       )
-        throw new Error("请选择10MB以内的PNG、JPEG或WebP二维码图片");
+        throw new Error("请选择25MB以内的照片或二维码图片（HEIC请转为JPEG）");
       if (!canScan.value) throw new Error("请先选择正在签到的场次");
       await stop();
       reader ||= new Html5Qrcode("qr-reader");
       let text;
       try {
-        text = await reader.scanFile(file, false);
+        text = await decodePhoto(file, (photo) =>
+          reader.scanFile(photo, false),
+        );
       } catch {
         throw new Error(
-          "图片中没有识别到清晰二维码，请上传完整的个人签到码图片。",
+          "未识别到二维码。请对准参会者的个人签到码，让二维码占照片中央一半以上，避免反光和模糊；也可直接选择下载的二维码原图。",
         );
       }
       await submit(text);
@@ -354,6 +362,20 @@ onBeforeUnmount(() => {
             {{ starting ? "正在打开摄像头…" : "开启摄像头扫码" }}</button
           ><button v-else @click="run(stop)">停止扫码</button>
         </div>
+        <button
+          :disabled="busy || !canScan || scanning"
+          @click="photoInput?.click()"
+        >
+          手机拍照扫码
+        </button>
+        <input
+          ref="photoInput"
+          type="file"
+          accept="image/*"
+          capture="environment"
+          hidden
+          @change="image"
+        />
         <div id="qr-reader" class="scan-reader"></div>
         <label
           >识别个人签到码图片<input

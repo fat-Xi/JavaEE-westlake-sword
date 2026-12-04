@@ -1,26 +1,67 @@
 <script setup>
 import { inject, ref, onMounted, computed } from "vue";
 import { api, roles, states, time, postedTime } from "../api";
+import ForumRecords from "./ForumRecords.vue";
 import ProfileFields from "./ProfileFields.vue";
 import PostList from "./PostList.vue";
-const { user, refresh, run, busy, message, open } = inject("app");
+const { user, refresh, run, busy, message, open, showForum } = inject("app");
 const profile = ref(null),
   tab = ref("profile"),
   joins = ref([]),
   subs = ref([]),
   plans = ref([]),
   notes = ref([]),
-  posts = ref([]);
-const records = computed(() =>
-  posts.value.filter(
-    (p) => p.kind === (tab.value === "comments" ? "COMMENT" : "WALL"),
-  ),
-);
+  posts = ref([]),
+  forum = ref({}),
+  commentSource = ref("all");
+const records = computed(() => {
+  if (tab.value === "wall") return posts.value.filter((p) => p.kind === "WALL");
+  const meeting = posts.value
+    .filter((p) => p.kind === "COMMENT")
+    .map((p) => ({
+      ...p,
+      source: "meeting",
+      author_nick: user.value.nick,
+      author_avatar: user.value.avatar,
+      author_role: user.value.role,
+    }));
+  const square = (forum.value.comments || []).map((c) => ({
+    ...c,
+    source: "forum",
+    event_title: c.title,
+    status: "APPROVED",
+    event_status: "OPEN",
+  }));
+  return [
+    ...(commentSource.value === "forum" ? [] : meeting),
+    ...(commentSource.value === "meeting" ? [] : square),
+  ].sort((a, b) => new Date(b.created) - new Date(a.created));
+});
+async function removeRecord(record) {
+  if (record.source === "forum") {
+    if (confirm("删除这条广场评论？"))
+      await act("/forum/comments/" + record.id, "DELETE");
+  } else await remove(record);
+}
+function openRecord(record) {
+  if (record.source === "forum") showForum(record.post_id, record.id);
+  else
+    open(
+      record.event_id,
+      tab.value === "comments" ? "comments" : "wall",
+      record.id,
+    );
+}
 const password = ref({ oldPassword: "", password: "" });
 async function load() {
   profile.value = await api("/profile");
   profile.value.avatar ||= "";
   notes.value = await api("/notes");
+  if (
+    ["USER", "EXHIBITOR"].includes(user.value.role) &&
+    user.value.status === "APPROVED"
+  )
+    forum.value = await api("/forum/mine");
   if (user.value.role === "USER" && user.value.status === "APPROVED") {
     [joins.value, subs.value, plans.value, posts.value] = await Promise.all([
       api("/joins"),
@@ -79,14 +120,20 @@ async function changePassword() {
 onMounted(() => run(load));
 </script>
 <template>
-  <div v-if="profile" :class="{ 'prototype-profile': user.role === 'USER' }">
-    <div v-if="user.role === 'USER'" class="profile-welcome">
+  <div
+    v-if="profile"
+    :class="{ 'prototype-profile': ['USER', 'EXHIBITOR'].includes(user.role) }"
+  >
+    <div
+      v-if="['USER', 'EXHIBITOR'].includes(user.role)"
+      class="profile-welcome"
+    >
       <span class="eyebrow">MY CONFERENCE SPACE</span>
       <h1>你好，{{ user.nick }}。</h1>
       <p>管理参会安排，也留住每一次交流。</p>
     </div>
     <section class="panel personal-page">
-      <div v-if="user.role !== 'USER'" class="profile-photo">
+      <div v-if="user.role === 'ADMIN'" class="profile-photo">
         <img
           class="avatar large"
           :src="profile.avatar || '/avatar.svg'"
@@ -117,6 +164,16 @@ onMounted(() => run(load));
         刷新资料与审核状态
       </button>
       <div class="tabs">
+        <div v-if="user.status === 'APPROVED'" class="profile-social">
+          <div>
+            <strong>{{ forum.summary?.likes || 0 }}</strong
+            ><span>累计获赞</span>
+          </div>
+          <div>
+            <strong>{{ forum.summary?.followers || 0 }}</strong
+            ><span>粉丝</span>
+          </div>
+        </div>
         <button
           v-for="[key, label] in [
             ['profile', user.role === 'USER' ? '个人资料' : '个人信息'],
@@ -130,6 +187,21 @@ onMounted(() => run(load));
                   ['wall', '我的签名'],
                 ]
               : []),
+            ...(user.status === 'APPROVED' &&
+            ['USER', 'EXHIBITOR'].includes(user.role)
+              ? [
+                  ...(user.role === 'EXHIBITOR'
+                    ? [['comments', '我的评论']]
+                    : []),
+                  ['forumPosts', '我的帖子'],
+                  ['forumLikes', '我的点赞'],
+                  ['forumSaves', '我的收藏'],
+                  ['forumFollows', '我的关注'],
+                  ['forumFollowers', '我的粉丝'],
+                  ['forumBlocks', '屏蔽作者'],
+                  ['forumHidden', '不感兴趣文章'],
+                ]
+              : []),
           ]"
           :key="key"
           :class="{ active: tab === key }"
@@ -139,6 +211,13 @@ onMounted(() => run(load));
         </button>
       </div>
       <div class="profile-body">
+        <ForumRecords
+          v-if="tab.startsWith('forum')"
+          :key="tab"
+          :mode="tab"
+          :data="forum"
+          @changed="run(load)"
+        />
         <template v-if="tab === 'profile'">
           <h2 v-if="user.role === 'USER'">个人资料</h2>
           <p v-if="user.role === 'USER'">
@@ -269,26 +348,68 @@ onMounted(() => run(load));
           <div class="row">
             <h2>
               {{ tab === "comments" ? "我的评论" : "我的签名" }} ·
-              {{ records.length }} 条
+              {{ records.length }}
+              条
             </h2>
             <button :disabled="busy" @click="run(load)">刷新发表记录</button>
           </div>
+          <div v-if="tab === 'comments'" class="comment-sources">
+            <button
+              v-for="[key, label] in [
+                ['all', '全部评论'],
+                ['meeting', '会议评论'],
+                ['forum', '广场评论'],
+              ]"
+              :key="key"
+              :class="{ active: commentSource === key }"
+              @click="commentSource = key"
+            >
+              {{ label }}
+            </button>
+          </div>
           <p class="muted">
-            这里保留你在各个会议发表的记录，包括已通过、待审核和已驳回的内容。
+            {{
+              tab === "comments"
+                ? "按来源查看会议评论与广场评论。"
+                : "查看会议签名及其审核状态。"
+            }}
           </p>
           <article
             v-for="record in records"
-            :key="record.id"
+            :key="(record.source || 'meeting') + record.id"
             class="row personal-record"
           >
             <div>
+              <div v-if="tab === 'comments'" class="record-author">
+                <img
+                  :src="record.author_avatar || '/avatar.svg'"
+                  alt="发布者头像"
+                />
+                <div>
+                  <strong>{{ record.author_nick }}</strong
+                  ><span
+                    v-if="record.author_role === 'EXHIBITOR'"
+                    class="record-role"
+                    >展商</span
+                  ><small>{{
+                    record.source === "forum"
+                      ? "原帖发布者 · 热点广场"
+                      : "会议评论发布者"
+                  }}</small>
+                </div>
+              </div>
               <h3>{{ record.event_title }}</h3>
+              <small v-if="tab === 'comments'">{{
+                record.source === "forum" ? "广场评论" : "会议评论"
+              }}</small>
               <span class="review-label" :class="record.status.toLowerCase()">{{
                 states[record.status]
               }}</span>
               <p
                 class="pre"
-                :class="record.kind === 'WALL' ? 'font-' + record.font : undefined"
+                :class="
+                  record.kind === 'WALL' ? 'font-' + record.font : undefined
+                "
               >
                 {{ record.body }}
               </p>
@@ -301,13 +422,7 @@ onMounted(() => run(load));
                 v-if="
                   record.event_status === 'OPEN' && record.status === 'APPROVED'
                 "
-                @click="
-                  open(
-                    record.event_id,
-                    tab === 'comments' ? 'comments' : 'wall',
-                    record.id,
-                  )
-                "
+                @click="openRecord(record)"
               >
                 查看原文
               </button>
@@ -318,7 +433,12 @@ onMounted(() => run(load));
               >
                 撤销审核
               </button>
-              <button v-else :disabled="busy" @click="remove(record)">
+              <button
+                v-else
+                class="soft-danger"
+                :disabled="busy"
+                @click="removeRecord(record)"
+              >
                 删除
               </button>
             </div>

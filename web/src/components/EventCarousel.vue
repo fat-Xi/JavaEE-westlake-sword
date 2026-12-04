@@ -35,7 +35,7 @@ onMounted(() => {
       props.slides.length > 1
     )
       move(1);
-  }, 5500);
+  }, 3500);
 });
 onBeforeUnmount(() => clearInterval(timer));
 </script>

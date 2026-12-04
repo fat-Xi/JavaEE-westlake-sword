@@ -61,6 +61,7 @@ async function run(work) {
 }
 async function load() {
   raw = await api("/admin/desk");
+  raw.analytics = await api("/admin/analytics");
   db.commentReports = raw.commentReports ?? [];
   db.users = raw.users.map((u) => ({
     ...u,
@@ -150,6 +151,8 @@ async function load() {
     }),
   ];
   db.logs = raw.logs.map((l) => ({
+    id: l.id,
+    role: roles[l.actor_role] || "历史账户",
     time: l.created,
     actor: l.actor || "历史账户",
     action: l.action,
@@ -488,3 +491,119 @@ setInterval(async () => {
   } catch {}
 }, 15000);
 start();
+
+// 管理员审核整份问卷，显示每题规则和全部选项。
+const surveyReviews = reviews;
+reviews = function () {
+  let html = surveyReviews();
+  for (const item of db.items.filter(
+    (i) => i.kind === "polls" && i.questions,
+  )) {
+    const marker = `<h3>${esc(item.body)}</h3>`;
+    html = html.replace(
+      marker,
+      marker +
+        item.questions
+          .map(
+            (q, n) =>
+              `<section class="feature"><h4>${n + 1}. ${esc(q.title)} · ${q.required ? "必填" : "选填"} · ${q.type === "MULTI" ? "多选" : "单选"}</h4><small>选择 ${q.min} 至 ${q.max} 项</small>${q.options.map((o, j) => `<p>${String.fromCharCode(65 + j)}. ${esc(o)}</p>`).join("")}</section>`,
+          )
+          .join(""),
+    );
+  }
+  return html;
+};
+
+let logCategory = "全部",
+  logActor = "全部",
+  logDay = "",
+  logPage = 1;
+function category(action) {
+  if (/广场/.test(action)) return "热点广场";
+  if (/签到|核销/.test(action)) return "签到服务";
+  if (/问卷|投票/.test(action)) return "投票问卷";
+  if (/报名/.test(action)) return "参会报名";
+  if (/评论|签名|提问|回答|问题|举报/.test(action)) return "内容互动";
+  if (/会议|活动|议程|直播|资料|附件/.test(action)) return "会议管理";
+  if (/登录|注册|密码|账户|账号|权限|个人/.test(action)) return "账户权限";
+  return "其他操作";
+}
+logs = function () {
+  const categories = [
+    "全部",
+    "热点广场",
+    "账户权限",
+    "会议管理",
+    "参会报名",
+    "签到服务",
+    "投票问卷",
+    "内容互动",
+    "其他操作",
+  ];
+  const actors = ["全部", ...new Set(db.logs.map((r) => r.actor))];
+  const rows = db.logs.filter(
+    (r) =>
+      (logCategory === "全部" || category(r.action) === logCategory) &&
+      (logActor === "全部" || r.actor === logActor) &&
+      (!logDay || new Date(r.time).toLocaleDateString("sv-SE") === logDay) &&
+      `${r.actor} ${r.action} ${r.target}`.includes(query),
+  );
+  const pages = Math.max(1, Math.ceil(rows.length / 20));
+  logPage = Math.min(logPage, pages);
+  return (
+    title(
+      "每一次操作，都有迹可循。",
+      "按业务分类、操作人和日期筛选，保留原始业务编号与真实操作时间。",
+    ) +
+    `<section class="panel"><div class="toolbar"><select aria-label="日志分类" onchange="logCategory=this.value;logPage=1;render()">${categories.map((c) => `<option ${logCategory === c ? "selected" : ""}>${c}</option>`).join("")}</select><select aria-label="操作人" onchange="logActor=this.value;logPage=1;render()">${actors.map((c) => `<option ${logActor === c ? "selected" : ""}>${esc(c)}</option>`).join("")}</select><input aria-label="日志日期" type="date" value="${logDay}" onchange="logDay=this.value;logPage=1;render()"><input aria-label="搜索日志" placeholder="搜索动作、对象或账号" value="${esc(query)}" onchange="query=this.value;logPage=1;render()"></div><p class="muted">匹配 ${rows.length} 条 · 每页20条 · 历史日志缺失的细节不会补造</p>${
+      rows
+        .slice((logPage - 1) * 20, logPage * 20)
+        .map(
+          (r) =>
+            `<article class="item"><div class="row"><strong>${esc(r.action)}</strong><span class="badge">${category(r.action)}</span></div><p>${esc(r.actor)} · ${esc(r.role)} · ${fmt(r.time)} · 日志#${r.id}</p><p class="muted">${esc(r.target || "无附加业务信息")}</p></article>`,
+        )
+        .join("") || empty("暂无符合条件的日志")
+    }<div class="row"><button ${logPage === 1 ? "disabled" : ""} onclick="logPage--;render()">上一页</button><span>${logPage} / ${pages}</span><button ${logPage === pages ? "disabled" : ""} onclick="logPage++;render()">下一页</button></div></section>`
+  );
+};
+const baseAnalyticsStats = stats;
+function duration(n) {
+  const seconds = Math.round(Number(n) || 0);
+  return Math.floor(seconds / 60) + "分" + (seconds % 60) + "秒";
+}
+function growth(value, previous, since, start) {
+  if (!since || new Date(since) > start) return "暂无完整基期";
+  if (Number(previous) === 0)
+    return Number(value) === 0 ? "持平" : "基期为0，无法计算";
+  return (
+    (((Number(value) - Number(previous)) / Number(previous)) * 100).toFixed(1) +
+    "%"
+  );
+}
+stats = function () {
+  const a = raw.analytics;
+  if (!a) return baseAnalyticsStats();
+  const e = a.engagement,
+    p = a.pvPeriods,
+    j = a.joins;
+  const previousStart = new Date();
+  previousStart.setHours(0, 0, 0, 0);
+  previousStart.setDate(previousStart.getDate() - 14);
+  const yearlyStart = new Date();
+  yearlyStart.setHours(0, 0, 0, 0);
+  yearlyStart.setFullYear(yearlyStart.getFullYear() - 1);
+  yearlyStart.setDate(yearlyStart.getDate() - 7);
+  return (
+    baseAnalyticsStats() +
+    `<section class="panel"><h2>访问与参与概览</h2><p class="muted">访问会话及活跃时长从 ${esc(e.since || "本次启用")} 开始采集；页面可见且最近60秒有操作才计时，每15秒采样。会话超过30分钟无采样后重新计算，多标签页分别计算。</p><div class="metrics">${metric("今日访问会话", a.today.visits, "今日去重账号 " + a.today.visitors)}${metric("近期活跃账号", a.online, "最近45秒采样，非精确在线人数")}${metric("平均活跃访问时长", duration(e.average), "共 " + e.visits + " 个实测会话")}${metric("累计活跃时长", duration(e.seconds), "不含隐藏及长时间无操作")}</div></section><section class="panel"><h2>完整7天浏览对比</h2><p>统计截至昨日，避免拿今日未完成的数据比较。</p><div class="metrics">${metric("最近7天PV", p.current, "上一周期 " + p.previous)}${metric("较前7天环比", growth(p.current, p.previous, p.since, previousStart), "相邻两个完整7天")}${metric("去年同期同比", growth(p.current, p.yearly, p.since, yearlyStart), "去年对应7个自然日")}</div></section><div class="grid"><section class="panel"><h2>参会报名</h2><div class="metrics">${metric("申请记录", j.total)}${metric("已通过", j.approved)}${metric("待审核", j.pending)}${metric("已驳回", j.rejected)}</div></section><section class="panel"><h2>签到与问卷</h2><div class="metrics">${metric("核销人次", a.attendance.marks)}${metric("签到去重账号", a.attendance.people)}${metric("已审核问卷", a.surveys.questionnaires)}${metric("问卷提交份数", a.surveys.submissions)}</div></section><section class="panel"><h2>角色访问分布</h2>${a.roles.map((r) => `<div class="row"><strong>${roles[r.role] || esc(r.role)}</strong><span>${r.visits} 会话 · ${r.visitors} 账号 · 平均${duration(r.average)}</span></div>`).join("") || empty("尚无访问采样")}</section><section class="panel"><h2>近7天实测访问</h2>${a.recentVisits.map((r) => `<div class="row"><strong>${esc(r.day)}</strong><span>${r.visits} 会话 · ${r.visitors} 账号 · 平均${duration(r.average)}</span></div>`).join("") || empty("尚无访问采样")}</section></div>`
+  );
+};
+
+const forumAdminRender=render;
+render=function(){forumAdminRender();if(page==='forum')$('#app').innerHTML='<iframe src="/forum/index.html?view=admin" title="广场管理" style="width:100%;height:85vh;min-height:800px;border:0"></iframe>';};
+
+const forumOverviewStats=stats;
+stats=function(){const f=raw.analytics?.forum;return forumOverviewStats()+(f?`<section class="panel"><h2>热点广场</h2><div class="metrics">${metric('公开帖子',f.posts)}${metric('发帖账号',f.authors)}${metric('公开评论',f.comments)}${metric('点赞',f.likes)}${metric('待处理举报',f.pending_reports)}</div><button onclick="go('forum')">进入广场管理</button></section>`:'');};
+
+const beforeForumPending=pending;
+pending=function(key){return key==='forum'?(raw.forumPending||0):beforeForumPending(key);};

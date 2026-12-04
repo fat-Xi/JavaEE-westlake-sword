@@ -1,3 +1,7 @@
+> 当前版本与启动、账号、数据迁移说明以 [开发交接.md](开发交接.md) 顶部为准。本次新增热点广场并调整问卷、AI、扫码、日志和看板；下方早期章节中的占位功能、旧密码、旧测试命令为历史记录。提交时间见开发交接顶部。
+
+> 2026-12-04：热点广场H01-H22已接入真实业务，入口、权限和统计口径见 [热点广场交接](docs/forum-update.md)。
+
 > 最新：工作人员签到与项目清理见 [工作人员交接](docs/staff-update.md)。旧前端测试脚本已清理，历史测试命令不再适用。
 
 > 2026-11-13 管理员更新：已按原型接入真实审批、运营统计和用户/展商消息铃铛；去除管理端个人信息与会议效果预览。当前说明见 [管理员更新交接](docs/admin-update.md)。
@@ -54,3 +58,12 @@ Vue 3 + Java + Spring Boot + MySQL 四角色课程项目，位于桌面 westlake
 - ContentApi的公开内容接口补充nick/avatar，已有created作为发表时间；/posts/mine补充event_title/event_status/nick/avatar，不返回电话邮箱。头像网名取当前个人资料。
 - PostList.vue统一展示作者与时间；CommunityPage.vue区分公共/本人未公开列表；ProfilePage.vue按COMMENT/WALL过滤个人记录。
 - 独立测试库运行npm run test:community，已通过36次接口检查及浏览器验证：两个作者互相可见、待审及驳回隔离、个人记录归属、真实表单提交、提交后清空及390px布局。截图在test-results/community。
+
+## 并发与负载测试（2026-12-04）
+
+新增独立压测工具，使用新建的 `westlake_load_` 数据库、8086 测试后端和本地模拟 AI，不向演示库施加写入负载。覆盖报名容量、重复签到、问卷、点赞收藏、审核、登录，以及 10/30/50/100 线程阶梯负载和 10 分钟持续运行。
+
+- [运行与复现说明](tools/loadtest/README.md)
+- [本轮实测报告](docs/loadtest-report-20261204_193309.md)
+
+原始结果保存在被 Git 忽略的 `backups/loadtest/`；本机测试结果不代表正式服务器最大在线人数。

@@ -1,6 +1,7 @@
 <script setup>
 import {
   computed,
+  watch,
   ref,
   inject,
   onMounted,
@@ -51,12 +52,16 @@ const inputNotice = computed(() => {
 });
 const audioUrls = new Map();
 let speechRequest, player, livePlayer;
-const examples = [
+const defaults = [
   "推荐适合我的议程",
   "总结会议亮点",
   "我的签到情况",
   "如何报名",
 ];
+const examples = ref([...defaults]);
+watch(selected, () => {
+  examples.value = [...defaults];
+});
 const modes = {
   model: "AI 回答",
   platform: "参会助手",
@@ -140,13 +145,20 @@ async function ask() {
     const reply = await api(
       "/ai/ask",
       "POST",
-      { question: text, eventId: scopeId },
+      {
+        question: text,
+        eventId: scopeId,
+        history: history.value
+          .filter((item) => item.scopeId === scopeId)
+          .slice(-3)
+          .map((item) => ({ question: item.question, answer: item.answer })),
+      },
       { signal: controller.signal },
     );
     if (current !== requestId || disposed) return;
     history.value = [
       ...history.value,
-      { ...reply, question: text, scope, shown: "", typing: true },
+      { ...reply, question: text, scope, scopeId, shown: "", typing: true },
     ].slice(-10);
     const activeReply = playback.value?.id ?? synthesizing.value;
     if (
@@ -164,6 +176,14 @@ async function ask() {
     await scrollChat();
     if (current === requestId && !disposed)
       await typeAnswer(history.value.at(-1));
+    if (
+      current === requestId &&
+      !disposed &&
+      (selected.value || null) === scopeId
+    )
+      examples.value = reply.suggestions?.length
+        ? reply.suggestions.slice(0, 3)
+        : [...defaults];
   } catch (e) {
     if (current === requestId && !disposed && e.name !== "AbortError")
       error.value = e.message;
@@ -440,17 +460,17 @@ onBeforeUnmount(() => {
               </option>
             </select></label
           >
-        </div>
-        <div class="ai-shortcuts">
-          <button
-            v-for="example in examples"
-            :key="example"
-            type="button"
-            :disabled="asking || voiceBusy || !initialized"
-            @click="question = example"
-          >
-            {{ example }}
-          </button>
+          <div class="ai-shortcuts">
+            <button
+              v-for="example in examples"
+              :key="example"
+              type="button"
+              :disabled="asking || voiceBusy || !initialized"
+              @click="question = example"
+            >
+              {{ example }}
+            </button>
+          </div>
         </div>
         <div class="compact-composer">
           <AiVoiceInput
@@ -525,8 +545,38 @@ onBeforeUnmount(() => {
   color: #eee9ff;
   line-height: 1.4;
 }
-.ai-controls {
+/* 会议选择靠左，快捷问题从右侧排列；窄屏自动换行。 */
+.ai-composer .ai-controls {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  margin-bottom: 10px;
+}
+.ai-controls label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  flex: 0 1 auto;
+  white-space: nowrap;
+}
+.ai-controls .ai-shortcuts {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 0 auto;
+}
+@media (max-width: 640px) {
+  .ai-controls label {
+    width: 100%;
+  }
+  .ai-controls .ai-shortcuts {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
 }
 .ai-composer .compact-composer {
   align-items: center;
@@ -537,6 +587,8 @@ onBeforeUnmount(() => {
 }
 .ai-controls select {
   width: min(19rem, 100%);
+  min-width: 0;
+  flex: 1 1 auto;
 }
 .ai-input {
   position: relative;

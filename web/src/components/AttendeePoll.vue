@@ -1,9 +1,11 @@
 <script setup>
 import { ref, computed, inject, onMounted, onBeforeUnmount } from "vue";
+import SurveyVote from "./SurveyVote.vue";
 import { api, time } from "../api";
 const props = defineProps({ eventId: Number });
 const { run, busy, message } = inject("app");
 const info = ref({});
+const surveyCount = ref(0);
 const loaded = ref(false);
 const deadline = computed(() =>
   rows.value.length
@@ -55,22 +57,37 @@ async function submit() {
     message.value = "投票成功，提交后不可修改。";
   });
 }
-let timer;
+// 手动开放后无需整页刷新即可发现新投票，不重置正在填写的选择。
+async function refreshPolls() {
+  rows.value = (await api(`/events/${props.eventId}/polls`)).sort(
+    (a, b) => a.id - b.id,
+  );
+}
+let timer,
+  ticks = 0;
 onMounted(() => {
   run(load);
-  timer = setInterval(() => (now.value = Date.now()), 1000);
+  timer = setInterval(() => {
+    now.value = Date.now();
+    if (++ticks % 15 === 0 && !busy.value) refreshPolls().catch(() => {});
+  }, 1000);
 });
 onBeforeUnmount(() => clearInterval(timer));
 </script>
 <template>
   <section class="attendee-polls">
+    <SurveyVote :event-id="eventId" @loaded="surveyCount = $event" />
     <p v-if="!loaded" class="empty" role="status">正在加载投票…</p>
-    <div v-else-if="!rows.length" class="poll-empty" role="status">
+    <div
+      v-else-if="!rows.length && !surveyCount"
+      class="poll-empty"
+      role="status"
+    >
       <h2>暂无投票</h2>
       <p>本场会议尚未发布投票，发布后你可以在这里查看题目并参与。</p>
       <small>可以先浏览会议议程或参与评论交流。</small>
     </div>
-    <template v-else>
+    <template v-else-if="rows.length">
       <div class="poll-title-block">
         <h2>{{ info.title || "会议意见征集" }}</h2>
         <small

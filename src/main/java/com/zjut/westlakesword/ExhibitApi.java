@@ -263,6 +263,7 @@ public class ExhibitApi {
     d.put("reason", r.get("reason"));
     d.put("checks", new ArrayList<>());
     d.put("polls", new ArrayList<>());
+    if (r.get("event_id") != null) d.put("pollDesigns", new ArrayList<>());
     d.put("questions", new ArrayList<>());
     d.put("comments", new ArrayList<>());
     d.put("signatures", new ArrayList<>());
@@ -363,7 +364,33 @@ public class ExhibitApi {
       );
       p.put("status", "已通过");
     }
+    for (var survey : store.db.queryForList(
+      "SELECT * FROM surveys WHERE event_id=? ORDER BY id",
+      event
+    )) {
+      survey.put("surveyId", survey.get("id"));
+      survey.put(
+        "questions",
+        json.readValue(str(survey, "questions"), List.class)
+      );
+      var answers = store.db.queryForList("SELECT answers FROM survey_answers WHERE survey_id=?",survey.get("id"));
+      survey.put("people",answers.size());
+      var qs = rows(survey,"questions");
+      for(int i=0;i<qs.size();i++) {
+        var q=qs.get(i);var totals=new ArrayList<Integer>();for(Object o:(List<?>)q.get("options"))totals.add(0);
+        for(var answer:answers){var a=json.readValue(str(answer,"answers"),List.class);for(Object index:(List<?>)a.get(i)){int k=((Number)index).intValue();totals.set(k,totals.get(k)+1);}}
+        q.put("totals",totals);
+      }
+      survey.put("status", "已通过");
+      survey.put(
+        "question",
+        ((List<?>) survey.get("questions")).size() + " 道题"
+      );
+      survey.put("options", List.of());
+      polls.add(survey);
+    }
     d.put("polls", polls);
+    d.put("pollDesigns", new ArrayList<>());
     var qs = store.db.queryForList(
       "SELECT q.*,COALESCE(NULLIF(p.nick,''),u.name) name FROM questions q JOIN users u ON u.id=q.user_id LEFT JOIN profiles p ON p.user_id=u.id WHERE q.event_id=? AND q.status='APPROVED' ORDER BY q.id DESC",
       event
@@ -490,14 +517,18 @@ public class ExhibitApi {
     var m = own(id, s, true);
     Api.check(
       state(m, data(m.get("payload"))).equals("进行中"),
-      "仅进行中的会议可发布互动"
+      "仅进行中的会议可在互动中发布内容"
     );
     Api.check(Set.of("CHECK", "POLL", "ANSWER").contains(kind), "互动类型错误");
     long event = Store.num(m, "event_id");
     store.one(
-      "SELECT id FROM events WHERE id=? AND status='OPEN' AND starts<=NOW() AND ends>NOW() FOR UPDATE",
+      "SELECT id FROM events WHERE id=? AND status='OPEN' AND ends>NOW() FOR UPDATE",
       event
     );
+    if (kind.equals("POLL") && p.containsKey("questions")) {
+      p.put("starts",LocalDateTime.now().toString());
+      p.put("releaseMode","AUTO");
+    }
     validateInteraction(kind, p, event);
     if (kind.equals("CHECK")) {
       p.put(
@@ -561,6 +592,7 @@ public class ExhibitApi {
         num(p, "talkId"),
         event
       );
+      Api.check(((LocalDateTime)t.get("ends")).isAfter(LocalDateTime.now()), "议程已结束，不能发布签到");
       Api.check(
         !date(p, "starts").isBefore(
           ((LocalDateTime) t.get("starts")).minusHours(2)
@@ -582,28 +614,98 @@ public class ExhibitApi {
         "该签到正在审核"
       );
     } else {
-      Store.word(str(p, "title"), 120, "投票大标题");
       var meeting = store.one(
         "SELECT starts,ends FROM events WHERE id=?",
         event
       );
-      Api.check(
-        !date(p, "starts").isBefore((LocalDateTime) meeting.get("starts")) &&
-          !date(p, "ends").isAfter((LocalDateTime) meeting.get("ends")),
-        "投票时间须在会议时间内"
+      validatePoll(
+        p,
+        (LocalDateTime) meeting.get("starts"),
+        (LocalDateTime) meeting.get("ends")
       );
-      Store.word(str(p, "question"), 120, "题目");
-      Object opts = p.get("options");
-      Api.check(
-        opts instanceof List<?> &&
-          ((List<?>) opts).size() >= 2 &&
-          ((List<?>) opts).size() <= 8,
-        "填写2至8个选项"
-      );
-      var list = (List<?>) opts;
-      Api.check(new HashSet<>(list).size() == list.size(), "选项不可重复");
-      for (Object o : list) Store.word(String.valueOf(o), 120, "选项");
     }
+  }
+
+  void validatePoll(
+    Map<String, Object> p,
+    LocalDateTime starts,
+    LocalDateTime ends
+  ) {
+    Store.word(str(p, "title"), 120, "投票标题");
+    if (p.containsKey("questions")) {
+      SurveyApi.validateQuestions(p.get("questions"));
+    } else Store.word(str(p, "question"), 120, "题目");
+    Api.check(
+      Set.of("AUTO", "MANUAL").contains(
+        str(p, "releaseMode").isBlank() ? "AUTO" : str(p, "releaseMode")
+      ),
+      "发布方式错误"
+    );
+    Api.check(
+      !date(p, "starts").isBefore(starts) &&
+        !date(p, "ends").isAfter(ends) &&
+        date(p, "ends").isAfter(date(p, "starts")) &&
+        date(p, "ends").isAfter(LocalDateTime.now()),
+      "投票时间须在会议时间内且截止时间未过"
+    );
+    if (p.containsKey("questions")) return;
+    Object options = p.get("options");
+    Api.check(
+      options instanceof List<?> &&
+        ((List<?>) options).size() >= 2 &&
+        ((List<?>) options).size() <= 8,
+      "填写2至8个选项"
+    );
+    var list = (List<?>) options;
+    Api.check(new HashSet<>(list).size() == list.size(), "选项不可重复");
+    for (Object option : list) Store.word(String.valueOf(option), 120, "选项");
+  }
+
+  long createPoll(Map<String, Object> p, long event) {
+    boolean manual = "MANUAL".equals(str(p, "releaseMode"));
+    store.db.update(
+      "INSERT INTO polls(event_id,title,starts,ends,enabled,heading,release_mode) VALUES(?,?,?,?,?,?,?)",
+      event,
+      str(p, "question"),
+      date(p, "starts"),
+      date(p, "ends"),
+      !manual,
+      str(p, "title"),
+      manual ? "MANUAL" : "AUTO"
+    );
+    long id = store.db.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
+    for (Object option : (List<?>) p.get("options"))
+      store.db.update(
+        "INSERT INTO poll_options(poll_id,label) VALUES(?,?)",
+        id,
+        option
+      );
+    return id;
+  }
+
+  @PostMapping("/exhibitor/meetings/{id}/polls/{poll}/release")
+  @Transactional
+  public void releasePoll(
+    @PathVariable long id,
+    @PathVariable long poll,
+    HttpSession s
+  ) {
+    var m = own(id, s, true);
+    var p = store.one(
+      "SELECT p.* FROM polls p JOIN events e ON e.id=p.event_id WHERE p.id=? AND p.event_id=? AND e.status='OPEN' FOR UPDATE",
+      poll,
+      m.get("event_id")
+    );
+    Api.check("MANUAL".equals(p.get("release_mode")), "定时投票无需手动发布");
+    Api.check(!Boolean.TRUE.equals(p.get("enabled")), "投票已发布");
+    LocalDateTime now = LocalDateTime.now();
+    Api.check(
+      !now.isBefore((LocalDateTime) p.get("starts")) &&
+        now.isBefore((LocalDateTime) p.get("ends")),
+      "只能在审核设定的投票时间窗口内发布"
+    );
+    store.db.update("UPDATE polls SET enabled=TRUE,starts=? WHERE id=?", now, poll);
+    store.log(auth.id(s), "展商手动发布已审核投票", poll);
   }
 
   @PostMapping("/exhibitor/interactions/{id}/withdraw")
@@ -822,6 +924,16 @@ public class ExhibitApi {
         );
       }
     }
+    // 已有投票不允许因修改会议时间而落到会议范围外。
+    Api.check(
+      store.count(
+        "SELECT COUNT(*) FROM polls WHERE event_id=? AND (starts<? OR ends>?)",
+        event,
+        date(d, "starts"),
+        date(d, "ends")
+      ) == 0,
+      "会议新时间不能排除已有投票时间，请保留投票所在时间范围"
+    );
     store.db.update(
       "UPDATE exhibit_meetings SET status='APPROVED',event_id=?,payload=?,reason='' WHERE id=?",
       event,
@@ -865,16 +977,22 @@ public class ExhibitApi {
       return;
     }
     Api.check(
-      state(m, data(m.get("payload"))).equals("进行中"),
-      "会议已非进行中，不能发布互动"
+      (str(r, "kind").equals("POLL") &&
+        state(m, data(m.get("payload"))).equals("未开始")) ||
+        state(m, data(m.get("payload"))).equals("进行中"),
+      "会议已结束，不能审核发布互动"
     );
     long event = Store.num(m, "event_id");
     store.one(
-      "SELECT id FROM events WHERE id=? AND status='OPEN' AND starts<=NOW() AND ends>NOW() FOR UPDATE",
+      "SELECT id FROM events WHERE id=? AND status='OPEN' AND ends>NOW() FOR UPDATE",
       event
     );
     var p = data(r.get("payload"));
     String kind = str(r, "kind");
+    if (kind.equals("POLL") && p.containsKey("questions")) {
+      p.put("starts",LocalDateTime.now().toString());
+      p.put("releaseMode","AUTO");
+    }
     validateInteraction(kind, p, event);
     if (kind.equals("CHECK")) store.db.update(
       "INSERT INTO attendance(talk_id,starts,ends,enabled,code) VALUES(?,?,?,TRUE,?)",
@@ -891,29 +1009,33 @@ public class ExhibitApi {
         question
       );
       store.note(
-        Store.num(store.one("SELECT user_id FROM questions WHERE id=?", question), "user_id"),
+        Store.num(
+          store.one("SELECT user_id FROM questions WHERE id=?", question),
+          "user_id"
+        ),
         "你的会议提问已收到主办方答复，请查看会议提问箱。"
       );
     } else {
-      store.db.update(
-        "INSERT INTO polls(event_id,title,starts,ends,enabled,heading) VALUES(?,?,?,?,TRUE,?)",
-        event,
-        str(p, "question"),
-        date(p, "starts"),
-        date(p, "ends"),
-        str(p, "title")
-      );
-      long poll = store.db.queryForObject(
-        "SELECT LAST_INSERT_ID()",
-        Long.class
-      );
-      for (Object option : (List<?>) p.get("options"))
+      if (p.containsKey("questions")) {
+        boolean manual = "MANUAL".equals(str(p, "releaseMode"));
         store.db.update(
-          "INSERT INTO poll_options(poll_id,label) VALUES(?,?)",
-          poll,
-          option
+          "INSERT INTO surveys(event_id,title,starts,ends,enabled,release_mode,questions) VALUES(?,?,?,?,?,?,?)",
+          event,
+          str(p, "title"),
+          date(p, "starts"),
+          date(p, "ends"),
+          !manual,
+          manual ? "MANUAL" : "AUTO",
+          json.writeValueAsString(p.get("questions"))
         );
-      p.put("pollId", poll);
+        p.put(
+          "surveyId",
+          store.db.queryForObject("SELECT LAST_INSERT_ID()", Long.class)
+        );
+      } else {
+        long poll = createPoll(p, event);
+        p.put("pollId", poll);
+      }
     }
     store.db.update(
       "UPDATE exhibit_reviews SET status='APPROVED',payload=? WHERE id=?",
