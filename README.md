@@ -18,7 +18,7 @@ Vue 3 + Java + Spring Boot + MySQL 四角色课程项目，位于桌面 westlake
 
 1. 启动MySQL，默认westlake_sword，root空密码。
 2. 根目录运行mvn spring-boot:run，后端8080。
-3. web目录运行npm ci、npm run dev，访问http://127.0.0.1:5173。
+3. web目录运行pnpm install、pnpm dev，访问http://127.0.0.1:5173。
 4. 代码更新后重启后端并刷新浏览器，增量迁移保留原数据。
 
 演示账号demo_admin、demo_exhibit、demo_user、demo_staff，初始密码均为Demo12345!，已有密码不重置。
