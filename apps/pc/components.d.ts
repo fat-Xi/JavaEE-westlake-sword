@@ -12,7 +12,6 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AccessPanel: typeof import('./src/components/AccessPanel.vue')['default']
-    AdminApp: typeof import('./src/components/AdminApp.vue')['default']
     AdminPanel: typeof import('./src/components/AdminPanel.vue')['default']
     AiPage: typeof import('./src/components/AiPage.vue')['default']
     AiVoiceInput: typeof import('./src/components/AiVoiceInput.vue')['default']
@@ -25,11 +24,9 @@ declare module 'vue' {
     EventCarousel: typeof import('./src/components/EventCarousel.vue')['default']
     EventDetail: typeof import('./src/components/EventDetail.vue')['default']
     EventList: typeof import('./src/components/EventList.vue')['default']
-    ExhibitorApp: typeof import('./src/components/ExhibitorApp.vue')['default']
     ExhibitorPanel: typeof import('./src/components/ExhibitorPanel.vue')['default']
     ExhibitReview: typeof import('./src/components/ExhibitReview.vue')['default']
     FeaturePage: typeof import('./src/components/FeaturePage.vue')['default']
-    ForumPage: typeof import('./src/components/ForumPage.vue')['default']
     ForumRecords: typeof import('./src/components/ForumRecords.vue')['default']
     LocalImage: typeof import('./src/components/LocalImage.vue')['default']
     MediaAdmin: typeof import('./src/components/MediaAdmin.vue')['default']
