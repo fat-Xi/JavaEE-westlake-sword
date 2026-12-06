@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Python = "python",
     [string]$Jar = "target/westlake-sword-0.0.1-SNAPSHOT.jar",
     [int]$StageSeconds = 60,

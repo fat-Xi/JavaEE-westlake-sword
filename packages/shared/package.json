@@ -1,0 +1,30 @@
+{
+  "name": "shared",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "api": "workspace:*"
+  },
+  "peerDependencies": {
+    "axios": "catalog:frontend",
+    "pinia": "catalog:frontend",
+    "vue": "catalog:frontend"
+  },
+  "devDependencies": {
+    "@vue/tsconfig": "catalog:infra",
+    "axios": "catalog:frontend",
+    "pinia": "catalog:frontend",
+    "typescript": "catalog:infra",
+    "vue": "catalog:frontend",
+    "vue-tsc": "catalog:infra"
+  }
+}
