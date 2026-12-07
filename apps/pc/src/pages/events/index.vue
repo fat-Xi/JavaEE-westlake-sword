@@ -1,8 +1,8 @@
 <script setup>
-import { useAppContext } from "../composables/use-app-context";
+import { useAppContext } from "../../composables/use-app-context";
 import { ref, onMounted, onBeforeUnmount, computed } from "vue";
-import { api, time } from "../api";
-import EventCarousel from "./EventCarousel.vue";
+import { api, time } from "../../api";
+import EventCarousel from "../../components/EventCarousel.vue";
 const { open, run, search, user } = useAppContext();
 const summary = ref({});
 const rows = ref([]),

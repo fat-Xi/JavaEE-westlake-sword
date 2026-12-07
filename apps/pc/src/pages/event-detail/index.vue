@@ -1,6 +1,6 @@
 <script setup>
 // 未通过报名者仅加载基本信息；受限资料和视频由后端再次核验。
-import { useAppContext } from "../composables/use-app-context";
+import { useAppContext } from "../../composables/use-app-context";
 import {
   ref,
   computed,
@@ -9,14 +9,14 @@ import {
   nextTick,
   watch,
 } from "vue";
-import { api, states, time, kinds, postedTime } from "../api";
-import EventCarousel from "./EventCarousel.vue";
-import CommunityPage from "./CommunityPage.vue";
-import TicketPage from "./TicketPage.vue";
-import AttendeePoll from "./AttendeePoll.vue";
-import MediaPlayer from "./MediaPlayer.vue";
-import RecommendationPanel from "./RecommendationPanel.vue";
-import QuestionThread from "./QuestionThread.vue";
+import { api, states, time, kinds, postedTime } from "../../api";
+import EventCarousel from "../../components/EventCarousel.vue";
+import CommunityPage from "./components/CommunityPage.vue";
+import TicketPage from "./components/TicketPage.vue";
+import AttendeePoll from "./components/AttendeePoll.vue";
+import MediaPlayer from "./components/MediaPlayer.vue";
+import RecommendationPanel from "./components/RecommendationPanel.vue";
+import QuestionThread from "./components/QuestionThread.vue";
 const props = defineProps({ eventId: Number });
 const { run, busy, message, detailTab } = useAppContext();
 const event = ref(null),

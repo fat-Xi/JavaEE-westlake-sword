@@ -8,11 +8,11 @@ import TopicPage from "../pages/topic/index.vue";
 import ExhibitorPage from "../pages/exhibitor/index.vue";
 import AttendeeLayout from "../layouts/attendee-layout/index.vue";
 import AdminLayout from "../layouts/admin-layout/index.vue";
-import EventList from "../components/EventList.vue";
-import EventDetail from "../components/EventDetail.vue";
-import AiPage from "../components/AiPage.vue";
-import ProfilePage from "../components/ProfilePage.vue";
-import MeetingPanel from "../components/MeetingPanel.vue";
+import EventList from "../pages/events/index.vue";
+import EventDetail from "../pages/event-detail/index.vue";
+import AiPage from "../pages/ai/index.vue";
+import ProfilePage from "../pages/mine/index.vue";
+import MeetingPanel from "../pages/meetings/index.vue";
 
 declare module "vue-router" {
   interface RouteMeta {
@@ -24,7 +24,7 @@ declare module "vue-router" {
   }
 }
 
-const CheckinPanel = () => import("../components/CheckinPanel.vue");
+const CheckinPanel = () => import("../pages/checkin/index.vue");
 
 const router = createRouter({
   history: createWebHistory(),

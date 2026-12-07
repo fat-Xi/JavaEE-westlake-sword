@@ -1,6 +1,6 @@
 <script setup>
 // 评论区、签名墙和个人记录统一展示作者与时间，不泄露邮箱、电话等资料。
-import { states } from "../api";
+import { states } from "../../../api";
 defineProps({ rows: Array, showMeeting: Boolean, showStatus: Boolean });
 const emit = defineEmits(["open"]);
 // 数据库发表时间通过接口返回UTC，统一换算为项目使用的北京时间。

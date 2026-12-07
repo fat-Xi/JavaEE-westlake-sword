@@ -4,7 +4,7 @@ import { useAppContext } from "../composables/use-app-context";
 import { computed, onMounted, ref } from "vue";
 import { api, states, time } from "../api";
 import ContentForm from "./ContentForm.vue";
-import MeetingPanel from "./MeetingPanel.vue";
+import MeetingPanel from "../pages/meetings/index.vue";
 import MediaAdmin from "./MediaAdmin.vue";
 const detailId = ref(0);
 const { can, run, busy, message } = useAppContext();

@@ -1,5 +1,5 @@
 <script setup>
-import { useAppContext } from "../composables/use-app-context";
+import { useAppContext } from "../../composables/use-app-context";
 import {
   computed,
   watch,
@@ -8,9 +8,9 @@ import {
   onBeforeUnmount,
   nextTick,
 } from "vue";
-import { api } from "../api";
-import AiVoiceInput from "./AiVoiceInput.vue";
-import { createSpeechPlayer, readSpeech } from "../voice/playback";
+import { api } from "../../api";
+import AiVoiceInput from "./components/AiVoiceInput.vue";
+import { createSpeechPlayer, readSpeech } from "../../voice/playback";
 const { user } = useAppContext();
 const platformScope = "全平台参会服务";
 const chat = ref(null),

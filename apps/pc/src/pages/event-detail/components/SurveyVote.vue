@@ -1,7 +1,7 @@
 <script setup>
-import { useAppContext } from "../composables/use-app-context";
+import { useAppContext } from "../../../composables/use-app-context";
 import { ref, onMounted, onBeforeUnmount } from "vue";
-import { api, time } from "../api";
+import { api, time } from "../../../api";
 const emit = defineEmits(["loaded"]);
 const props = defineProps({ eventId: Number });
 const { run, busy, message } = useAppContext();

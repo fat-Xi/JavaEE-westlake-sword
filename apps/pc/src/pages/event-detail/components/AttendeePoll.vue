@@ -1,8 +1,8 @@
 <script setup>
-import { useAppContext } from "../composables/use-app-context";
+import { useAppContext } from "../../../composables/use-app-context";
 import { ref, computed, onMounted, onBeforeUnmount } from "vue";
 import SurveyVote from "./SurveyVote.vue";
-import { api, time } from "../api";
+import { api, time } from "../../../api";
 const props = defineProps({ eventId: Number });
 const { run, busy, message } = useAppContext();
 const info = ref({});

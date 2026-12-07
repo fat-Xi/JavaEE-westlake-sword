@@ -1,6 +1,6 @@
 <script setup>
-import { useAppContext } from "../composables/use-app-context";
-import { api } from "../api";
+import { useAppContext } from "../../../composables/use-app-context";
+import { api } from "../../../api";
 import ThumbIcon from "./ThumbIcon.vue";
 
 const props = defineProps({

@@ -1,8 +1,8 @@
 <script setup>
-import { useAppContext } from "../composables/use-app-context";
+import { useAppContext } from "../../../composables/use-app-context";
 import { ref, onMounted, onBeforeUnmount } from "vue";
 import QRCode from "qrcode";
-import { api, time } from "../api";
+import { api, time } from "../../../api";
 const props = defineProps({ meetingId: Number });
 const { run, message } = useAppContext();
 const events = ref([]),

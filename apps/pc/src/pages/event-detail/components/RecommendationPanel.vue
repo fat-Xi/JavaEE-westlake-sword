@@ -1,7 +1,7 @@
 <script setup>
-import { useAppContext } from "../composables/use-app-context";
+import { useAppContext } from "../../../composables/use-app-context";
 import { ref, watch, onBeforeUnmount } from "vue";
-import { api, time } from "../api";
+import { api, time } from "../../../api";
 
 const props = defineProps({ eventId: Number, refreshKey: Number });
 const emit = defineEmits(["add"]);

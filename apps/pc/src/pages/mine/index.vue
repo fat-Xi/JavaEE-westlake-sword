@@ -1,10 +1,10 @@
 <script setup>
-import { useAppContext } from "../composables/use-app-context";
+import { useAppContext } from "../../composables/use-app-context";
 import { ref, onMounted, computed } from "vue";
-import { api, roles, states, time, postedTime } from "../api";
-import ForumRecords from "./ForumRecords.vue";
-import ProfileFields from "./ProfileFields.vue";
-import PostList from "./PostList.vue";
+import { api, roles, states, time, postedTime } from "../../api";
+import ForumRecords from "./components/ForumRecords.vue";
+import ProfileFields from "../../components/ProfileFields.vue";
+import PostList from "./components/PostList.vue";
 const { user, refresh, run, busy, message, open, showForum } = useAppContext();
 const profile = ref(null),
   tab = ref("profile"),

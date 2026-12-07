@@ -1,8 +1,8 @@
 <script setup>
-import { useAppContext } from "../composables/use-app-context";
+import { useAppContext } from "../../../composables/use-app-context";
 // 个人资料原生记录面板，不嵌套广场页面。
 import { computed, ref } from "vue";
-import { api, time } from "../api";
+import { api, time } from "../../../api";
 const props = defineProps({
     mode: String,
     data: { type: Object, default: () => ({}) },
