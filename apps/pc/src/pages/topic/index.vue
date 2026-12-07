@@ -1,6 +1,7 @@
 <script setup>
+import { useAppContext } from "../../composables/use-app-context";
 // 热点广场原生页面：弃用 iframe，原样迁入 public/forum 的业务逻辑与样式。
-import { computed, inject, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { api } from "../../api";
@@ -8,7 +9,7 @@ import { forumTarget } from "../../composables/use-session";
 
 const route = useRoute();
 const router = useRouter();
-const { user, open } = inject("app");
+const { user, open } = useAppContext();
 
 const when = (v) =>
   v ? new Date(v).toLocaleString("zh-CN", { hour12: false }) : "";
@@ -472,6 +473,7 @@ function resetToFeed() {
 
 async function init() {
   try {
+    if (route.query.view === "admin") view.value = "admin";
     const t = forumTarget.value;
     if (t.editId) {
       await load();

@@ -1,10 +1,11 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 // 展商没有报名、扫码或管理菜单，只处理自己的申请和展商内容。
-import { ref, inject, onMounted } from "vue";
+import { ref, onMounted } from "vue";
 import { api, states, kinds } from "../api";
 import RequestPanel from "./RequestPanel.vue";
 import ContentForm from "./ContentForm.vue";
-const { run, can } = inject("app");
+const { run, can } = useAppContext();
 const postPage = ref("list");
 const tab = ref("requests"),
   events = ref([]),

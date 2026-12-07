@@ -1,8 +1,9 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 // 仅管理员可用。角色和权限保存后以数据库为准，避免只隐藏按钮。
-import { inject, onMounted, ref } from "vue";
+import { onMounted, ref } from "vue";
 import { api, roles, time } from "../api";
-const { run, busy, user, message } = inject("app");
+const { run, busy, user, message } = useAppContext();
 const users = ref([]),
   logs = ref([]),
   perms = ref({}),

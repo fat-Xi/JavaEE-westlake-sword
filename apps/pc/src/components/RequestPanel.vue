@@ -1,9 +1,10 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 // 草稿可修改与增删附件；送审后锁定，管理员审核与创建会议是两步操作。
-import { ref, computed, inject, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import LocalImage from "./LocalImage.vue";
 import { api, time } from "../api";
-const { user, run, busy, message } = inject("app");
+const { user, run, busy, message } = useAppContext();
 const admin = computed(() => user.value?.role === "ADMIN");
 const pageNo = ref(1);
 const rows = ref([]),

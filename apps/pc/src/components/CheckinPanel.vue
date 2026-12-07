@@ -1,10 +1,11 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 // 个人票据证明参会身份；工作人员选择的场次决定签到记在哪个议程。
-import { computed, inject, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
 import { decodePhoto } from "../scan-photo";
 import { Html5Qrcode } from "html5-qrcode";
 import { api, time } from "../api";
-const { run, busy } = inject("app");
+const { run, busy } = useAppContext();
 const events = ref([]),
   eligible = ref(0),
   loading = ref(true),

@@ -25,7 +25,7 @@ const menus: Record<string, [string, string][]> = {
 
 export type AppContext = ReturnType<typeof createAppContext>;
 
-/** 全局上下文：保持 inject("app") 接口不变，业务组件零改动。 */
+/** 全局上下文：各组件直接调用 useAppContext() 共享同一份响应式状态。 */
 function createAppContext() {
   const { user, refresh, resetSession, can } = useSession();
   const router = useRouter();
@@ -47,7 +47,7 @@ function createAppContext() {
     },
   });
 
-  // 兼容原 provide("app") 暴露的 eventId（当前详情页活动 id）。
+  // 当前详情页活动 id。
   const eventId = computed(() => {
     const id = router.currentRoute.value.params.id;
     return typeof id === "string" ? Number(id) || null : null;

@@ -1,7 +1,8 @@
 <script setup>
-import { ref, inject, onMounted } from "vue";
+import { useAppContext } from "../composables/use-app-context";
+import { ref, onMounted } from "vue";
 import { api } from "../api";
-const { run, busy, message } = inject("app");
+const { run, busy, message } = useAppContext();
 const data = ref({ meetings: [], interactions: [] });
 const selected = ref(null);
 const reason = ref("");

@@ -1,10 +1,11 @@
 <script setup>
-import { ref, watch, inject, onBeforeUnmount } from "vue";
+import { useAppContext } from "../composables/use-app-context";
+import { ref, watch, onBeforeUnmount } from "vue";
 import { api, time } from "../api";
 
 const props = defineProps({ eventId: Number, refreshKey: Number });
 const emit = defineEmits(["add"]);
-const { busy, page } = inject("app");
+const { busy, page } = useAppContext();
 const rows = ref([]),
   loading = ref(false),
   error = ref("");

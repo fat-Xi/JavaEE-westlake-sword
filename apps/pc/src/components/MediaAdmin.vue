@@ -1,8 +1,9 @@
 <script setup>
-import { ref, inject, onMounted } from "vue";
+import { useAppContext } from "../composables/use-app-context";
+import { ref, onMounted } from "vue";
 import { api, time } from "../api";
 const props = defineProps({ eventId: Number });
-const { run, busy, message } = inject("app");
+const { run, busy, message } = useAppContext();
 const rows = ref([]);
 async function load() {
   rows.value = (await api(`/meetings/${props.eventId}`)).talks.map((t) => ({

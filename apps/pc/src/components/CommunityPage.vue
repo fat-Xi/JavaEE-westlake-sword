@@ -1,10 +1,11 @@
 <script setup>
-import { ref, inject, computed, watch, nextTick, onBeforeUnmount } from "vue";
+import { useAppContext } from "../composables/use-app-context";
+import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
 import { api, states, postedTime } from "../api";
 import ThumbIcon from "./ThumbIcon.vue";
 const props = defineProps({ meetingId: Number, type: String });
 const emit = defineEmits(["updated"]);
-const { run, busy, message, focusPost, user } = inject("app");
+const { run, busy, message, focusPost, user } = useAppContext();
 const feed = ref(null);
 const flashId = ref(null);
 let flashTimer;

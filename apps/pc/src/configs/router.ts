@@ -5,9 +5,9 @@ import { homeRoute, useSession } from "../composables/use-session";
 
 import LoginPage from "../pages/login/index.vue";
 import TopicPage from "../pages/topic/index.vue";
-import AdminPage from "../pages/admin/index.vue";
 import ExhibitorPage from "../pages/exhibitor/index.vue";
 import AttendeeLayout from "../layouts/attendee-layout/index.vue";
+import AdminLayout from "../layouts/admin-layout/index.vue";
 import EventList from "../components/EventList.vue";
 import EventDetail from "../components/EventDetail.vue";
 import AiPage from "../components/AiPage.vue";
@@ -38,8 +38,23 @@ const router = createRouter({
     {
       path: "/admin",
       name: "admin",
-      component: AdminPage,
+      component: AdminLayout,
       meta: { roles: ["ADMIN"] },
+      redirect: { name: "admin-accounts" },
+      children: [
+        { path: "accounts", name: "admin-accounts", component: () => import("../pages/admin/accounts/index.vue") },
+        { path: "joins", name: "admin-joins", component: () => import("../pages/admin/joins/index.vue") },
+        { path: "meetings", name: "admin-meetings", component: () => import("../pages/admin/meetings/index.vue") },
+        { path: "qa", name: "admin-qa", component: () => import("../pages/admin/qa/index.vue") },
+        { path: "polls", name: "admin-polls", component: () => import("../pages/admin/polls/index.vue") },
+        { path: "comments", name: "admin-comments", component: () => import("../pages/admin/comments/index.vue") },
+        { path: "reports", name: "admin-reports", component: () => import("../pages/admin/reports/index.vue") },
+        { path: "wall", name: "admin-wall", component: () => import("../pages/admin/wall/index.vue") },
+        { path: "check", name: "admin-check", component: () => import("../pages/admin/check/index.vue") },
+        { path: "live", name: "admin-live", component: () => import("../pages/admin/live/index.vue") },
+        { path: "logs", name: "admin-logs", component: () => import("../pages/admin/logs/index.vue") },
+        { path: "stats", name: "admin-stats", component: () => import("../pages/admin/stats/index.vue") },
+      ],
     },
     {
       path: "/exhibit",
@@ -81,7 +96,7 @@ const router = createRouter({
           path: "topic",
           name: "topic",
           component: TopicPage,
-          meta: { roles: ["USER", "EXHIBITOR"], approved: true },
+          meta: { roles: ["USER", "EXHIBITOR", "ADMIN"], approved: true },
         },
         {
           path: "mine",

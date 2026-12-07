@@ -1,6 +1,7 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 // 统计值全部来自后端，图表只负责呈现；组件卸载时释放图表实例。
-import { inject, ref, onMounted, onBeforeUnmount, nextTick } from "vue";
+import { ref, onMounted, onBeforeUnmount, nextTick } from "vue";
 import * as echarts from "echarts/core";
 import { PieChart, BarChart } from "echarts/charts";
 import {
@@ -19,7 +20,7 @@ echarts.use([
   CanvasRenderer,
 ]);
 import { api } from "../api";
-const { run } = inject("app");
+const { run } = useAppContext();
 const events = ref([]),
   eventId = ref(""),
   data = ref(null),

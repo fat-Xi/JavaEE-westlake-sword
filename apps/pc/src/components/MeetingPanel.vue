@@ -1,9 +1,10 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 // 工作人员只读执行信息；管理员可查看关闭会议、全部内容和资料。
-import { inject, ref, onMounted } from "vue";
+import { ref, onMounted } from "vue";
 import { api, time, states, kinds } from "../api";
 const props = defineProps({ id: Number });
-const { run, user } = inject("app");
+const { run, user } = useAppContext();
 const events = ref([]),
   selected = ref(props.id || 0),
   detail = ref(null);

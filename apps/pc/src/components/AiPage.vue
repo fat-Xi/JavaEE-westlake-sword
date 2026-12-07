@@ -1,9 +1,9 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 import {
   computed,
   watch,
   ref,
-  inject,
   onMounted,
   onBeforeUnmount,
   nextTick,
@@ -11,7 +11,7 @@ import {
 import { api } from "../api";
 import AiVoiceInput from "./AiVoiceInput.vue";
 import { createSpeechPlayer, readSpeech } from "../voice/playback";
-const { user } = inject("app");
+const { user } = useAppContext();
 const platformScope = "全平台参会服务";
 const chat = ref(null),
   pendingQuestion = ref(null);

@@ -1,13 +1,12 @@
 <script setup>
 import zhCn from "element-plus/es/locale/lang/zh-cn";
-import { watch, provide, onMounted, onBeforeUnmount } from "vue";
+import { watch, onMounted, onBeforeUnmount } from "vue";
 import { useRouter } from "vue-router";
 
 import { api } from "./api";
 import { useAppContext } from "./composables/use-app-context";
 
 const app = useAppContext();
-provide("app", app);
 
 const router = useRouter();
 

@@ -1,11 +1,12 @@
 <script setup>
+import { useAppContext } from "../../composables/use-app-context";
 // 展商工作台原生页面：弃用 iframe，原样迁入 public/exhibitor 的业务逻辑与样式。
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 import QRCode from "qrcode";
 
 import { api } from "../../api";
 
-const { logout, showForum, page: appPage } = inject("app");
+const { logout, showForum, page: appPage } = useAppContext();
 
 const steps = [
   "会议基础信息",

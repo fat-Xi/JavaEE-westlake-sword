@@ -1,5 +1,5 @@
 <script setup>
-import { inject } from "vue";
+import { useAppContext } from "../composables/use-app-context";
 import { api } from "../api";
 import ThumbIcon from "./ThumbIcon.vue";
 
@@ -8,7 +8,7 @@ const props = defineProps({
   closed: Boolean,
   reload: Function,
 });
-const { run, busy } = inject("app");
+const { run, busy } = useAppContext();
 const reactions = [
   { route: "support", label: "赞同", count: "votes", active: "supported" },
   { route: "dislike", label: "点踩", count: "dislikes", active: "disliked" },

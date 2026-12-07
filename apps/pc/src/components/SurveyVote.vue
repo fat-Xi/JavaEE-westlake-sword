@@ -1,9 +1,10 @@
 <script setup>
-import { ref, onMounted, onBeforeUnmount, inject } from "vue";
+import { useAppContext } from "../composables/use-app-context";
+import { ref, onMounted, onBeforeUnmount } from "vue";
 import { api, time } from "../api";
 const emit = defineEmits(["loaded"]);
 const props = defineProps({ eventId: Number });
-const { run, busy, message } = inject("app");
+const { run, busy, message } = useAppContext();
 const surveys = ref([]),
   answers = ref({}),
   error = ref(""),

@@ -1,13 +1,14 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 // 个人资料原生记录面板，不嵌套广场页面。
-import { computed, inject, ref } from "vue";
+import { computed, ref } from "vue";
 import { api, time } from "../api";
 const props = defineProps({
     mode: String,
     data: { type: Object, default: () => ({}) },
   }),
   emit = defineEmits(["changed"]);
-const { user, run, busy, showForum } = inject("app");
+const { user, run, busy, showForum } = useAppContext();
 const filter = ref("ALL");
 const labels = {
   OPEN: "已公开",

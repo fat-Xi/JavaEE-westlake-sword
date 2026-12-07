@@ -1,8 +1,9 @@
 <script setup>
-import { ref, inject, onMounted, computed } from "vue";
+import { useAppContext } from "../composables/use-app-context";
+import { ref, onMounted, computed } from "vue";
 import QRCode from "qrcode";
 import { api, time } from "../api";
-const { run, busy, message } = inject("app");
+const { run, busy, message } = useAppContext();
 const events = ref([]),
   eventId = ref(0),
   talks = ref([]),

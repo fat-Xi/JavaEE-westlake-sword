@@ -1,11 +1,12 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 // 共用内容投稿表单。编辑已有内容同样需要重新送审。
-import { ref, inject, watch } from "vue";
+import { ref, watch } from "vue";
 import LocalImage from "./LocalImage.vue";
 import { api, kinds } from "../api";
 const props = defineProps({ eventId: Number, options: Array, initial: Object });
 const emit = defineEmits(["saved"]);
-const { run, busy, message } = inject("app");
+const { run, busy, message } = useAppContext();
 const form = ref({});
 watch(
   () => [props.initial, props.eventId],

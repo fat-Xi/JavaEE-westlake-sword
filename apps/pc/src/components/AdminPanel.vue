@@ -1,6 +1,7 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 // 按当前权限展示后台入口；扫码、统计组件在进入时才加载。
-import { computed, inject, ref, defineAsyncComponent } from "vue";
+import { computed, ref, defineAsyncComponent } from "vue";
 import EventAdmin from "./EventAdmin.vue";
 import ReviewPanel from "./ReviewPanel.vue";
 import ExhibitReview from "./ExhibitReview.vue";
@@ -11,7 +12,7 @@ const AttendanceAdmin = defineAsyncComponent(
 const StatsPanel = defineAsyncComponent(() => import("./StatsPanel.vue"));
 import PollPanel from "./PollPanel.vue";
 import AccessPanel from "./AccessPanel.vue";
-const { can, user } = inject("app");
+const { can, user } = useAppContext();
 const tabs = computed(() =>
   [
     {

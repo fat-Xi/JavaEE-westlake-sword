@@ -1,8 +1,9 @@
 <script setup>
-import { ref, inject, onMounted, onBeforeUnmount, computed } from "vue";
+import { useAppContext } from "../composables/use-app-context";
+import { ref, onMounted, onBeforeUnmount, computed } from "vue";
 import { api, time } from "../api";
 import EventCarousel from "./EventCarousel.vue";
-const { open, run, search, user } = inject("app");
+const { open, run, search, user } = useAppContext();
 const summary = ref({});
 const rows = ref([]),
   status = ref("全部"),

@@ -1,12 +1,13 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 // 管理员表单共用当前活动选择，避免上传资料或审核报名时选错活动。
-import { computed, inject, onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { api, states, time } from "../api";
 import ContentForm from "./ContentForm.vue";
 import MeetingPanel from "./MeetingPanel.vue";
 import MediaAdmin from "./MediaAdmin.vue";
 const detailId = ref(0);
-const { can, run, busy, message } = inject("app");
+const { can, run, busy, message } = useAppContext();
 const events = ref([]),
   joins = ref([]),
   talks = ref([]),

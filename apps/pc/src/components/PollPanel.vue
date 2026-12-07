@@ -1,8 +1,9 @@
 <script setup>
-import { ref, inject, onMounted } from "vue";
+import { useAppContext } from "../composables/use-app-context";
+import { ref, onMounted } from "vue";
 import { api, time } from "../api";
 const props = defineProps({ eventId: Number, admin: Boolean });
-const { run, message, busy } = inject("app");
+const { run, message, busy } = useAppContext();
 const rows = ref([]),
   events = ref([]),
   selected = ref(props.eventId || 0),

@@ -1,10 +1,11 @@
 <script setup>
+import { useAppContext } from "../composables/use-app-context";
 // 管理员统一审核内容与提问，可修订展示资料。
-import { inject, onMounted, ref } from "vue";
+import { onMounted, ref } from "vue";
 import { api, states, kinds } from "../api";
 import ContentForm from "./ContentForm.vue";
 const editing = ref(null);
-const { run, busy, message } = inject("app");
+const { run, busy, message } = useAppContext();
 const posts = ref([]),
   questions = ref([]),
   reasons = ref({}),
