@@ -266,7 +266,7 @@ function createAdminWorkspace() {
 
   function go(key: any) {
     if (key === "forum") {
-      router.push({ name: "topic", query: { view: "admin" } });
+      router.push({ name: "topic-admin" });
       return;
     }
     applyPage(key);

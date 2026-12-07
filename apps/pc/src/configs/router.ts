@@ -4,10 +4,12 @@ import type { LocationQuery, RouteLocationRaw } from "vue-router";
 import { homeRoute, useSession } from "../composables/use-session";
 
 import LoginPage from "../pages/login/index.vue";
-import TopicPage from "../pages/topic/index.vue";
-import ExhibitorPage from "../pages/exhibitor/index.vue";
+import TopicFeed from "../pages/topic/index.vue";
+import TopicDetail from "../pages/topic/detail/index.vue";
+import TopicAdmin from "../pages/topic/admin/index.vue";
 import AttendeeLayout from "../layouts/attendee-layout/index.vue";
 import AdminLayout from "../layouts/admin-layout/index.vue";
+import ExhibitorLayout from "../layouts/exhibitor-layout/index.vue";
 import EventList from "../pages/events/index.vue";
 import EventDetail from "../pages/event-detail/index.vue";
 import AiPage from "../pages/ai/index.vue";
@@ -59,8 +61,16 @@ const router = createRouter({
     {
       path: "/exhibit",
       name: "exhibit",
-      component: ExhibitorPage,
+      component: ExhibitorLayout,
       meta: { roles: ["EXHIBITOR"], approved: true },
+      redirect: { name: "exhibit-home" },
+      children: [
+        { path: "home", name: "exhibit-home", component: () => import("../pages/exhibitor/home/index.vue") },
+        { path: "editor", name: "exhibit-editor", component: () => import("../pages/exhibitor/editor/index.vue") },
+        { path: "detail", name: "exhibit-detail", component: () => import("../pages/exhibitor/detail/index.vue") },
+        { path: "interaction", name: "exhibit-interaction", component: () => import("../pages/exhibitor/interaction/index.vue") },
+        { path: "ai", name: "exhibit-ai", component: () => import("../pages/exhibitor/ai/index.vue") },
+      ],
     },
     {
       path: "/",
@@ -95,8 +105,20 @@ const router = createRouter({
         {
           path: "topic",
           name: "topic",
-          component: TopicPage,
+          component: TopicFeed,
           meta: { roles: ["USER", "EXHIBITOR", "ADMIN"], approved: true },
+        },
+        {
+          path: "topic/post/:id",
+          name: "topic-post",
+          component: TopicDetail,
+          meta: { roles: ["USER", "EXHIBITOR", "ADMIN"], approved: true, recreateComponentByPath: true },
+        },
+        {
+          path: "topic/admin",
+          name: "topic-admin",
+          component: TopicAdmin,
+          meta: { roles: ["ADMIN"], approved: true },
         },
         {
           path: "mine",
