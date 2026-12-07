@@ -201,17 +201,18 @@ detailContent = function (m, previewing) {
     const now = new Date();
     return `<h2>${m.status === "未开始" ? "提前了解议程，安排参会计划。" : "把感兴趣的议程，加入日程。"}</h2>${m.talks.map((t, i) => `<article class="prototype-timeline"><div class="agenda-time"><b>${esc(t.starts.slice(11, 16))}</b><br><small>— ${esc(t.ends.slice(11, 16))}</small></div><div>${badge(new Date(t.ends) <= now ? "已结束" : new Date(t.starts) > now ? "未开始" : "正在进行")}<h3>${esc(t.title)}</h3><p>${esc(t.room)} · 嘉宾：${esc(t.speaker)} · ${esc(t.tags)}</p><div class="actions"><button onclick="toggleAgenda(this,${i})">${t.saved ? "✓ 已加入日程" : "＋ 加入日程"}</button><button onclick="toggleMap(this)">地图导航 ↗</button></div><div class="agenda-map" hidden></div></div></article>`).join("")}`;
   }
-  if (detailTab === 2)
-    return `<span class="eyebrow">LIVE & REPLAY</span><h2>不错过每一个精彩瞬间。</h2>${m.talks
-      .map((t) => {
-        const ended = new Date(t.ends) <= new Date();
-        const live = new Date(t.starts) <= new Date() && !ended;
-        let url = ended ? t.replay_url : live && t.live_on ? t.live_url : "";
-        if (url && /^\/api\/talks\/\d+\/replay$/.test(url))
-          url = `/api/exhibitor/meetings/${m.id}/replays/${t.id}`;
-        return `<details class="review-item"><summary>${esc(t.title)} · ${esc(t.starts.slice(11, 16))}</summary>${url && /^(https?:\/\/|\/api\/)/.test(url) ? (/\.(mp4|webm)(\?.*)?$/i.test(url) || url.startsWith("/api/") ? `<video controls preload="none" style="width:100%;max-height:500px" src="${esc(url)}"></video>` : `<iframe src="${esc(url)}" title="${esc(t.title)}" style="width:100%;height:460px;border:0" sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen referrerpolicy="no-referrer"></iframe>`) : `<div class="empty">${ended ? (t.had_live ? "回放待管理员发布" : "会议未开放直播，暂无回放") : live ? "直播未开启" : "议程未开始，直播未开启"}</div>`}</details>`;
-      })
-      .join("")}`;
+  if (detailTab === 2) {
+    const rooms = !previewing && m.eventId
+      ? m.talks.filter((talk) => Number.isSafeInteger(talk.id) && talk.id > 0).map(
+          (talk) => `<article class="review-item">
+            <h3>${esc(talk.title)}</h3>
+            <p>${time(talk.starts)} — ${time(talk.ends)}</p>
+            <a href="/?live=${talk.id}" target="_top">进入直播工作台</a>
+          </article>`,
+        ).join("")
+      : "";
+    return `<h2>直播和回放</h2>${rooms || '<div class="empty">会议审核通过并发布议程后，可以进入直播工作台。</div>'}`;
+  }
   return earlierContent(m, previewing);
 };
 toggleAgenda = function (button, index) {

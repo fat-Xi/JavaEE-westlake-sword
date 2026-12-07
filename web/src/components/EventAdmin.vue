@@ -4,7 +4,6 @@ import { computed, inject, onMounted, ref } from "vue";
 import { api, states, time } from "../api";
 import ContentForm from "./ContentForm.vue";
 import MeetingPanel from "./MeetingPanel.vue";
-import MediaAdmin from "./MediaAdmin.vue";
 const detailId = ref(0);
 const { can, run, busy, message } = inject("app");
 const events = ref([]),
@@ -230,7 +229,6 @@ onMounted(() => run(load));
               <button :disabled="busy">添加议程</button>
             </form>
           </section>
-          <MediaAdmin :key="eventId + ':' + talks.length" :event-id="eventId" />
           <section class="section-block">
             <h2>会议内容来源</h2>
             <p>

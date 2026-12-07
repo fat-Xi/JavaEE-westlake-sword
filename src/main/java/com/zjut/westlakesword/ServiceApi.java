@@ -6,20 +6,20 @@ import java.util.*;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-/** 按议程管理直播和签到。管理员发布，工作人员核销，参会者只领取个人凭证。 */
+/** 参会媒体、日程及签到服务。 */
 @RestController
 @RequestMapping("/api")
 public class ServiceApi {
 
   private final Store store;
   private final Auth auth;
+  private final SrsLive srs;
 
-  public ServiceApi(Store store, Auth auth) {
+  public ServiceApi(Store store, Auth auth, SrsLive srs) {
     this.store = store;
     this.auth = auth;
+    this.srs = srs;
   }
-
-  record Media(String liveUrl, String replayUrl, boolean liveOn) {}
 
   record Session(
     long talkId,
@@ -30,47 +30,51 @@ public class ServiceApi {
 
   record Scan(long sessionId, String token) {}
 
-  @PutMapping("/talks/{id}/media")
-  @Transactional
-  public void media(
-    @PathVariable long id,
-    @RequestBody Media m,
-    HttpSession s
-  ) {
-    auth.admin(s);
-    store.one("SELECT id FROM talks WHERE id=? FOR UPDATE", id);
-    String live = Store.url(m.liveUrl());
-    String replay = ("/api/talks/" + id + "/replay").equals(m.replayUrl())
-      ? m.replayUrl()
-      : Store.url(m.replayUrl());
-    if (replay.startsWith("/api/")) store.one(
-      "SELECT talk_id FROM replays WHERE talk_id=?",
-      id
+  @GetMapping("/events/live")
+  public List<Long> liveEvents(HttpSession session) {
+    auth.member(session);
+    return store.db.queryForList(
+      """
+      SELECT DISTINCT t.event_id
+      FROM live_sessions r JOIN talks t ON t.id=r.talk_id
+      JOIN events e ON e.id=t.event_id
+      WHERE r.ended_at IS NULL AND e.status='OPEN' AND t.live_on
+        AND t.starts<=NOW() AND t.ends>NOW()
+      """,
+      Long.class
     );
-    Api.check(
-      !m.liveOn() || !live.isEmpty(),
-      "开启直播前请填写可内嵌播放的地址"
-    );
-    store.db.update(
-      "UPDATE talks SET live_url=?,replay_url=?,live_on=?,had_live=(had_live OR ? OR ?) WHERE id=?",
-      live,
-      replay,
-      m.liveOn(),
-      m.liveOn(),
-      !replay.isEmpty(),
-      id
-    );
-    store.log(auth.id(s), "配置议程直播回放", id);
   }
 
   @GetMapping("/events/{id}/media")
   public List<Map<String, Object>> media(@PathVariable long id, HttpSession s) {
     auth.approved(s, id);
     // 直播URL仅在真实开启并处于该议程时间段时下发；结束后只返回回放。
-    return store.db.queryForList(
-      "SELECT id,title,starts,ends,live_on,had_live,CASE WHEN live_on=TRUE AND starts<=NOW() AND ends>NOW() THEN live_url ELSE '' END live_url,CASE WHEN ends<=NOW() THEN replay_url ELSE '' END replay_url FROM talks WHERE event_id=? ORDER BY starts",
+    var rows = store.db.queryForList(
+      """
+      SELECT t.id,t.title,t.starts,t.ends,t.live_on,t.had_live,r.id AS live_session_id,
+        CASE WHEN e.status='OPEN' AND t.live_on AND t.starts<=NOW() AND t.ends>NOW()
+          THEN t.live_url ELSE '' END live_url,
+        CASE WHEN t.ends<=NOW() THEN t.replay_url ELSE '' END replay_url
+      FROM talks t JOIN events e ON e.id=t.event_id
+      LEFT JOIN live_sessions r ON r.talk_id=t.id AND r.ended_at IS NULL
+      WHERE t.event_id=? ORDER BY t.starts
+      """,
       id
     );
+    var managed = rows.stream()
+      .filter(row -> SrsLive.playlist(Store.num(row, "id")).equals(row.get("live_url")))
+      .toList();
+    if (!managed.isEmpty()) {
+      var active = srs.activeStreams().orElseGet(Set::of);
+      for (var row : managed) {
+        long talkId = Store.num(row, "id");
+        if (!active.contains(SrsLive.streamName(talkId)) || !srs.ready(talkId)) {
+          row.put("live_url", "");
+          row.put("awaiting_signal", true);
+        }
+      }
+    }
+    return rows;
   }
 
   @GetMapping("/my/plans")

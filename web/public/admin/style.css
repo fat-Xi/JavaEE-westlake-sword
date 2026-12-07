@@ -515,8 +515,8 @@ footer button {
   padding: 4px 8px;
   margin-left: 12px;
 }
-.live-blank {
-  min-height: 560px;
+.broadcast-panel > .item {
+  margin-top: 20px;
 }
 .poster {
   height: 230px;

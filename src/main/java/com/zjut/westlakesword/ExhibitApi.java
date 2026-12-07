@@ -257,6 +257,9 @@ public class ExhibitApi {
         json.readValue(str(live, "features"), List.class)
       );
     }
+    // Older meeting payloads may omit sections the workspace renders as lists.
+    for (String section : List.of("features", "talks", "materials"))
+      d.put(section, rows(d, section));
     d.put("id", r.get("id"));
     d.put("eventId", r.get("event_id"));
     d.put("status", state(r, d));

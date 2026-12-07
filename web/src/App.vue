@@ -26,6 +26,8 @@ import FeaturePage from "./components/FeaturePage.vue";
 const CheckinPanel = defineAsyncComponent(
   () => import("./components/CheckinPanel.vue"),
 );
+const LiveRoom = defineAsyncComponent(() => import("./components/LiveRoom.vue"));
+const liveTalkId = Number(new URLSearchParams(location.search).get("live"));
 const search = ref("");
 const user = ref(null),
   page = ref("login"),
@@ -244,7 +246,13 @@ watch(
 );
 </script>
 <template>
-  <AdminApp v-if="ready && user?.role === 'ADMIN'" />
+  <LiveRoom
+    v-if="ready && user?.status === 'APPROVED' && ['ADMIN', 'EXHIBITOR'].includes(user.role)
+      && Number.isSafeInteger(liveTalkId) && liveTalkId > 0"
+    :talk-id="liveTalkId"
+    :organizer="user.role === 'EXHIBITOR'"
+  />
+  <AdminApp v-else-if="ready && user?.role === 'ADMIN'" />
   <ExhibitorApp
     v-else-if="
       ready &&
