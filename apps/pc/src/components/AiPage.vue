@@ -324,7 +324,7 @@ onBeforeUnmount(() => {
       >
         <p class="chat-bubble">
           你好，{{
-            user.nick
+            user?.nick
           }}。我可以帮你了解会议、查找议程和整理参会资料。想先了解什么？
         </p>
         <template

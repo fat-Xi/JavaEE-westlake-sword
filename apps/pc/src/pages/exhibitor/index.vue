@@ -55,10 +55,8 @@ const slidePaused = ref(false);
 const aiHistory = ref([]);
 const aiBusy = ref(false);
 const aiQuestion = ref("");
-const toastMsg = ref("");
 const sending = ref(false);
 const loadError = ref("");
-const modalEl = ref(null);
 
 const modal = reactive({
   kind: "",
@@ -71,7 +69,6 @@ const modal = reactive({
 const mapShown = reactive({});
 const checkForm = reactive({ talk: 0, starts: "", ends: "" });
 
-let toastTimer = null;
 let aiTimer = null;
 let pollTimer = null;
 let carouselTimer = null;
@@ -116,11 +113,6 @@ function clone(x) {
 }
 function time(v) {
   return v ? String(v).replace("T", " ") : "待填写";
-}
-function toast(s) {
-  toastMsg.value = s;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (toastMsg.value = ""), 3300);
 }
 function badgeClass(s) {
   return { 进行中: "live", 已通过: "approved", 待审核: "pending", 已结束: "ended", 草稿: "draft", 已驳回: "rejected", 待回答: "pending" }[s] || "";
@@ -225,7 +217,7 @@ async function run(work) {
   try {
     await work();
   } catch (e) {
-    toast(e.message);
+    ElMessage.error(e.message);
   } finally {
     sending.value = false;
   }
@@ -285,7 +277,7 @@ async function readImage(e, k) {
   try {
     editor.value[k] = await imageData(e.target.files[0]);
   } catch (err) {
-    toast(err.message);
+    ElMessage.error(err.message);
   }
 }
 async function readPosters(e) {
@@ -297,7 +289,7 @@ async function readPosters(e) {
     editor.value.posters = [...existing, ...added];
     editor.value.poster = editor.value.posters[0] || "";
   } catch (err) {
-    toast(err.message);
+    ElMessage.error(err.message);
     e.target.value = "";
   }
 }
@@ -318,21 +310,30 @@ function openTalkDialog(i) {
     i < 0
       ? { title: "", starts: editor.value.starts, ends: editor.value.ends, room: "", speaker: "", tags: "" }
       : { ...editor.value.talks[i] };
-  openModal();
 }
 function saveTalk() {
   const t = { ...modal.talk };
   const e = editor.value;
-  if (t.ends <= t.starts || t.starts < e.starts || t.ends > e.ends) return toast("议程开始须早于结束，且位于会议时间内。");
-  if (e.talks.some((x, j) => j !== modal.talkIndex && x.room === t.room && x.starts < t.ends && x.ends > t.starts))
-    return toast("同一会场在该时间已有议程，请调整时间。");
+  if (t.ends <= t.starts || t.starts < e.starts || t.ends > e.ends) {
+    ElMessage.warning("议程开始须早于结束，且位于会议时间内。");
+    return;
+  }
+  if (e.talks.some((x, j) => j !== modal.talkIndex && x.room === t.room && x.starts < t.ends && x.ends > t.starts)) {
+    ElMessage.warning("同一会场在该时间已有议程，请调整时间。");
+    return;
+  }
   if (modal.talkIndex < 0) e.talks.push(t);
   else e.talks[modal.talkIndex] = { ...e.talks[modal.talkIndex], ...t };
   closeModal();
-  toast("议程已保存");
+  ElMessage.success("议程已保存");
 }
-function removeTalk(i) {
-  if (confirm("删除此议程？")) editor.value.talks.splice(i, 1);
+async function removeTalk(i) {
+  try {
+    await ElMessageBox.confirm("删除此议程？", "删除议程");
+  } catch {
+    return;
+  }
+  editor.value.talks.splice(i, 1);
 }
 
 function openMaterialDialog(i) {
@@ -343,19 +344,18 @@ function openMaterialDialog(i) {
       ? { type: editCategory.value, title: "", product: "", body: "", image: "", files: [] }
       : editor.value.materials[i],
   );
-  openModal();
 }
 async function materialImage(e) {
   try {
     modal.materialDraft.image = await imageData(e.target.files[0]);
   } catch (err) {
-    toast(err.message);
+    ElMessage.error(err.message);
   }
 }
 async function addFiles(e) {
   for (const file of e.target.files) {
     if (file.size > 2 * 1024 * 1024) {
-      toast("附件过大，请选择2MB以内文件");
+      ElMessage.warning("附件过大，请选择2MB以内文件");
       continue;
     }
     const data = await new Promise((r) => {
@@ -371,10 +371,15 @@ function saveMaterial() {
   if (modal.materialIndex < 0) editor.value.materials.push(d);
   else editor.value.materials[modal.materialIndex] = d;
   closeModal();
-  toast("资料与附件已保存");
+  ElMessage.success("资料与附件已保存");
 }
-function removeMaterial(i) {
-  if (confirm("移除这份资料及附件？")) editor.value.materials.splice(i, 1);
+async function removeMaterial(i) {
+  try {
+    await ElMessageBox.confirm("移除这份资料及附件？", "移除资料");
+  } catch {
+    return;
+  }
+  editor.value.materials.splice(i, 1);
 }
 
 function invalid() {
@@ -421,7 +426,7 @@ function validate() {
       }, 2800);
       el.querySelector("input,textarea")?.focus({ preventScroll: true });
     }
-    toast(issue[2]);
+    ElMessage.warning(issue[2]);
   });
   return false;
 }
@@ -439,12 +444,16 @@ async function publish() {
     filter.value = "全部";
     query.value = "";
     go("home");
-    toast("会议已提交，等待管理员审核");
+    ElMessage.success("会议已提交，等待管理员审核");
     setTimeout(() => (newId.value = null), 1200);
   });
 }
 async function withdrawMeeting() {
-  if (!confirm("撤销审核并进入修改？未重新提交前不会公开展示。")) return;
+  try {
+    await ElMessageBox.confirm("撤销审核并进入修改？未重新提交前不会公开展示。", "撤销审核");
+  } catch {
+    return;
+  }
   const m = clone(activeMeeting.value);
   await run(async () => {
     await api(`/exhibitor/meetings/${m.id}/withdraw`, "POST");
@@ -452,7 +461,7 @@ async function withdrawMeeting() {
     editor.value = m;
     step.value = 0;
     go("editor");
-    toast("已撤销审核，可修改后重新提交");
+    ElMessage.success("已撤销审核，可修改后重新提交");
   });
 }
 
@@ -473,7 +482,10 @@ function selectDetail(n) {
   });
 }
 async function toggleAgenda(i) {
-  if (page.value === "preview") return toast("提交并审核通过后可添加日程");
+  if (page.value === "preview") {
+    ElMessage.warning("提交并审核通过后可添加日程");
+    return;
+  }
   await run(async () => {
     const t = activeMeeting.value.talks[i];
     await api(`/exhibitor/meetings/${selected.value}/plans/${t.id}`, t.saved ? "DELETE" : "POST");
@@ -504,13 +516,12 @@ async function submitCheck() {
   await run(async () => {
     await api(`/exhibitor/meetings/${m.id}/interactions/CHECK`, "POST", f);
     await reload();
-    toast("签到已提交审核");
+    ElMessage.success("签到已提交审核");
   });
 }
 function showCheck(c) {
   modal.kind = "check";
   modal.check = c;
-  openModal();
   nextTick(async () => {
     const m = activeMeeting.value;
     const url = `${location.origin}/?event=${m.eventId}&attendance=${c.id}&code=${c.code}`;
@@ -527,21 +538,33 @@ function emptyQuestion() {
   return { title: "", type: "SINGLE", required: true, min: 1, max: 1, options: ["", ""] };
 }
 function addQuestion() {
-  if (surveyDraft.value.questions.length >= 30) return toast("最多30题");
+  if (surveyDraft.value.questions.length >= 30) {
+    ElMessage.warning("最多30题");
+    return;
+  }
   surveyDraft.value.questions.push(emptyQuestion());
 }
 function removeQuestion(i) {
-  if (surveyDraft.value.questions.length <= 1) return toast("至少保留一道题");
+  if (surveyDraft.value.questions.length <= 1) {
+    ElMessage.warning("至少保留一道题");
+    return;
+  }
   surveyDraft.value.questions.splice(i, 1);
 }
 function addOption(i) {
   const q = surveyDraft.value.questions[i];
-  if (q.options.length >= 26) return toast("最多26个选项");
+  if (q.options.length >= 26) {
+    ElMessage.warning("最多26个选项");
+    return;
+  }
   q.options.push("");
 }
 function removeOption(i, j) {
   const q = surveyDraft.value.questions[i];
-  if (q.options.length <= 2) return toast("至少两个选项");
+  if (q.options.length <= 2) {
+    ElMessage.warning("至少两个选项");
+    return;
+  }
   q.options.splice(j, 1);
   q.max = Math.min(q.max, q.options.length);
   q.min = Math.min(q.min, q.max);
@@ -555,22 +578,24 @@ async function submitSurvey() {
   const d = surveyDraft.value;
   d.starts = m.starts;
   d.releaseMode = "AUTO";
-  if (new Date(d.starts) < new Date(m.starts) || new Date(d.ends) > new Date(m.ends) || new Date(d.ends) <= new Date())
-    return toast("投票时间须在会议时间内");
+  if (new Date(d.starts) < new Date(m.starts) || new Date(d.ends) > new Date(m.ends) || new Date(d.ends) <= new Date()) {
+    ElMessage.warning("投票时间须在会议时间内");
+    return;
+  }
   await run(async () => {
     d.starts = m.starts;
     d.releaseMode = "AUTO";
     await api(`/exhibitor/meetings/${selected.value}/interactions/POLL`, "POST", d);
     surveyDraft.value = null;
     await reload();
-    toast("整份问卷已提交审核");
+    ElMessage.success("整份问卷已提交审核");
   });
 }
 async function releasePoll(id, survey) {
   await run(async () => {
     await api(`/exhibitor/meetings/${selected.value}/${survey ? "surveys" : "polls"}/${id}/release`, "POST");
     await reload();
-    toast("投票已开放");
+    ElMessage.success("投票已开放");
   });
 }
 async function submitAnswer(qid) {
@@ -579,18 +604,22 @@ async function submitAnswer(qid) {
   await run(async () => {
     await api(`/exhibitor/meetings/${selected.value}/interactions/ANSWER`, "POST", { questionId: qid, answer });
     await reload();
-    toast("回答已提交审核，通过前不会公开");
+    ElMessage.success("回答已提交审核，通过前不会公开");
   });
 }
 async function withdrawInteraction(kind, id) {
-  if (!confirm("撤销这条内容的审核？")) return;
+  try {
+    await ElMessageBox.confirm("撤销这条内容的审核？", "撤销审核");
+  } catch {
+    return;
+  }
   const m = activeMeeting.value;
   const row = m[kind].find((x) => x.id === id);
   const reviewId = kind === "questions" ? row.reviewId : id;
   await run(async () => {
     await api(`/exhibitor/interactions/${reviewId}/withdraw`, "POST");
     await reload();
-    toast("已撤销审核");
+    ElMessage.success("已撤销审核");
   });
 }
 
@@ -626,7 +655,7 @@ async function askExhibitor() {
     }
     tick();
   } catch (err) {
-    toast(err.message);
+    ElMessage.error(err.message);
     aiBusy.value = false;
     aiQuestion.value = "";
   }
@@ -635,11 +664,18 @@ async function askExhibitor() {
 function signOut() {
   logout();
 }
-function openModal() {
-  nextTick(() => modalEl.value?.showModal());
-}
+const modalTitle = computed(() => {
+  if (modal.kind === "talk") return modal.talkIndex < 0 ? "添加议程" : "修改议程";
+  if (modal.kind === "material") return modal.materialIndex < 0 ? "添加资料" : "修改资料";
+  return "签到入口与结果";
+});
+const modalOpen = computed({
+  get: () => modal.kind !== "",
+  set: (v) => {
+    if (!v) modal.kind = "";
+  },
+});
 function closeModal() {
-  modalEl.value?.close();
   modal.kind = "";
 }
 
@@ -681,7 +717,6 @@ onMounted(async () => {
   }, 3500);
 });
 onBeforeUnmount(() => {
-  clearTimeout(toastTimer);
   clearTimeout(aiTimer);
   clearInterval(pollTimer);
   clearInterval(carouselTimer);
@@ -1019,7 +1054,7 @@ onBeforeUnmount(() => {
                   <div v-for="(f, j) in x.files" :key="j" class="file-item">
                     <span>▤ {{ f.name }} · {{ f.size }}</span>
                     <a v-if="f.data" :download="f.name" :href="f.data">下载</a>
-                    <button v-else class="link" @click="toast('演示附件名称；实际上传的本地文件可下载预览。')">演示附件</button>
+                    <button v-else class="link" @click="ElMessage.info('演示附件名称；实际上传的本地文件可下载预览。')">演示附件</button>
                   </div>
                 </details>
               </article>
@@ -1280,13 +1315,8 @@ onBeforeUnmount(() => {
       </template>
     </main>
 
-    <div id="toast" :class="{ show: toastMsg }" role="status">{{ toastMsg }}</div>
-    <dialog ref="modalEl">
+    <el-dialog v-model="modalOpen" :title="modalTitle" width="min(740px, 94vw)">
       <template v-if="modal.kind === 'talk'">
-        <div class="heading">
-          <h2>{{ modal.talkIndex < 0 ? '添加' : '修改' }}议程</h2>
-          <button type="button" @click="closeModal()">✕</button>
-        </div>
         <form @submit.prevent="saveTalk()">
           <div class="form-grid">
             <label>议程标题 *<input v-model="modal.talk.title" required /></label>
@@ -1305,10 +1335,6 @@ onBeforeUnmount(() => {
       </template>
 
       <template v-else-if="modal.kind === 'material' && modal.materialDraft">
-        <div class="heading">
-          <h2>{{ modal.materialIndex < 0 ? '添加' : '修改' }}资料</h2>
-          <button type="button" @click="closeModal()">✕</button>
-        </div>
         <form @submit.prevent="saveMaterial()">
           <div class="form-grid">
             <label>内容类型
@@ -1336,10 +1362,6 @@ onBeforeUnmount(() => {
       </template>
 
       <template v-else-if="modal.kind === 'check' && modal.check">
-        <div class="heading">
-          <h2>签到入口与结果</h2>
-          <button type="button" @click="closeModal()">✕</button>
-        </div>
         <h3>{{ activeMeeting.talks[modal.check.talk]?.title }}</h3>
         <p>{{ time(modal.check.starts) }} — {{ time(modal.check.ends) }}</p>
         <div class="row">
@@ -1354,7 +1376,7 @@ onBeforeUnmount(() => {
         </div>
         <p class="hint">展商发布签到，参会者出示个人码，由工作人员核销。</p>
       </template>
-    </dialog>
+    </el-dialog>
   </div>
 </template>
 
@@ -2032,40 +2054,6 @@ main {
 .check {
   color: #438c77;
   margin-right: 10px;
-}
-dialog {
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  padding: 30px;
-  width: min(740px, 94vw);
-  max-height: 90vh;
-  color: var(--ink);
-}
-dialog::backdrop {
-  background: #202b4455;
-  backdrop-filter: blur(4px);
-}
-dialog .heading {
-  margin-bottom: 22px;
-}
-#toast {
-  position: fixed;
-  bottom: 30px;
-  left: 50%;
-  transform: translate(-50%, 20px);
-  background: #2f3854;
-  color: #fff;
-  border-radius: 12px;
-  padding: 13px 24px;
-  z-index: 100;
-  opacity: 0;
-  pointer-events: none;
-  transition: 0.2s;
-  max-width: 90vw;
-}
-#toast.show {
-  opacity: 1;
-  transform: translate(-50%, 0);
 }
 .screen-enter {
   animation: enter 0.35s both;

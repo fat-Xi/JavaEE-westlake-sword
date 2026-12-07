@@ -19,7 +19,7 @@ const posts = ref([]),
   font = ref("sans"),
   replyTarget = ref(null),
   replyBody = ref("");
-const reportDialog = ref(null);
+const reportOpen = ref(false);
 const reportTarget = ref(null);
 const reportReason = ref("");
 const reportError = ref("");
@@ -128,10 +128,14 @@ function toggleTag(tag) {
     : [...tags.value, tag];
 }
 async function remove(p) {
-  if (
-    !confirm(wall.value ? "删除这条签名？" : "删除这条评论及它下面的所有回复？")
-  )
+  try {
+    await ElMessageBox.confirm(
+      wall.value ? "删除这条签名？" : "删除这条评论及它下面的所有回复？",
+      "删除",
+    );
+  } catch {
     return;
+  }
   await run(async () => {
     await api(`/community/${p.id}`, "DELETE");
     await load();
@@ -194,7 +198,7 @@ function openReport(p) {
   reportTarget.value = p.id;
   reportReason.value = "";
   reportError.value = "";
-  reportDialog.value.showModal();
+  reportOpen.value = true;
 }
 function sendReport() {
   if (!reportReason.value.trim() || busy.value) return;
@@ -211,7 +215,7 @@ function sendReport() {
     posts.value = posts.value.map((p) =>
       p.id === id ? { ...p, reported: true } : p,
     );
-    reportDialog.value.close();
+    reportOpen.value = false;
     message.value = "举报已提交，管理员将在审核后处理。";
   });
 }
@@ -222,7 +226,7 @@ watch(
     tags.value = [];
     rating.value = "";
     closeReply();
-    if (reportDialog.value?.open) reportDialog.value.close();
+    reportOpen.value = false;
     run(load);
   },
   { immediate: true },
@@ -424,14 +428,14 @@ watch(
           : "议程可多选 · 评价词单选 · 评论发布后公开"
       }}</small>
     </form>
-    <dialog
+    <el-dialog
       v-if="!wall"
-      ref="reportDialog"
+      v-model="reportOpen"
+      title="举报评论"
       class="comment-report-dialog"
-      aria-labelledby="comment-report-title"
+      width="min(440px, calc(100% - 32px))"
     >
       <form @submit.prevent="sendReport">
-        <h3 id="comment-report-title">举报评论</h3>
         <label for="comment-report-reason">举报理由</label>
         <textarea
           id="comment-report-reason"
@@ -443,7 +447,7 @@ watch(
         ></textarea>
         <p v-if="reportError" role="alert">{{ reportError }}</p>
         <div class="comment-reply-actions">
-          <button type="button" :disabled="busy" @click="reportDialog.close()">
+          <button type="button" :disabled="busy" @click="reportOpen = false">
             取消
           </button>
           <button class="primary" :disabled="busy || !reportReason.trim()">
@@ -451,7 +455,7 @@ watch(
           </button>
         </div>
       </form>
-    </dialog>
+    </el-dialog>
   </section>
 </template>
 
@@ -514,15 +518,6 @@ watch(
 }
 .comment-reply-actions {
   justify-content: flex-end;
-}
-.comment-report-dialog {
-  width: min(440px, calc(100% - 32px));
-  border: 1px solid #e7e4f6;
-  border-radius: 16px;
-  padding: 22px;
-}
-.comment-report-dialog::backdrop {
-  background: #20203966;
 }
 .comment-report-dialog form {
   display: grid;

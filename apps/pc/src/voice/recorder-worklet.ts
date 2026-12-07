@@ -1,13 +1,24 @@
+// 在 AudioWorkletGlobalScope 中运行；registerProcessor 与 sampleRate 是该作用域的全局量。
+declare const sampleRate: number;
+declare class AudioWorkletProcessor {
+  readonly port: MessagePort;
+}
+declare function registerProcessor(
+  name: string,
+  processorCtor: new () => AudioWorkletProcessor,
+): void;
+
 class VoiceRecorder extends AudioWorkletProcessor {
+  private frame = new Int16Array(1600);
+  private used = 0;
+  private samples = 0;
+  private phase = 0;
+  private sum = 0;
+  private count = 0;
+  private recording = true;
+
   constructor() {
     super();
-    this.frame = new Int16Array(1600);
-    this.used = 0;
-    this.samples = 0;
-    this.phase = 0;
-    this.sum = 0;
-    this.count = 0;
-    this.recording = true;
     this.port.onmessage = ({ data }) => {
       if (data === "finish") this.finish();
     };
@@ -27,9 +38,9 @@ class VoiceRecorder extends AudioWorkletProcessor {
     this.port.postMessage("finished");
   }
 
-  process(inputs) {
+  process(inputs: Float32Array[][]) {
     if (!this.recording) return false;
-    const input = inputs[0][0];
+    const input = inputs[0]?.[0];
     if (!input) return true;
     // Convert the device's sample rate to mono 16 kHz PCM in 100 ms frames.
     for (const sample of input) {

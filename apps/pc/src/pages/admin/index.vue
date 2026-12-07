@@ -1,6 +1,6 @@
 <script setup>
 // 管理工作台原生页面：弃用 iframe，原样迁入 public/admin 的业务逻辑与样式。
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref } from "vue";
+import { computed, inject, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import { api } from "../../api";
@@ -80,40 +80,27 @@ const logDay = ref("");
 const logPage = ref(1);
 const busy = ref(false);
 
-const toastMsg = ref("");
-let toastTimer = null;
 let pollTimer = null;
 
-const modalEl = ref(null);
 const modal = reactive({
   kind: "",
   user: null,
-  deleteUser: null,
-  confirm: "",
-  rejectKind: "",
-  rejectId: null,
-  reason: "",
-  commentId: null,
-  reportId: null,
   talk: null,
   starts: "",
   ends: "",
   result: null,
 });
 
-function toast(s) {
-  toastMsg.value = s;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (toastMsg.value = ""), 2600);
-}
-
 async function run(work) {
-  if (busy.value) return toast("正在处理，请稍候");
+  if (busy.value) {
+    ElMessage.warning("正在处理，请稍候");
+    return;
+  }
   busy.value = true;
   try {
     await work();
   } catch (e) {
-    toast(e.message);
+    ElMessage.error(e.message);
   } finally {
     busy.value = false;
   }
@@ -304,14 +291,25 @@ function signOut() {
   logout();
 }
 
-async function openModal(kind) {
+function openModal(kind) {
   modal.kind = kind;
-  await nextTick();
-  modalEl.value.showModal();
 }
 
+const modalTitle = computed(() => {
+  if (modal.kind === "user") return "注册资料";
+  if (modal.kind === "publishCheck") return "发布议程签到";
+  if (modal.kind === "checkResult") return `签到结果 · ${modal.result.t.title}`;
+  return "";
+});
+
+const modalOpen = computed({
+  get: () => modal.kind !== "",
+  set: (v) => {
+    if (!v) modal.kind = "";
+  },
+});
+
 function closeModal() {
-  modalEl.value.close();
   modal.kind = "";
 }
 
@@ -329,23 +327,28 @@ function userDetail(id) {
   openModal("user");
 }
 
-function removeUser(id) {
+async function removeUser(id) {
   const u = db.users.find((u) => u.id === id);
   if (id === user.value?.id || u.role === "管理员") return;
-  modal.deleteUser = u;
-  modal.confirm = "";
-  openModal("deleteUser");
-}
-
-async function submitDeleteUser() {
-  const u = modal.deleteUser;
-  if (modal.confirm !== u.name) return toast("输入的账号不一致");
-  await run(async () => {
-    await api(`/admin/users/${u.id}/delete`, "POST", { name: modal.confirm });
-    closeModal();
-    await load();
-    toast("账户已删除，历史业务记录保留");
-  });
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `撤销 ${u.nick} 的访问资格，保留历史业务数据。输入账号 ${u.name} 确认。`,
+      "删除账户",
+      {
+        inputPlaceholder: "请输入账号确认",
+        inputValidator: (v) => v === u.name || "输入的账号不一致",
+        confirmButtonText: "确认删除",
+        cancelButtonText: "取消",
+      },
+    );
+    await run(async () => {
+      await api(`/admin/users/${u.id}/delete`, "POST", { name: value });
+      await load();
+      ElMessage.success("账户已删除，历史业务记录保留");
+    });
+  } catch {
+    return;
+  }
 }
 
 const meetingRows = computed(() =>
@@ -450,23 +453,31 @@ async function review(kind, id, pass, reason = "") {
     await api(path, "POST", { pass, reason });
     if (kind === "meetings") detailId.value = null;
     await load();
-    toast(pass ? "审核通过，已发送通知" : "已驳回并通知申请人");
+    ElMessage.success(pass ? "审核通过，已发送通知" : "已驳回并通知申请人");
   });
 }
 
-function reject(kind, id) {
-  modal.rejectKind = kind;
-  modal.rejectId = id;
-  modal.reason = "";
-  openModal("reject");
-}
-
-async function submitReject() {
-  const reason = modal.reason.trim();
-  if (!reason) return toast("请填写驳回原因");
-  const { rejectKind, rejectId } = modal;
-  closeModal();
-  await review(rejectKind, rejectId, false, reason);
+async function reject(kind, id) {
+  try {
+    const { value } = await ElMessageBox.prompt(
+      "原因将发送给申请人。",
+      "驳回申请",
+      {
+        inputType: "textarea",
+        inputPlaceholder: "请输入驳回原因",
+        inputValidator: (v) => {
+          if (!v.trim()) return "请填写驳回原因";
+          if (v.length > 200) return "最多200字";
+          return true;
+        },
+        confirmButtonText: "确认驳回",
+        cancelButtonText: "取消",
+      },
+    );
+    await review(kind, id, false, value.trim());
+  } catch {
+    return;
+  }
 }
 
 const reportRows = computed(() =>
@@ -476,34 +487,42 @@ const reportRows = computed(() =>
   ),
 );
 
-function removePublishedComment(id, reportId = null) {
-  modal.commentId = id;
-  modal.reportId = reportId;
-  modal.reason = "";
-  openModal("removeComment");
-}
-
-async function submitRemoveComment() {
-  const reason = modal.reason.trim();
-  if (!reason) return toast("请填写删除理由");
-  const { commentId, reportId } = modal;
-  await run(async () => {
-    if (reportId) {
-      await api(`/review/comment-reports/${reportId}`, "PUT", { remove: true, reason });
-    } else {
-      await api(`/review/posts/${commentId}`, "DELETE", { reason });
-    }
-    closeModal();
-    await load();
-    toast("评论及其回复已删除");
-  });
+async function removePublishedComment(id, reportId = null) {
+  try {
+    const { value } = await ElMessageBox.prompt(
+      "这条评论及其所有回复将一并移除，作者会收到删除理由。",
+      "删除评论",
+      {
+        inputType: "textarea",
+        inputPlaceholder: "请输入删除理由",
+        inputValidator: (v) => {
+          if (!v.trim()) return "请填写删除理由";
+          if (v.length > 200) return "最多200字";
+          return true;
+        },
+        confirmButtonText: "确认删除",
+        cancelButtonText: "取消",
+      },
+    );
+    await run(async () => {
+      if (reportId) {
+        await api(`/review/comment-reports/${reportId}`, "PUT", { remove: true, reason: value.trim() });
+      } else {
+        await api(`/review/posts/${id}`, "DELETE", { reason: value.trim() });
+      }
+      await load();
+      ElMessage.success("评论及其回复已删除");
+    });
+  } catch {
+    return;
+  }
 }
 
 async function keepReportedComment(id) {
   await run(async () => {
     await api(`/review/comment-reports/${id}`, "PUT", { remove: false });
     await load();
-    toast("举报已处理，评论已保留");
+    ElMessage.success("举报已处理，评论已保留");
   });
 }
 
@@ -515,7 +534,7 @@ async function manageQuestion(id, action) {
       [action]: !question[action],
     });
     await load();
-    toast("提问状态已更新");
+    ElMessage.success("提问状态已更新");
   });
 }
 
@@ -536,7 +555,10 @@ function date(offset) {
 
 function publishCheck(id) {
   const t = db.talks.find((t) => t.id === id);
-  if (stage(t) !== "进行中") return toast("仅可为进行中的议程发布签到");
+  if (stage(t) !== "进行中") {
+    ElMessage.warning("仅可为进行中的议程发布签到");
+    return;
+  }
   modal.talk = t;
   modal.starts = date(0);
   modal.ends = t.ends;
@@ -549,7 +571,7 @@ async function saveCheck() {
     await api("/attendance", "POST", { talkId: talk.id, starts, ends, enabled: true });
     closeModal();
     await load();
-    toast("签到场次已发布");
+    ElMessage.success("签到场次已发布");
   });
 }
 
@@ -568,12 +590,19 @@ const joinRows = computed(() =>
 );
 
 async function joinReview(id, pass) {
-  const reason = pass ? "" : prompt("请输入驳回原因");
+  let reason = "";
+  if (!pass) {
+    try {
+      reason = (await ElMessageBox.prompt("请输入驳回原因", "驳回")).value;
+    } catch {
+      return;
+    }
+  }
   if (!pass && !reason?.trim()) return;
   await run(async () => {
     await api(`/admin/joins/${id}`, "POST", { pass, reason });
     await load();
-    toast("报名审核完成");
+    ElMessage.success("报名审核完成");
   });
 }
 
@@ -685,7 +714,6 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-  clearTimeout(toastTimer);
   clearInterval(pollTimer);
 });
 </script>
@@ -1451,11 +1479,8 @@ onBeforeUnmount(() => {
       </template>
     </main>
 
-    <dialog ref="modalEl" @close="modal.kind = ''">
-      <button class="close" aria-label="关闭弹窗" @click="closeModal">✕</button>
-
+    <el-dialog v-model="modalOpen" :title="modalTitle" width="min(700px, 92vw)">
       <template v-if="modal.kind === 'user' && modal.user">
-        <h2>注册资料</h2>
         <div
           v-for="[k, v] in [
             ['网名', modal.user.nick],
@@ -1474,53 +1499,7 @@ onBeforeUnmount(() => {
         </div>
       </template>
 
-      <template v-else-if="modal.kind === 'deleteUser' && modal.deleteUser">
-        <h2>删除账户</h2>
-        <p>撤销 {{ modal.deleteUser.nick }} 的访问资格，保留历史业务数据。</p>
-        <form @submit.prevent="submitDeleteUser">
-          <label>
-            输入账号 {{ modal.deleteUser.name }} 确认
-            <input v-model="modal.confirm" required />
-          </label>
-          <div class="form-actions">
-            <button type="button" @click="closeModal">取消</button>
-            <button class="reject">确认删除</button>
-          </div>
-        </form>
-      </template>
-
-      <template v-else-if="modal.kind === 'reject'">
-        <h2>驳回申请</h2>
-        <p class="muted">原因将发送给申请人。</p>
-        <form @submit.prevent="submitReject">
-          <label>
-            驳回原因
-            <textarea v-model="modal.reason" required maxlength="200"></textarea>
-          </label>
-          <div class="form-actions">
-            <button type="button" @click="closeModal">取消</button>
-            <button class="reject">确认驳回</button>
-          </div>
-        </form>
-      </template>
-
-      <template v-else-if="modal.kind === 'removeComment'">
-        <h2>删除评论</h2>
-        <p class="muted">这条评论及其所有回复将一并移除，作者会收到删除理由。</p>
-        <form @submit.prevent="submitRemoveComment">
-          <label>
-            删除理由
-            <textarea v-model="modal.reason" required maxlength="200"></textarea>
-          </label>
-          <div class="form-actions">
-            <button type="button" @click="closeModal">取消</button>
-            <button class="reject">确认删除</button>
-          </div>
-        </form>
-      </template>
-
       <template v-else-if="modal.kind === 'publishCheck' && modal.talk">
-        <h2>发布议程签到</h2>
         <h3>{{ modal.talk.title }}</h3>
         <p class="muted">{{ modal.talk.room }} · {{ fmt(modal.talk.starts) }} — {{ fmt(modal.talk.ends) }}</p>
         <form @submit.prevent="saveCheck">
@@ -1543,7 +1522,6 @@ onBeforeUnmount(() => {
       </template>
 
       <template v-else-if="modal.kind === 'checkResult' && modal.result">
-        <h2>签到结果 · {{ modal.result.t.title }}</h2>
         <p>{{ fmt(modal.result.s.starts) }} — {{ fmt(modal.result.s.ends) }}</p>
         <div class="metrics" style="grid-template-columns: 1fr 1fr">
           <div class="metric"><small>实际核销</small><strong>{{ modal.result.rows.length }}</strong></div>
@@ -1560,9 +1538,7 @@ onBeforeUnmount(() => {
           </table>
         </div>
       </template>
-    </dialog>
-
-    <div class="toast" role="status" :class="{ show: !!toastMsg }">{{ toastMsg }}</div>
+    </el-dialog>
   </div>
 </template>
 
@@ -1988,21 +1964,6 @@ label {
   justify-content: flex-end;
   gap: 12px;
 }
-dialog {
-  border: 1px solid var(--line);
-  border-radius: 23px;
-  padding: 28px;
-  width: min(700px, 92vw);
-  max-height: 85vh;
-  color: #26384e;
-}
-dialog::backdrop {
-  background: #26364d50;
-  backdrop-filter: blur(4px);
-}
-.close {
-  float: right;
-}
 .enter {
   animation: enter 0.4s both;
 }
@@ -2015,22 +1976,6 @@ dialog::backdrop {
     opacity: 1;
     transform: none;
   }
-}
-.toast {
-  position: fixed;
-  bottom: 32px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 12px 25px;
-  background: #303e59;
-  color: white;
-  border-radius: 12px;
-  opacity: 0;
-  pointer-events: none;
-  z-index: 100;
-}
-.toast.show {
-  opacity: 1;
 }
 .live-blank {
   min-height: 560px;

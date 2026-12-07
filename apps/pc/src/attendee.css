@@ -603,36 +603,6 @@
     background-color: #e5dcff;
   }
 }
-.attendee-modal {
-  position: fixed;
-  inset: 0;
-  background: #18203e77;
-  backdrop-filter: blur(6px);
-  display: grid;
-  place-items: center;
-  z-index: 100;
-  padding: 20px;
-}
-.ticket-dialog {
-  width: min(620px, 95vw);
-  max-height: 88dvh;
-  overflow: auto;
-  border-radius: 24px;
-  background: white;
-  padding: 20px;
-}
-.dialog-close {
-  float: right;
-}
-.ticket-dialog .panel {
-  border: 0;
-  box-shadow: none;
-  margin: 0;
-  padding: 20px;
-}
-.ticket-dialog h1 {
-  font-size: 25px;
-}
 .ai-heading {
   text-align: center;
   padding: 12px 0 20px;

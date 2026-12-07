@@ -1,5 +1,8 @@
 // 参考 walk-next 的 OpenCV 微信二维码解码；照片缩放后再检测，避免整张大图缩成小码。
-export async function decodePhoto(file, fallback) {
+export async function decodePhoto(
+  file: File,
+  fallback: (file: File) => Promise<string>,
+): Promise<string> {
   const url = URL.createObjectURL(file),
     image = new Image();
   try {
@@ -8,7 +11,7 @@ export async function decodePhoto(file, fallback) {
     if (image.width * image.height > 60000000)
       throw Error("照片过大，请裁切个人签到码后重试");
     const { scan } = await import("qr-scanner-wechat");
-    const variants = [
+    const variants: [number, number, number, number][] = [
       [0, 0, image.width, image.height],
       [
         image.width * 0.15,
@@ -29,7 +32,7 @@ export async function decodePhoto(file, fallback) {
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);
       canvas
-        .getContext("2d")
+        .getContext("2d")!
         .drawImage(image, x, y, w, h, 0, 0, canvas.width, canvas.height);
       try {
         const r = await scan(canvas);

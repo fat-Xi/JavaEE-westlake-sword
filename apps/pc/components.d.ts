@@ -20,6 +20,8 @@ declare module 'vue' {
     CheckinPanel: typeof import('./src/components/CheckinPanel.vue')['default']
     CommunityPage: typeof import('./src/components/CommunityPage.vue')['default']
     ContentForm: typeof import('./src/components/ContentForm.vue')['default']
+    ElConfigProvider: typeof import('element-plus/es')['ElConfigProvider']
+    ElDialog: typeof import('element-plus/es')['ElDialog']
     EventAdmin: typeof import('./src/components/EventAdmin.vue')['default']
     EventCarousel: typeof import('./src/components/EventCarousel.vue')['default']
     EventDetail: typeof import('./src/components/EventDetail.vue')['default']

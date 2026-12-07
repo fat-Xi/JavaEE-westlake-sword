@@ -4,7 +4,7 @@ import { ref, computed, inject, onMounted } from "vue";
 import LocalImage from "./LocalImage.vue";
 import { api, time } from "../api";
 const { user, run, busy, message } = inject("app");
-const admin = computed(() => user.value.role === "ADMIN");
+const admin = computed(() => user.value?.role === "ADMIN");
 const pageNo = ref(1);
 const rows = ref([]),
   selected = ref(null),

@@ -613,23 +613,13 @@ onBeforeUnmount(() => clearInterval(timer));
         type="WALL"
       />
     </div>
-    <Teleport to="body"
-      ><div
-        v-if="ticketOpen && approved"
-        class="attendee-modal"
-        @click.self="ticketOpen = false"
-        @keydown.esc="ticketOpen = false"
-      >
-        <section
-          class="ticket-dialog"
-          role="dialog"
-          aria-modal="true"
-          aria-label="会议签到"
-        >
-          <button class="dialog-close" autofocus @click="ticketOpen = false">
-            关闭 ×</button
-          ><TicketPage :meeting-id="eventId" />
-        </section></div
-    ></Teleport>
+    <el-dialog
+      :model-value="ticketOpen && approved"
+      @update:model-value="ticketOpen = $event"
+      title="会议签到"
+      width="min(460px, 92vw)"
+    >
+      <TicketPage :meeting-id="eventId" />
+    </el-dialog>
   </section>
 </template>

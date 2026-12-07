@@ -39,8 +39,12 @@ const records = computed(() => {
 });
 async function removeRecord(record) {
   if (record.source === "forum") {
-    if (confirm("删除这条广场评论？"))
-      await act("/forum/comments/" + record.id, "DELETE");
+    try {
+      await ElMessageBox.confirm("删除这条广场评论？", "删除评论");
+    } catch {
+      return;
+    }
+    await act("/forum/comments/" + record.id, "DELETE");
   } else await remove(record);
 }
 function openRecord(record) {
@@ -86,24 +90,28 @@ async function act(path, method) {
   });
 }
 async function remove(record) {
-  if (
-    !window.confirm(
+  try {
+    await ElMessageBox.confirm(
       record.kind === "COMMENT"
         ? "删除这条评论及它下面的所有回复？"
         : "确定删除这条记录？删除后会议页面也会同步移除。",
-    )
-  )
+      "删除",
+    );
+  } catch {
     return;
+  }
   await act(`/community/${record.id}`, "DELETE");
 }
 // 仅待审核内容可撤销；服务端再次核验归属及当前状态。
 async function withdraw(record) {
-  if (
-    !window.confirm(
+  try {
+    await ElMessageBox.confirm(
       "撤销后该内容将退出审核并移除，需要时可重新发布。确定撤销？",
-    )
-  )
+      "撤销",
+    );
+  } catch {
     return;
+  }
   await run(async () => {
     await api(`/community/${record.id}/withdraw`, "POST");
     await load();
@@ -121,7 +129,7 @@ onMounted(() => run(load));
 </script>
 <template>
   <div
-    v-if="profile"
+    v-if="profile && user"
     :class="{ 'prototype-profile': ['USER', 'EXHIBITOR'].includes(user.role) }"
   >
     <div

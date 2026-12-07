@@ -44,8 +44,12 @@ async function act(path, method = "POST", data) {
   });
 }
 async function remove(p) {
-  if (confirm("删除这篇帖子？公开评论和互动记录也会移除。"))
-    await act("/forum/posts/" + p.id, "DELETE");
+  try {
+    await ElMessageBox.confirm("删除这篇帖子？公开评论和互动记录也会移除。", "删除帖子");
+  } catch {
+    return;
+  }
+  await act("/forum/posts/" + p.id, "DELETE");
 }
 </script>
 <template>

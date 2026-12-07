@@ -21,7 +21,7 @@ onMounted(() =>
 );
 </script>
 <template>
-  <section class="panel">
+  <section v-if="user" class="panel">
     <span class="eyebrow">MEETING BRIEF</span>
     <h2>{{ user.role === "ADMIN" ? "会议完整信息" : "会议执行信息" }}</h2>
     <p v-if="user.role === 'STAFF'" class="muted">

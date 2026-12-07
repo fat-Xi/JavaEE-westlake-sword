@@ -1,6 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from "vue";
-import recorderUrl from "../voice/recorder-worklet.js?url";
+import recorderUrl from "../voice/recorder-worklet.ts?worker&url";
 
 defineProps({ disabled: Boolean });
 const emit = defineEmits(["feedback", "start", "transcript"]);

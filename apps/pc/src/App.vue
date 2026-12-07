@@ -1,4 +1,5 @@
 <script setup>
+import zhCn from "element-plus/es/locale/lang/zh-cn";
 import { watch, provide, onMounted, onBeforeUnmount } from "vue";
 import { useRouter } from "vue-router";
 
@@ -56,5 +57,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <router-view />
+  <el-config-provider :locale="zhCn">
+    <router-view />
+  </el-config-provider>
 </template>

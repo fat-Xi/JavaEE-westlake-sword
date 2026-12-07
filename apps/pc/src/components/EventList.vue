@@ -28,7 +28,7 @@ function stage(row) {
       : "进行中";
 }
 function score(row) {
-  return (user.value.tags || "")
+  return (user.value?.tags || "")
     .split(/[,，\s]+/)
     .filter(Boolean)
     .filter((t) => (row.title + row.content).includes(t)).length;
@@ -85,7 +85,7 @@ onBeforeUnmount(() => clearInterval(timer));
     <section v-reveal class="discover-copy">
       <span class="eyebrow">EXPLORE · CONNECT · INSPIRE</span>
       <h1>下一次灵感，在这里发生。</h1>
-      <p>你好，{{ user.nick }}。开启你的参会之旅 ↗</p>
+      <p>你好，{{ user?.nick }}。开启你的参会之旅 ↗</p>
     </section>
     <EventCarousel :slides="rows.slice(0, 3)" @open="(r) => open(r.id)" />
     <div v-reveal class="discover-stats">

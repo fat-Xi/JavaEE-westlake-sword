@@ -2,7 +2,13 @@ import { api } from "../api";
 
 const sampleRate = 16000;
 
-function wave(chunks, bytes) {
+interface SpeechFrame {
+  error?: string;
+  done?: boolean;
+  audio?: string;
+}
+
+function wave(chunks: BlobPart[], bytes: number): Blob {
   const header = new DataView(new ArrayBuffer(44));
   header.setUint32(0, 0x52494646); // RIFF
   header.setUint32(4, bytes + 36, true);
@@ -20,8 +26,12 @@ function wave(chunks, bytes) {
   return new Blob([header.buffer, ...chunks], { type: "audio/wav" });
 }
 
-export async function readSpeech(replyId, signal, onAudio) {
-  const stream = await api(
+export async function readSpeech(
+  replyId: string,
+  signal: AbortSignal,
+  onAudio: (samples: Uint8Array) => void,
+): Promise<Blob> {
+  const stream: ReadableStream<Uint8Array> = await api(
     "/ai/voice/synthesize/stream",
     "POST",
     { replyId },
@@ -29,19 +39,19 @@ export async function readSpeech(replyId, signal, onAudio) {
   );
   const reader = stream.getReader();
   const decoder = new TextDecoder();
-  const chunks = [];
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
   let bytes = 0;
   let pending = "";
-  let remainder;
+  let remainder: number | undefined;
   let completed = false;
   try {
     while (true) {
       const part = await reader.read();
       if (part.done) break;
       pending += decoder.decode(part.value, { stream: true });
-      let end;
+      let end: number;
       while ((end = pending.indexOf("\n")) !== -1) {
-        const frame = JSON.parse(pending.slice(0, end));
+        const frame: SpeechFrame = JSON.parse(pending.slice(0, end));
         pending = pending.slice(end + 1);
         if (frame.error) throw new Error(frame.error);
         if (frame.done) completed = true;
@@ -49,7 +59,7 @@ export async function readSpeech(replyId, signal, onAudio) {
         const decoded = atob(frame.audio);
         const offset = remainder === undefined ? 0 : 1;
         const pcm = new Uint8Array(decoded.length + offset);
-        if (offset) pcm[0] = remainder;
+        if (remainder !== undefined) pcm[0] = remainder;
         for (let i = 0; i < decoded.length; i++)
           pcm[i + offset] = decoded.charCodeAt(i);
         const aligned = pcm.length - (pcm.length % 2);
@@ -75,11 +85,11 @@ export async function readSpeech(replyId, signal, onAudio) {
 export function createSpeechPlayer() {
   const context = new AudioContext();
   let nextStart = 0;
-  let lastSource;
-  let onFinish;
+  let lastSource: AudioBufferSourceNode | null = null;
+  let onFinish: (() => void) | null = null;
   void context.resume().catch(() => {});
   return {
-    append(pcm) {
+    append(pcm: Uint8Array) {
       const buffer = context.createBuffer(1, pcm.length / 2, sampleRate);
       const data = new DataView(pcm.buffer, pcm.byteOffset, pcm.length);
       const channel = buffer.getChannelData(0);
@@ -106,10 +116,10 @@ export function createSpeechPlayer() {
     resume() {
       return context.resume();
     },
-    finish() {
+    finish(): Promise<void> {
       return lastSource
-        ? new Promise((resolve) => {
-            onFinish = resolve;
+        ? new Promise<void>((resolve) => {
+            onFinish = () => resolve();
           })
         : Promise.resolve();
     },

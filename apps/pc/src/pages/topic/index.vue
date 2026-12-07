@@ -1,6 +1,6 @@
 <script setup>
 // 热点广场原生页面：弃用 iframe，原样迁入 public/forum 的业务逻辑与样式。
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, inject, nextTick, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { api } from "../../api";
@@ -32,15 +32,11 @@ const busy = ref(false);
 
 const editing = ref({ title: "", body: "", images: [], topicId: null, eventId: "" });
 const editorOpen = ref(false);
-const editorDialog = ref(null);
 const commentBody = ref("");
 
 const view = ref("feed");
 const admin = ref({ stats: {}, pending: [], reports: [], topics: [] });
 const newTopicName = ref("");
-
-const toastMsg = ref("");
-let toastTimer = null;
 
 const hotTopics = computed(() =>
   topics.value
@@ -63,19 +59,13 @@ const pendingList = computed(() =>
   }),
 );
 
-function toast(s) {
-  toastMsg.value = s;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => (toastMsg.value = ""), 3500);
-}
-
 async function run(work) {
   if (busy.value) return;
   busy.value = true;
   try {
     await work();
   } catch (e) {
-    toast(e.message);
+    ElMessage.error(e.message);
   } finally {
     busy.value = false;
   }
@@ -151,7 +141,7 @@ async function sendComment() {
     commentPage.value = 1;
     comments.value = await api(`/forum/posts/${detail.value.id}/comments`);
     commentBody.value = "";
-    toast("评论已发布");
+    ElMessage.success("评论已发布");
   });
 }
 
@@ -171,11 +161,16 @@ async function toggle(id, kind, enabled) {
 
 async function relation(id, kind, enabled) {
   await run(async () => {
-    if (
-      kind === "BLOCK" &&
-      !confirm("屏蔽后广场信息流不再显示该作者，可在我的记录中恢复。")
-    )
-      return;
+    if (kind === "BLOCK") {
+      try {
+        await ElMessageBox.confirm(
+          "屏蔽后广场信息流不再显示该作者，可在我的记录中恢复。",
+          "屏蔽作者",
+        );
+      } catch {
+        return;
+      }
+    }
     await api(`/forum/authors/${id}/relation`, "POST", { kind, enabled });
     if (kind === "BLOCK") {
       detail.value = null;
@@ -192,23 +187,34 @@ async function share(id) {
   const url = location.origin + "/?forumPost=" + id;
   try {
     await navigator.clipboard.writeText(url);
-    toast("帖子链接已复制");
+    ElMessage.success("帖子链接已复制");
   } catch {
-    prompt("复制帖子链接", url);
+    await ElMessageBox.prompt("复制失败，请手动复制链接", "复制帖子链接", {
+      inputValue: url,
+    }).catch(() => {});
   }
 }
 
 async function report(id, commentId = null) {
-  const reason = prompt("请说明举报原因（最多200字）");
+  let reason = "";
+  try {
+    reason = (await ElMessageBox.prompt("请说明举报原因（最多200字）", "举报")).value;
+  } catch {
+    return;
+  }
   if (!reason?.trim()) return;
   await run(async () => {
     await api(`/forum/posts/${id}/report`, "POST", { reason, commentId });
-    toast("举报已提交，等待管理员处理");
+    ElMessage.success("举报已提交，等待管理员处理");
   });
 }
 
 async function deleteComment(id) {
-  if (!confirm("删除自己的这条评论？")) return;
+  try {
+    await ElMessageBox.confirm("删除自己的这条评论？", "删除评论");
+  } catch {
+    return;
+  }
   await run(async () => {
     await api("/forum/comments/" + id, "DELETE");
     comments.value = await api(
@@ -221,12 +227,16 @@ async function withdraw(id) {
   await run(async () => {
     await api(`/forum/posts/${id}/withdraw`, "POST");
     await load();
-    toast("已撤回，可修改后重新提交");
+    ElMessage.success("已撤回，可修改后重新提交");
   });
 }
 
 async function deletePost(id) {
-  if (!confirm("删除帖子及其评论、收藏等关联展示？")) return;
+  try {
+    await ElMessageBox.confirm("删除帖子及其评论、收藏等关联展示？", "删除帖子");
+  } catch {
+    return;
+  }
   await run(async () => {
     await api("/forum/posts/" + id, "DELETE");
     detail.value = null;
@@ -285,7 +295,7 @@ async function uploadImages(input) {
       editing.value.images.push(canvas.toDataURL("image/jpeg", 0.85));
     }
   } catch (e) {
-    toast(e.message);
+    ElMessage.error(e.message);
   } finally {
     input.value = "";
   }
@@ -308,7 +318,7 @@ async function savePost() {
     editorOpen.value = false;
     detail.value = null;
     await load();
-    toast("已提交审核");
+    ElMessage.success("已提交审核");
   });
 }
 
@@ -346,26 +356,53 @@ function go(v) {
 }
 
 async function review(id, pass) {
-  const reason = pass ? "" : prompt("请输入驳回原因");
+  let reason = "";
+  if (!pass) {
+    try {
+      reason = (await ElMessageBox.prompt("请输入驳回原因", "驳回")).value;
+    } catch {
+      return;
+    }
+  }
   if (!pass && !reason?.trim()) return;
   await run(async () => {
     await api(`/forum/admin/posts/${id}/review`, "POST", { pass, reason });
     await load();
-    toast("审核完成，已通知作者");
+    ElMessage.success("审核完成，已通知作者");
   });
 }
 
 async function moderate(id, remove) {
   const data = { remove, reason: "", featured: false, pinUntil: null };
   if (remove) {
-    data.reason = prompt("移除原因");
+    try {
+      data.reason = (await ElMessageBox.prompt("移除原因", "移除帖子")).value;
+    } catch {
+      return;
+    }
     if (!data.reason?.trim()) return;
   } else {
-    data.featured = confirm("设为精选？取消则为普通内容");
-    const days = prompt("置顶天数：0取消置顶，1至30天", "0");
-    if (days === null) return;
+    try {
+      await ElMessageBox.confirm("设为精选？取消则为普通内容", "设为精选");
+      data.featured = true;
+    } catch {
+      data.featured = false;
+    }
+    let days;
+    try {
+      days = (
+        await ElMessageBox.prompt("置顶天数：0取消置顶，1至30天", "置顶", {
+          inputValue: "0",
+        })
+      ).value;
+    } catch {
+      return;
+    }
     const n = Number(days);
-    if (!Number.isInteger(n) || n < 0 || n > 30) return toast("请输入0至30");
+    if (!Number.isInteger(n) || n < 0 || n > 30) {
+      ElMessage.error("请输入0至30");
+      return;
+    }
     if (n) {
       const d = new Date(Date.now() + n * 86400000);
       data.pinUntil = new Date(d - d.getTimezoneOffset() * 60000)
@@ -382,7 +419,12 @@ async function moderate(id, remove) {
 }
 
 async function handleReport(id, remove) {
-  const reason = prompt("填写处理说明，将通知相关用户");
+  let reason = "";
+  try {
+    reason = (await ElMessageBox.prompt("填写处理说明，将通知相关用户", "处理举报")).value;
+  } catch {
+    return;
+  }
   if (!reason?.trim()) return;
   await run(async () => {
     await api(`/forum/admin/reports/${id}`, "POST", { remove, reason });
@@ -459,23 +501,11 @@ watch(forumTarget, (t) => {
   else resetToFeed();
 });
 
-watch(
-  editorOpen,
-  (open) => {
-    const d = editorDialog.value;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    else if (!open && d.open) d.close();
-  },
-  { flush: "post" },
-);
-
 onMounted(init);
-onBeforeUnmount(() => clearTimeout(toastTimer));
 </script>
 
 <template>
-  <div class="forum">
+  <div v-if="user" class="forum">
     <template v-if="loadError">
       <section class="panel empty">
         <h2>帖子暂不可查看</h2>
@@ -807,8 +837,11 @@ onBeforeUnmount(() => clearTimeout(toastTimer));
       </div>
     </template>
 
-    <dialog ref="editorDialog" @close="editorOpen = false">
-      <h2>{{ editing?.id ? "修改帖子" : "发布帖子" }}</h2>
+    <el-dialog
+      v-model="editorOpen"
+      :title="editing?.id ? '修改帖子' : '发布帖子'"
+      width="min(760px, 95vw)"
+    >
       <p class="muted">请勿发布未获授权的会议资料；内容将由管理员审核。</p>
       <form @submit.prevent="savePost">
         <label>
@@ -852,9 +885,7 @@ onBeforeUnmount(() => clearTimeout(toastTimer));
           <button class="primary">提交审核</button>
         </div>
       </form>
-    </dialog>
-
-    <div id="toast" role="status" :class="{ show: !!toastMsg }">{{ toastMsg }}</div>
+    </el-dialog>
   </div>
 </template>
 
@@ -1054,33 +1085,6 @@ textarea {
 }
 select {
   max-width: 100%;
-}
-dialog {
-  width: min(760px, 95vw);
-  max-height: 90vh;
-  overflow: auto;
-  border: 1px solid #dce2f2;
-  border-radius: 24px;
-  padding: 28px;
-}
-dialog::backdrop {
-  background: #29374c55;
-}
-#toast {
-  display: none;
-  position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  max-width: 90%;
-  background: #28384e;
-  color: white;
-  border-radius: 12px;
-  padding: 12px 24px;
-  z-index: 20;
-}
-#toast.show {
-  display: block;
 }
 a {
   color: #7052e9;
