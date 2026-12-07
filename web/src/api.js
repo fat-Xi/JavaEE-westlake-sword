@@ -2,13 +2,20 @@
 export async function api(path, method = "GET", data, options = {}) {
   const isFile = data instanceof FormData;
   const headers = { "X-App-Request": "1" };
-  if (!isFile) headers["Content-Type"] = "application/json";
+  if (!isFile)
+    headers["Content-Type"] = options.contentType || "application/json";
   const response = await fetch("/api" + path, {
     method,
     credentials: "same-origin",
     signal: options.signal,
+    keepalive: options.keepalive,
     headers,
-    body: data === undefined ? undefined : isFile ? data : JSON.stringify(data),
+    body:
+      data === undefined
+        ? undefined
+        : isFile || options.contentType
+          ? data
+          : JSON.stringify(data),
   });
   if (response.ok && options.responseType === "blob") return response.blob();
   if (response.ok && options.responseType === "stream") return response.body;

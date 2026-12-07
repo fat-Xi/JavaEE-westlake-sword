@@ -1778,11 +1778,27 @@
   font-size: 22px;
   margin: 10px 0;
 }
+.attendee-app .media-agenda + .media-agenda {
+  margin-top: 12px;
+}
 .attendee-app .media-toggle {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
   width: 100%;
   text-align: left;
-  padding: 20px;
+  padding: 14px 16px;
+}
+.attendee-app .media-toggle > small {
+  margin-left: auto;
+}
+.attendee-app .live-agenda-badge {
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 12px;
+  color: #b51e44;
+  background: #fce8ee;
 }
 .attendee-app .file-link {
   display: inline-block;

@@ -4,6 +4,7 @@ import { api, time } from "../api";
 import EventCarousel from "./EventCarousel.vue";
 const { open, run, search, user } = inject("app");
 const summary = ref({});
+const liveEvents = ref(new Set());
 const rows = ref([]),
   status = ref("全部"),
   sort = ref("推荐优先"),
@@ -57,6 +58,23 @@ const listKey = computed(() =>
   [search.value, status.value, sort.value].join("|"),
 );
 let timer;
+let liveTimer;
+let refreshingLive = false;
+const liveRequest = new AbortController();
+async function refreshLive() {
+  if (refreshingLive || document.hidden) return;
+  refreshingLive = true;
+  try {
+    const ids = await api("/events/live", "GET", undefined, {
+      signal: liveRequest.signal,
+    });
+    liveEvents.value = new Set(ids);
+  } catch {
+    // Keep the cards available while a status request is interrupted.
+  } finally {
+    refreshingLive = false;
+  }
+}
 onMounted(() => {
   run(async () => {
     rows.value = await api("/events");
@@ -77,8 +95,16 @@ onMounted(() => {
   timer = setInterval(() => {
     now.value = Date.now();
   }, 60000);
+  void refreshLive();
+  liveTimer = setInterval(refreshLive, 8000);
+  document.addEventListener("visibilitychange", refreshLive);
 });
-onBeforeUnmount(() => clearInterval(timer));
+onBeforeUnmount(() => {
+  clearInterval(timer);
+  clearInterval(liveTimer);
+  document.removeEventListener("visibilitychange", refreshLive);
+  liveRequest.abort();
+});
 </script>
 <template>
   <div class="discover-page">
@@ -139,6 +165,9 @@ onBeforeUnmount(() => clearInterval(timer));
             :src="event.cover"
             alt="会议封面"
           />
+          <span v-if="liveEvents.has(event.id)" class="activity-live-label"
+            >正在直播</span
+          >
           <small v-if="!event.cover || event.cover_title || event.meeting_type"
             >{{ topic(event) }} /
             {{ new Date(event.starts).getFullYear() }}</small
@@ -174,3 +203,20 @@ onBeforeUnmount(() => clearInterval(timer));
     </div>
   </div>
 </template>
+
+<style scoped>
+.activity-live-label {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #c82143;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  box-shadow: 0 2px 6px #41061533;
+}
+</style>

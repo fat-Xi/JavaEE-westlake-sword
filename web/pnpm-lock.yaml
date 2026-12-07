@@ -11,6 +11,9 @@ importers:
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
+      hls.js:
+        specifier: 1.6.17
+        version: 1.6.17
       html5-qrcode:
         specifier: ^2.3.8
         version: 2.3.8
@@ -474,6 +477,9 @@ packages:
   get-caller-file@2.0.5:
     resolution: {integrity: sha512-DyFP3BM/3YHTQOCUL/w0OZHR0lpKeGrxotcHWcqNEdnltqFwXVfhEBQ94eIo34AfQpo0rGki4cyIiftY06h2Fg==}
     engines: {node: 6.* || 8.* || >= 10.*}
+
+  hls.js@1.6.17:
+    resolution: {integrity: sha512-NUplVGVuc1hSPwdB/9/cbRkUmLrYi75/hqiXKdA+l300pJNxDu96R7jRb2imDzWJqIUF4I5ThmAdp9GvOCXsuQ==}
 
   html5-qrcode@2.3.8:
     resolution: {integrity: sha512-jsr4vafJhwoLVEDW3n1KvPnCCXWaQfRng0/EEYk1vNcQGcG/htAdhJX0be8YyqMoSz7+hZvOZSTAepsabiuhiQ==}
@@ -976,6 +982,8 @@ snapshots:
     optional: true
 
   get-caller-file@2.0.5: {}
+
+  hls.js@1.6.17: {}
 
   html5-qrcode@2.3.8: {}
 

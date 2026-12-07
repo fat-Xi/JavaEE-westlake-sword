@@ -15,6 +15,10 @@ import CommunityPage from "./CommunityPage.vue";
 import TicketPage from "./TicketPage.vue";
 import AttendeePoll from "./AttendeePoll.vue";
 import MediaPlayer from "./MediaPlayer.vue";
+import LiveStreamPanel from "./LiveStreamPanel.vue";
+import LiveIcon from "./LiveIcon.vue";
+import LiveDialog from "./LiveDialog.vue";
+import { useEndNotice } from "../live/use-end-notice";
 import RecommendationPanel from "./RecommendationPanel.vue";
 import QuestionThread from "./QuestionThread.vue";
 const props = defineProps({ eventId: Number });
@@ -160,9 +164,40 @@ const stage = (row) =>
     : now.value >= new Date(row.ends).getTime()
       ? "已结束"
       : "正在进行";
+const endNotice = useEndNotice(() => {
+  const item =
+    tab.value === "media"
+      ? media.value.find((row) => row.id === mediaOpen.value)
+      : null;
+  return {
+    talkId: item?.id,
+    sessionId: item?.live_session_id,
+    playing: Boolean(item?.live_on && item.live_url),
+    ended: Boolean(
+      item &&
+      (stage(item) === "已结束" ||
+        (event.value && stage(event.value) === "已结束")),
+    ),
+    title: item?.title,
+  };
+});
 const current = computed(() =>
   talks.value.filter((t) => stage(t) === "正在进行"),
 );
+function updateMedia(rows) {
+  const previous = new Map(media.value.map((row) => [row.id, row]));
+  media.value = rows.map((row) => {
+    const last = previous.get(row.id);
+    if (
+      row.awaiting_signal &&
+      row.live_session_id &&
+      row.live_session_id === last?.live_session_id &&
+      last.live_url
+    )
+      return { ...row, live_url: last.live_url };
+    return row;
+  });
+}
 async function load() {
   event.value = await api(`/events/${props.eventId}`);
   join.value = (await api("/joins")).find((j) => j.event_id === props.eventId);
@@ -174,7 +209,8 @@ async function load() {
     ? await api(`/events/${props.eventId}/plans`)
     : [];
   if (approved.value) {
-    [posts.value, files.value, media.value, questions.value, likes.value] =
+    let mediaRows;
+    [posts.value, files.value, mediaRows, questions.value, likes.value] =
       await Promise.all([
         api(`/events/${props.eventId}/posts`),
         api(`/events/${props.eventId}/files`),
@@ -182,6 +218,7 @@ async function load() {
         api(`/events/${props.eventId}/questions`),
         api("/likes"),
       ]);
+    updateMedia(mediaRows);
   } else {
     posts.value = [];
     files.value = [];
@@ -214,6 +251,23 @@ async function share(talk) {
 }
 let timer;
 let ticks = 0;
+const mediaRequest = new AbortController();
+let refreshingMedia = false;
+async function refreshMedia() {
+  if (!approved.value || tab.value !== "media" || refreshingMedia) return;
+  refreshingMedia = true;
+  try {
+    const rows = await api(`/events/${props.eventId}/media`, "GET", undefined, {
+      signal: mediaRequest.signal,
+    });
+    updateMedia(rows);
+  } catch {
+    // A failed refresh leaves the current broadcast selected.
+  } finally {
+    refreshingMedia = false;
+  }
+}
+watch(tab, refreshMedia);
 onMounted(() =>
   run(async () => {
     await load();
@@ -236,15 +290,14 @@ onMounted(() =>
     timer = setInterval(() => {
       now.value = Date.now();
       // 定期更新直播开关与回放地址，不要求观众手动刷新。
-      if (approved.value && ++ticks % 15 === 0) {
-        api(`/events/${props.eventId}/media`)
-          .then((data) => (media.value = data))
-          .catch(() => {});
-      }
+      if (++ticks % 5 === 0) void refreshMedia();
     }, 1000);
   }),
 );
-onBeforeUnmount(() => clearInterval(timer));
+onBeforeUnmount(() => {
+  clearInterval(timer);
+  mediaRequest.abort();
+});
 </script>
 <template>
   <section v-if="event" class="meeting-page">
@@ -325,35 +378,47 @@ onBeforeUnmount(() => clearInterval(timer));
       >
       <template v-if="tab === 'media' && approved">
         <div class="section-block">
-          <span class="eyebrow">LIVE &amp; REPLAY</span>
-          <h2>不错过每一个精彩瞬间。</h2>
-          <p>按议程展开观看，点击同一议程可收起。</p>
-          <article v-for="item in media" :key="item.id" class="section-block">
+          <h2>直播与回放</h2>
+          <article v-for="item in media" :key="item.id" class="media-agenda">
             <button
               class="media-toggle"
+              :aria-expanded="mediaOpen === item.id"
               @click="mediaOpen = mediaOpen === item.id ? null : item.id"
             >
-              {{
+              <span v-if="item.live_url" class="live-agenda-badge">
+                <LiveIcon name="broadcast" :size="14" /> 直播中
+              </span>
+              <span v-else class="muted">{{
                 stage(item) === "已结束"
                   ? "回放"
-                  : stage(item) === "正在进行"
-                    ? "● 直播"
-                    : "未开始"
-              }}　{{ item.title }}　{{ time(item.starts).slice(11) }}　⌄
+                  : stage(item) === "未开始"
+                    ? "未开始"
+                    : item.awaiting_signal
+                      ? "等待信号"
+                      : "未开播"
+              }}</span>
+              <strong>{{ item.title }}</strong>
+              <small>{{ time(item.starts).slice(11) }}</small>
+              <span aria-hidden="true">{{
+                mediaOpen === item.id ? "⌃" : "⌄"
+              }}</span>
             </button>
             <div v-if="mediaOpen === item.id">
               <template
                 v-if="stage(item) === '正在进行' && stage(event) !== '已结束'"
-                ><MediaPlayer
+                ><LiveStreamPanel
                   v-if="item.live_on && item.live_url"
+                  :talk-id="item.id"
+                  :live-session-id="item.live_session_id"
                   :src="item.live_url"
                   :title="item.title + '直播'"
+                  active
+                  can-send
                 />
-                <p v-else>直播未开启</p>
-                <p v-if="item.live_on && item.had_live">
-                  直播结束后将提供回放，请等待管理员发布。
+                <p v-else-if="item.awaiting_signal">
+                  正在连接举办方的直播画面。
                 </p>
-                <p v-else>会议未开放直播，暂无直播回放。</p></template
+                <p v-else>直播未开启</p> </template
               ><template v-else-if="stage(item) === '已结束'"
                 ><MediaPlayer
                   v-if="item.replay_url"
@@ -363,7 +428,7 @@ onBeforeUnmount(() => clearInterval(timer));
                 <p v-else>
                   {{
                     item.had_live
-                      ? "直播已结束，回放待管理员发布"
+                      ? "议程已结束，回放待举办方发布"
                       : "会议未开放直播，暂无回放"
                   }}
                 </p></template
@@ -373,6 +438,13 @@ onBeforeUnmount(() => clearInterval(timer));
           </article>
           <p v-if="!media.length">尚未安排议程，暂无直播与回放。</p>
         </div>
+        <LiveDialog
+          v-if="endNotice"
+          title="直播已结束"
+          :message="`「${endNotice}」本场直播已结束。举办方发布回放后，可在「直播与回放」查看。`"
+          @close="endNotice = ''"
+          @confirm="endNotice = ''"
+        />
       </template>
       <template v-if="tab === 'talks' && approved"
         ><h2>

@@ -101,6 +101,18 @@ public class Auth {
     ) denied("报名审核通过后才能使用参会服务");
   }
 
+  public void liveOrganizer(HttpSession session, long eventId) {
+    if (!"EXHIBITOR".equals(role(session))) denied("仅该会议的举办方可以操作");
+    need(session, "request");
+    if (
+      store.count(
+        "SELECT COUNT(*) FROM exhibit_meetings WHERE event_id=? AND user_id=? AND status='APPROVED'",
+        eventId,
+        id(session)
+      ) == 0
+    ) denied("只能管理本人已通过审核的会议直播");
+  }
+
   public static void denied(String message) {
     throw new ResponseStatusException(HttpStatus.FORBIDDEN, message);
   }
