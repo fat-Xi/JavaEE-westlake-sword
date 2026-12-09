@@ -1,32 +1,39 @@
-<script setup>
-import { useAppContext } from "../../../composables/use-app-context";
-import { ref, onMounted, onBeforeUnmount } from "vue";
-import { api, time } from "../../../api";
+<script setup lang="ts">
+import { ref, computed, watch } from "vue";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { EVENT_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
+import { eventService } from "../../../api";
+import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 const emit = defineEmits(["loaded"]);
 const props = defineProps({ eventId: Number });
-const { run, busy, message } = useAppContext();
-const surveys = ref([]),
-  answers = ref({}),
-  error = ref(""),
-  now = ref(Date.now());
-let timer,
-  ticks = 0;
-function state(v) {
-  return now.value >= new Date(v.ends)
+const queryClient = useQueryClient();
+const { data: surveysData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.SURVEYS, props.eventId] as const,
+  queryFn: () => eventService.EventSurveys(props.eventId!),
+  enabled: () => !!props.eventId,
+  staleTime: REFRESH_INTERVAL,
+  refetchInterval: REFRESH_INTERVAL,
+});
+const surveys = computed<any[]>(() => surveysData.value ?? []);
+const answers = ref<any>({});
+const error = ref("");
+function state(v: any) {
+  const now = Date.now();
+  return now >= new Date(v.ends).getTime()
     ? "已结束"
-    : now.value < new Date(v.starts)
+    : now < new Date(v.starts).getTime()
       ? "未开始"
       : v.enabled
         ? "进行中"
         : "未开放";
 }
-async function load() {
-  surveys.value = await api(`/events/${props.eventId}/surveys`);
-  emit("loaded", surveys.value.length);
-  for (const v of surveys.value)
+watch(surveys, (list) => {
+  emit("loaded", list.length);
+  for (const v of list)
     if (!answers.value[v.id]) answers.value[v.id] = v.questions.map(() => []);
-}
-function pick(v, i, j, checked) {
+});
+function pick(v: any, i: any, j: any, checked: any) {
   const q = v.questions[i],
     a = answers.value[v.id][i];
   if (q.type === "SINGLE") answers.value[v.id][i] = [j];
@@ -36,10 +43,21 @@ function pick(v, i, j, checked) {
       return;
     }
     a.push(j);
-  } else answers.value[v.id][i] = a.filter((x) => x !== j);
+  } else answers.value[v.id][i] = a.filter((x: any) => x !== j);
   error.value = "";
 }
-async function submit(v) {
+const { mutate: submitSurvey, isPending: isSubmitting } = useMutation({
+  mutationFn: ({ v, a }: { v: any; a: any }) =>
+    eventService.VoteSurvey(v.id, { answers: a }),
+  onSuccess: () => {
+    queryClient.invalidateQueries({
+      queryKey: [EVENT_QUERY_KEY.SURVEYS, props.eventId],
+    });
+    ElMessage.success("问卷提交成功");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function submit(v: any) {
   error.value = "";
   const a = answers.value[v.id];
   for (let i = 0; i < v.questions.length; i++) {
@@ -50,20 +68,8 @@ async function submit(v) {
       return;
     }
   }
-  await run(async () => {
-    await api(`/surveys/${v.id}/vote`, "POST", { answers: a });
-    await load();
-    message.value = "问卷提交成功";
-  });
+  submitSurvey({ v, a });
 }
-onMounted(() => {
-  run(load);
-  timer = setInterval(() => {
-    now.value = Date.now();
-    if (++ticks % 15 === 0 && !busy.value) load().catch(() => {});
-  }, 1000);
-});
-onBeforeUnmount(() => clearInterval(timer));
 </script>
 <template>
   <div>
@@ -73,12 +79,12 @@ onBeforeUnmount(() => clearInterval(timer));
         <h2>{{ v.title }}</h2>
         <small
           >{{ v.questions.length }} 道题 · {{ v.people }} 人已提交 ·
-          {{ time(v.starts) }} — {{ time(v.ends) }} ·
+          {{ v.starts ? dayjs(v.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ v.ends ? dayjs(v.ends).format("YYYY-MM-DD HH:mm") : "-" }} ·
           {{ v.submitted ? "已提交" : state(v) }}</small
         >
       </div>
       <article v-for="(q, i) in v.questions" :key="i" class="section-block">
-        <h3>{{ i + 1 }}. {{ q.title }}</h3>
+        <h3>{{ Number(i) + 1 }}. {{ q.title }}</h3>
         <p class="muted">
           {{ q.type === "MULTI" ? "多选" : "单选" }} ·
           {{ q.required ? "必填" : "选填" }} · 选择 {{ q.min }} 至
@@ -94,15 +100,15 @@ onBeforeUnmount(() => clearInterval(timer));
                 : answers[v.id]?.[i]?.includes(j)
             "
             :disabled="
-              busy ||
+              isSubmitting ||
               v.submitted ||
               state(v) !== '进行中' ||
               (q.type === 'MULTI' &&
                 answers[v.id]?.[i]?.length >= q.max &&
                 !answers[v.id]?.[i]?.includes(j))
             "
-            @change="pick(v, i, j, $event.target.checked)"
-          /><span>{{ String.fromCharCode(65 + j) }}. {{ option }}</span
+            @change="pick(v, i, j, ($event.target as HTMLInputElement).checked)"
+          /><span>{{ String.fromCharCode(65 + Number(j)) }}. {{ option }}</span
           ><template v-if="v.submitted || state(v) === '已结束'"
             ><strong>{{ q.totals[j] }} 票</strong></template
           ></label
@@ -111,7 +117,7 @@ onBeforeUnmount(() => clearInterval(timer));
       <button
         v-if="!v.submitted && state(v) === '进行中'"
         class="primary"
-        :disabled="busy"
+        :disabled="isSubmitting"
         @click="submit(v)"
       >
         提交问卷 →

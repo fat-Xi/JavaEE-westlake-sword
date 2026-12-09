@@ -1,15 +1,62 @@
-<script setup>
-import { useAppContext } from "../../composables/use-app-context";
-import { ref, onMounted, onBeforeUnmount, computed } from "vue";
-import { api, time } from "../../api";
+<script setup lang="ts">
+import { useRoute, useRouter } from "vue-router";
+import { useStoredUrlQuery } from "shared";
+import { useSession } from "../../composables/use-session";
+import { ref, computed, watch } from "vue";
+import { useQuery } from "@tanstack/vue-query";
+import { EVENT_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
+import { eventService } from "../../api";
 import EventCarousel from "../../components/EventCarousel.vue";
-const { open, run, search, user } = useAppContext();
-const summary = ref({});
-const rows = ref([]),
-  status = ref("全部"),
-  sort = ref("推荐优先"),
-  now = ref(Date.now());
-function topic(row) {
+const route = useRoute();
+const router = useRouter();
+const { user } = useSession();
+
+// 仅参会者可进入活动详情，路由守卫兜底，非 USER 点击无效。
+function open(id: number) {
+  const u = user.value;
+  if (!u || u.role !== "USER" || u.status !== "APPROVED") return;
+  router.push({ name: "event-detail", params: { id: String(id) } });
+}
+// 搜索词真相由本页维护（walk useStoredUrlQuery），layout 搜索框仅负责导航到本页。
+const { urlQuery } = useStoredUrlQuery<{ q: string }>({
+  defaultValue: { q: "" },
+});
+// layout 搜索框导航改 ?q= 时，桥接回本页 urlQuery 真相。
+watch(
+  () => route.query.q,
+  (q) => {
+    const next = typeof q === "string" ? q : "";
+    if (urlQuery.value.q !== next) urlQuery.value.q = next;
+  },
+);
+const search = computed(() => urlQuery.value.q);
+const { data: eventsData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.LIST] as const,
+  queryFn: () => eventService.Events(),
+});
+const { data: summaryData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.SUMMARY] as const,
+  queryFn: () => eventService.EventsSummary(),
+});
+const names = [
+  "西湖论剑 · 数字安全未来峰会",
+  "AI 原生应用与可信计算论坛",
+  "云上共生 · 企业安全实践",
+  "行业交流会 · 报名待审核示例",
+  "现场签到体验日 · 正在签到",
+];
+const summary = computed(() => summaryData.value ?? {});
+const rows = computed<any[]>(() =>
+  [...(eventsData.value ?? [])].sort(
+    (a, b) =>
+      (names.includes(a.title) ? names.indexOf(a.title) : 99) -
+      (names.includes(b.title) ? names.indexOf(b.title) : 99),
+  ),
+);
+const status = ref("全部"),
+  sort = ref("推荐优先");
+function topic(row: any) {
   if (row.meeting_type) return row.meeting_type;
   return row.title.includes("AI")
     ? "人工智能"
@@ -21,18 +68,19 @@ function topic(row) {
           ? "行业交流"
           : "数据安全";
 }
-function stage(row) {
-  return new Date(row.ends).getTime() <= now.value
+function stage(row: any) {
+  const now = Date.now();
+  return new Date(row.ends).getTime() <= now
     ? "已结束"
-    : new Date(row.starts).getTime() > now.value
+    : new Date(row.starts).getTime() > now
       ? "未开始"
       : "进行中";
 }
-function score(row) {
-  return (user.value?.tags || "")
+function score(row: any) {
+  return ((user.value as any)?.tags || "")
     .split(/[,，\s]+/)
     .filter(Boolean)
-    .filter((t) => (row.title + row.content).includes(t)).length;
+    .filter((t: any) => (row.title + row.content).includes(t)).length;
 }
 const filtered = computed(() => {
   const result = rows.value.filter(
@@ -47,8 +95,8 @@ const filtered = computed(() => {
   else if (sort.value === "时间最近")
     result.sort(
       (a, b) =>
-        Math.abs(new Date(a.starts) - now.value) -
-        Math.abs(new Date(b.starts) - now.value),
+        Math.abs(new Date(a.starts).getTime() - Date.now()) -
+        Math.abs(new Date(b.starts).getTime() - Date.now()),
     );
   else result.sort((a, b) => score(b) - score(a) || b.views - a.views);
   return result;
@@ -57,29 +105,6 @@ const filtered = computed(() => {
 const listKey = computed(() =>
   [search.value, status.value, sort.value].join("|"),
 );
-let timer;
-onMounted(() => {
-  run(async () => {
-    rows.value = await api("/events");
-    const names = [
-      "西湖论剑 · 数字安全未来峰会",
-      "AI 原生应用与可信计算论坛",
-      "云上共生 · 企业安全实践",
-      "行业交流会 · 报名待审核示例",
-      "现场签到体验日 · 正在签到",
-    ];
-    rows.value.sort(
-      (a, b) =>
-        (names.includes(a.title) ? names.indexOf(a.title) : 99) -
-        (names.includes(b.title) ? names.indexOf(b.title) : 99),
-    );
-    summary.value = await api("/events/summary");
-  });
-  timer = setInterval(() => {
-    now.value = Date.now();
-  }, 60000);
-});
-onBeforeUnmount(() => clearInterval(timer));
 </script>
 <template>
   <div class="discover-page">
@@ -88,7 +113,7 @@ onBeforeUnmount(() => clearInterval(timer));
       <h1>下一次灵感，在这里发生。</h1>
       <p>你好，{{ user?.nick }}。开启你的参会之旅 ↗</p>
     </section>
-    <EventCarousel :slides="rows.slice(0, 3)" @open="(r) => open(r.id)" />
+    <EventCarousel :slides="rows.slice(0, 3)" @open="(r: any) => open(r.id)" />
     <div v-reveal class="discover-stats">
       <div>
         <strong>{{ String(rows.length).padStart(2, "0") }}</strong
@@ -142,7 +167,7 @@ onBeforeUnmount(() => clearInterval(timer));
           />
           <small v-if="!event.cover || event.cover_title || event.meeting_type"
             >{{ topic(event) }} /
-            {{ new Date(event.starts).getFullYear() }}</small
+            {{ event.starts ? dayjs(event.starts).format("YYYY") : "-" }}</small
           ><span
             v-if="!event.cover || event.cover_title || event.meeting_type"
             class="cover-caption"
@@ -160,8 +185,7 @@ onBeforeUnmount(() => clearInterval(timer));
           >
           <h3>{{ event.title }}</h3>
           <p>
-            {{ new Date(event.starts).getMonth() + 1 }}月
-            {{ new Date(event.starts).getDate() }}日 · {{ event.place }}
+            {{ event.starts ? dayjs(event.starts).format("M月D日") : "-" }} · {{ event.place }}
           </p>
           <div class="row">
             <small>◉ {{ event.views || 0 }} 次浏览</small

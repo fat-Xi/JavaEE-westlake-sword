@@ -1,30 +1,45 @@
-<script setup>
-import { useAppContext } from "../../../composables/use-app-context";
-import { ref, computed, onMounted, onBeforeUnmount } from "vue";
+<script setup lang="ts">
+import { ref, computed } from "vue";
 import SurveyVote from "./SurveyVote.vue";
-import { api, time } from "../../../api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { EVENT_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
+import { eventService } from "../../../api";
+import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 const props = defineProps({ eventId: Number });
-const { run, busy, message } = useAppContext();
-const info = ref({});
+const queryClient = useQueryClient();
+const { data: infoData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.POLL_INFO, props.eventId] as const,
+  queryFn: () => eventService.EventPollInfo(props.eventId!),
+  enabled: () => !!props.eventId,
+  staleTime: Infinity,
+});
+const { data: pollsData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.POLLS, props.eventId] as const,
+  queryFn: async () =>
+    (await eventService.EventPolls(props.eventId!)).sort(
+      (a: any, b: any) => a.id - b.id,
+    ),
+  enabled: () => !!props.eventId,
+  staleTime: REFRESH_INTERVAL,
+  refetchInterval: REFRESH_INTERVAL,
+});
+const info = computed(() => infoData.value ?? {});
+const rows = computed<any[]>(() => pollsData.value ?? []);
 const surveyCount = ref(0);
-const loaded = ref(false);
-const deadline = computed(() =>
-  rows.value.length
-    ? rows.value
-        .map((r) => r.ends)
-        .sort()
-        .at(-1)
-    : null,
-);
-const rows = ref([]),
-  choices = ref({}),
-  now = ref(Date.now());
-function state(r) {
+const loaded = computed(() => pollsData.value !== undefined);
+const deadline = computed(() => {
+  const ends = rows.value.map((r: any) => r.ends).sort();
+  return ends.length ? ends[ends.length - 1] : null;
+});
+const choices = ref<any>({});
+function state(r: any) {
+  const now = Date.now();
   return !r.enabled
     ? "已关闭"
-    : now.value < new Date(r.starts)
+    : now < new Date(r.starts).getTime()
       ? "未开始"
-      : now.value >= new Date(r.ends)
+      : now >= new Date(r.ends).getTime()
         ? "已结束"
         : "进行中";
 }
@@ -35,45 +50,31 @@ const complete = computed(
   () =>
     pending.value.length > 0 && pending.value.every((r) => choices.value[r.id]),
 );
-function total(r) {
-  return r.options.reduce((n, o) => n + o.total, 0);
+function total(r: any) {
+  return r.options.reduce((n: any, o: any) => n + o.total, 0);
 }
-async function load() {
-  loaded.value = false;
-  info.value = await api(`/events/${props.eventId}/poll-info`);
-  rows.value = (await api(`/events/${props.eventId}/polls`)).sort(
-    (a, b) => a.id - b.id,
-  );
-  loaded.value = true;
-}
-async function submit() {
-  await run(async () => {
-    await api(`/events/${props.eventId}/polls/vote`, "POST", {
+const { mutate: submitPolls, isPending: isSubmitting } = useMutation({
+  mutationFn: () =>
+    eventService.VotePolls(props.eventId!, {
       answers: pending.value.map((r) => ({
         pollId: r.id,
         optionId: choices.value[r.id],
       })),
+    }),
+  onSuccess: () => {
+    queryClient.invalidateQueries({
+      queryKey: [EVENT_QUERY_KEY.POLL_INFO, props.eventId],
     });
-    await load();
-    message.value = "投票成功，提交后不可修改。";
-  });
-}
-// 手动开放后无需整页刷新即可发现新投票，不重置正在填写的选择。
-async function refreshPolls() {
-  rows.value = (await api(`/events/${props.eventId}/polls`)).sort(
-    (a, b) => a.id - b.id,
-  );
-}
-let timer,
-  ticks = 0;
-onMounted(() => {
-  run(load);
-  timer = setInterval(() => {
-    now.value = Date.now();
-    if (++ticks % 15 === 0 && !busy.value) refreshPolls().catch(() => {});
-  }, 1000);
+    queryClient.invalidateQueries({
+      queryKey: [EVENT_QUERY_KEY.POLLS, props.eventId],
+    });
+    ElMessage.success("投票成功，提交后不可修改。");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
 });
-onBeforeUnmount(() => clearInterval(timer));
+function submit() {
+  submitPolls();
+}
 </script>
 <template>
   <section class="attendee-polls">
@@ -93,7 +94,7 @@ onBeforeUnmount(() => clearInterval(timer));
         <h2>{{ info.title || "会议意见征集" }}</h2>
         <small
           >{{ info.publisher || "会议主办方" }} · {{ rows.length }} 道单选题 ·
-          {{ deadline ? time(deadline) + " 截止" : "暂未安排投票时间" }} ·
+          {{ deadline ? dayjs(deadline).format("YYYY-MM-DD HH:mm") + " 截止" : "暂未安排投票时间" }} ·
           {{ info.people || 0 }} 人参与</small
         >
       </div>
@@ -111,7 +112,7 @@ onBeforeUnmount(() => clearInterval(timer));
             r.choice.length ? "✓ 已投票" : state(r)
           }}</span>
         </div>
-        <p class="muted">{{ time(r.starts) }} — {{ time(r.ends) }}</p>
+        <p class="muted">{{ r.starts ? dayjs(r.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ r.ends ? dayjs(r.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
         <label v-for="o in r.options" :key="o.id" class="poll-option"
           ><input
             v-model="choices[r.id]"
@@ -119,7 +120,7 @@ onBeforeUnmount(() => clearInterval(timer));
             type="radio"
             :value="o.id"
             :disabled="
-              busy || !!r.choice.length || state(r) !== '进行中'
+              isSubmitting || !!r.choice.length || state(r) !== '进行中'
             " /><span
             >{{ o.label
             }}{{ r.choice.includes(o.id) ? " · 我的选择" : "" }}</span
@@ -135,7 +136,7 @@ onBeforeUnmount(() => clearInterval(timer));
         <small
           >已完成 {{ pending.filter((r) => choices[r.id]).length }} /
           {{ pending.length }} 题</small
-        ><button class="primary" :disabled="busy || !complete" @click="submit">
+        ><button class="primary" :disabled="isSubmitting || !complete" @click="submit">
           提交全部答案 →
         </button>
       </div>

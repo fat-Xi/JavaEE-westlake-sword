@@ -39,6 +39,12 @@ export interface ProfileDetail extends Profile {
   reason?: string | null;
 }
 
+/** 修改密码请求体（PUT /password）。 */
+export interface ChangePasswordRequest {
+  oldPassword: string;
+  password: string;
+}
+
 /** 当前登录用户（GET /me、POST /login 返回）。 */
 export interface User {
   id: number;

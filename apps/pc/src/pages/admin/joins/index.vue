@@ -1,15 +1,56 @@
-<script setup>
-import { useAdminWorkspace } from "../composables/use-admin-workspace";
+<script setup lang="ts">
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { ADMIN_QUERY_KEY } from "api/query-key";
+import { computed, onMounted, ref } from "vue";
 
-const {
-  joinRows,
-  badgeClass,
-  state,
-  raw,
-  fmt,
-  joinReview,
-  tab,
-} = useAdminWorkspace();
+import { adminService } from "../../../api";
+import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
+import { badgeClass, fmt, normalizeAdminData, state } from "../utils";
+
+const queryClient = useQueryClient();
+const { data: deskData } = useQuery({
+  queryKey: [ADMIN_QUERY_KEY.DESK],
+  queryFn: async () => {
+    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
+    return { desk, analytics };
+  },
+  staleTime: REFRESH_INTERVAL,
+  refetchInterval: REFRESH_INTERVAL,
+});
+const data = computed(() => normalizeAdminData(deskData.value));
+
+const tab = ref("待审核");
+
+onMounted(() => {
+  adminService.Visit({ page: "admin/joins" }).catch(() => {});
+});
+
+const { mutate: joinReviewMutation } = useMutation({
+  mutationFn: (vars: { id: number; pass: boolean; reason: string }) =>
+    adminService.ReviewJoin(vars.id, { pass: vars.pass, reason: vars.reason }),
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
+    ElMessage.success("报名审核完成");
+  },
+  onError: (e: Error) => ElMessage.error(e.message),
+});
+
+async function joinReview(id: string | number, pass: boolean) {
+  let reason = "";
+  if (!pass) {
+    try {
+      reason = (await ElMessageBox.prompt("请输入驳回原因", "驳回")).value;
+    } catch {
+      return;
+    }
+  }
+  if (!pass && !reason?.trim()) return;
+  joinReviewMutation({ id: Number(id), pass, reason });
+}
+
+const joinRows = computed(() =>
+  data.value.joins.filter((j: any) => tab.value === "全部" || state(j.status) === tab.value),
+);
 </script>
 
 <template>
@@ -37,7 +78,7 @@ const {
       <div>
         <strong>{{ j.name }}</strong>
         <span class="badge" :class="badgeClass(state(j.status))">{{ state(j.status) }}</span>
-        <p>{{ raw.events.find((e) => e.id === j.event_id)?.title || "会议已移除" }}</p>
+        <p>{{ data.events.find((e: any) => e.id === j.event_id)?.title || "会议已移除" }}</p>
         <small>申请时间：{{ fmt(j.created) }}</small>
         <p v-if="j.reason" class="notice">{{ j.reason }}</p>
       </div>

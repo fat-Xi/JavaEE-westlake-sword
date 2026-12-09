@@ -1,21 +1,26 @@
-<script setup>
+<script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch } from "vue";
-const props = defineProps({ slides: { type: Array, default: () => [] } });
+
+import dayjs from "dayjs";
+
+const props = withDefaults(defineProps<{ slides?: any[] }>(), {
+  slides: () => [],
+});
 const emit = defineEmits(["open"]);
 const index = ref(0),
   paused = ref(false);
-function move(step) {
+function move(step: any) {
   index.value =
     (index.value + step + props.slides.length) % props.slides.length;
 }
-function position(i) {
+function position(i: any) {
   const n = props.slides.length;
   if (i === index.value) return "center";
   if (i === (index.value + 1) % n) return "next";
   if (i === (index.value + n - 1) % n) return "prev";
   return "outside";
 }
-function choose(i) {
+function choose(i: any) {
   if (i === index.value) emit("open", props.slides[i]);
   else index.value = i;
 }
@@ -25,7 +30,7 @@ watch(
     index.value = 0;
   },
 );
-let timer;
+let timer: any;
 onMounted(() => {
   timer = setInterval(() => {
     if (
@@ -90,7 +95,7 @@ onBeforeUnmount(() => clearInterval(timer));
         ><div class="slide-orbit" aria-hidden="true"></div>
         <div class="slide-copy">
           <span class="eyebrow"
-            >WESTLAKE SUMMIT / {{ new Date().getFullYear() }}</span
+            >WESTLAKE SUMMIT / {{ dayjs().format("YYYY") }}</span
           >
           <h1>
             {{

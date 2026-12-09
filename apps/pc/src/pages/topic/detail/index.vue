@@ -1,32 +1,241 @@
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import dayjs from "dayjs";
+import { computed, nextTick, onMounted, ref } from "vue";
+import { useRoute, useRouter } from "vue-router";
+import { useStoredUrlQuery } from "shared";
 
-import { useTopicForum } from "../composables/use-topic-forum";
+import { FORUM_QUERY_KEY } from "api/query-key";
+import { forumService } from "../../../api";
+import { useSession } from "../../../composables/use-session";
 import "../base.css";
 
-const {
-  user,
-  loadError,
-  closeDetail,
-  detail,
-  when,
-  relation,
-  open,
-  toggle,
-  share,
-  report,
-  moderate,
-  comments,
-  replyTo,
-  sendComment,
-  commentBody,
-  commentPage,
-  reloadComments,
-  deleteComment,
-  init,
-} = useTopicForum();
+const router = useRouter();
+const route = useRoute();
+const queryClient = useQueryClient();
+const { user } = useSession();
 
-onMounted(init);
+// 仅参会者可进入活动详情，路由守卫兜底，非 USER 点击无效。
+function open(id: number) {
+  const u = user.value;
+  if (!u || u.role !== "USER" || u.status !== "APPROVED") return;
+  router.push({ name: "event-detail", params: { id: String(id) } });
+}
+
+const postId = Number(route.params.id);
+const commentPage = ref(1);
+const replyTo = ref<any>(null);
+const commentBody = ref("");
+
+// 帖子详情现拉现用；错误态交给局部 loadError。
+const {
+  data: detail,
+  isError: detailIsError,
+  error: detailError,
+} = useQuery({
+  queryKey: [FORUM_QUERY_KEY.POST, postId] as const,
+  queryFn: () => forumService.Post(postId),
+});
+const loadError = computed(() =>
+  detailIsError.value
+    ? (detailError.value as any)?.message ?? "帖子暂不可查看"
+    : "",
+);
+
+// 评论列表：commentPage 变化即触发 refetch 翻页，详情加载成功后才拉取。
+const { data: commentsData } = useQuery({
+  queryKey: [FORUM_QUERY_KEY.COMMENTS, postId, commentPage] as const,
+  queryFn: () => forumService.Comments(postId, commentPage.value),
+  enabled: computed(() => !!detail.value),
+});
+const comments = computed(() => commentsData.value ?? { rows: [], total: 0 });
+
+const { mutate: setRelation, isPending: isRelating } = useMutation({
+  mutationFn: (vars: any) =>
+    forumService.SetRelation(vars.id, { kind: vars.kind, enabled: vars.enabled }),
+  onSuccess: (_: any, vars: any) => {
+    if (vars.kind === "BLOCK") {
+      router.push({ name: "topic" });
+    } else {
+      queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.POST, postId] });
+    }
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function relation(id: any, kind: string, enabled: boolean) {
+  if (kind === "BLOCK") {
+    ElMessageBox.confirm(
+      "屏蔽后广场信息流不再显示该作者，可在我的记录中恢复。",
+      "屏蔽作者",
+    )
+      .then(() => setRelation({ id, kind, enabled }))
+      .catch(() => {});
+  } else {
+    setRelation({ id, kind, enabled });
+  }
+}
+
+const { mutate: toggleAction, isPending: isToggling } = useMutation({
+  mutationFn: (vars: any) =>
+    forumService.PostAction(vars.id, { kind: vars.kind, enabled: vars.enabled }),
+  onSuccess: (_: any, vars: any) => {
+    if (vars.kind === "HIDE") {
+      router.push({ name: "topic" });
+    } else {
+      queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.POST, postId] });
+    }
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function toggle(id: any, kind: string, enabled: boolean) {
+  toggleAction({ id, kind, enabled });
+}
+
+async function share(id: any) {
+  const url = location.origin + "/?forumPost=" + id;
+  try {
+    await navigator.clipboard.writeText(url);
+    ElMessage.success("帖子链接已复制");
+  } catch {
+    await ElMessageBox.prompt("复制失败，请手动复制链接", "复制帖子链接", {
+      inputValue: url,
+    }).catch(() => {});
+  }
+}
+
+const { mutate: submitReport, isPending: isReporting } = useMutation({
+  mutationFn: (vars: any) =>
+    forumService.ReportPost(vars.id, {
+      reason: vars.reason,
+      commentId: vars.commentId
+    }),
+  onSuccess: () => ElMessage.success("举报已提交，等待管理员处理"),
+  onError: (e: any) => ElMessage.error(e.message),
+});
+async function report(id: any, commentId: any = null) {
+  let reason = "";
+  try {
+    reason = (await ElMessageBox.prompt("请说明举报原因（最多200字）", "举报")).value;
+  } catch {
+    return;
+  }
+  if (!reason?.trim()) return;
+  submitReport({ id, commentId, reason });
+}
+
+const { mutate: moderatePost, isPending: isModerating } = useMutation({
+  mutationFn: (vars: any) => forumService.ModeratePost(vars.id, vars.data),
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.ADMIN] });
+    await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.POST, postId] });
+    router.push({ name: "topic-admin" });
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+async function moderate(id: any, remove: boolean) {
+  const data: any = { remove, reason: "", featured: false, pinUntil: null };
+  if (remove) {
+    try {
+      data.reason = (await ElMessageBox.prompt("移除原因", "移除帖子")).value;
+    } catch {
+      return;
+    }
+    if (!data.reason?.trim()) return;
+  } else {
+    try {
+      await ElMessageBox.confirm("设为精选？取消则为普通内容", "设为精选");
+      data.featured = true;
+    } catch {
+      data.featured = false;
+    }
+    let days;
+    try {
+      days = (
+        await ElMessageBox.prompt("置顶天数：0取消置顶，1至30天", "置顶", {
+          inputValue: "0",
+        })
+      ).value;
+    } catch {
+      return;
+    }
+    const n = Number(days);
+    if (!Number.isInteger(n) || n < 0 || n > 30) {
+      ElMessage.error("请输入0至30");
+      return;
+    }
+    if (n) {
+      data.pinUntil = dayjs(Date.now() + n * 86400000).format("YYYY-MM-DDTHH:mm:ss");
+    }
+  }
+  moderatePost({ id, data });
+}
+
+const { mutate: postComment, isPending: isPostingComment } = useMutation({
+  mutationFn: (vars: any) =>
+    forumService.AddComment(postId, { body: vars.body, parentId: vars.parentId }),
+  onSuccess: async () => {
+    replyTo.value = null;
+    commentPage.value = 1;
+    commentBody.value = "";
+    await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.COMMENTS, postId] });
+    await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.POST, postId] });
+    ElMessage.success("评论已发布");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function sendComment() {
+  postComment({ body: commentBody.value, parentId: replyTo.value });
+}
+
+const { mutate: removeComment, isPending: isRemovingComment } = useMutation({
+  mutationFn: (id: any) => forumService.DeleteComment(id),
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.COMMENTS, postId] });
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function deleteComment(id: any) {
+  ElMessageBox.confirm("删除自己的这条评论？", "删除评论")
+    .then(() => removeComment(id))
+    .catch(() => {});
+}
+
+async function locateComment(postId: any, commentId: any) {
+  let pageNo = 1;
+  while (pageNo <= 50) {
+    const data = await queryClient.fetchQuery({
+      queryKey: [FORUM_QUERY_KEY.COMMENTS, postId, pageNo],
+      queryFn: () => forumService.Comments(postId, pageNo),
+    });
+    if (!data.rows?.length) break;
+    if (data.rows.some((c: any) => c.id === commentId)) {
+      queryClient.setQueryData([FORUM_QUERY_KEY.COMMENTS, postId, pageNo], data);
+      commentPage.value = pageNo;
+      await nextTick();
+      const node = document.getElementById("comment-" + commentId);
+      node?.scrollIntoView({ block: "center" });
+      node?.animate(
+        [{ background: "#ece4ff" }, { background: "transparent" }],
+        { duration: 1800, iterations: 2 },
+      );
+      break;
+    }
+    pageNo++;
+  }
+}
+
+function closeDetail() {
+  router.push({ name: "topic" });
+}
+
+const { urlQuery } = useStoredUrlQuery<{ comment: string }>({
+  defaultValue: { comment: "" },
+});
+
+onMounted(() => {
+  const cid = Number(urlQuery.value.comment);
+  if (cid) locateComment(postId, cid);
+});
 </script>
 
 <template>
@@ -48,14 +257,19 @@ onMounted(init);
             <div>
               <strong>{{ detail.nick }}</strong>
               <span v-if="detail.author_role === 'EXHIBITOR'" class="badge">认证展商</span>
-              <br /><small>{{ when(detail.created) }}</small>
+              <br /><small>{{ detail.created ? dayjs(detail.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
             </div>
           </div>
           <div v-if="detail.user_id !== user.id" class="actions">
-            <button @click="relation(detail.user_id, 'FOLLOW', !detail.following)">
+            <button
+              :disabled="isRelating"
+              @click="relation(detail.user_id, 'FOLLOW', !detail.following)"
+            >
               {{ detail.following ? "已关注" : "＋ 关注" }}
             </button>
-            <button @click="relation(detail.user_id, 'BLOCK', true)">屏蔽作者</button>
+            <button :disabled="isRelating" @click="relation(detail.user_id, 'BLOCK', true)">
+              屏蔽作者
+            </button>
           </div>
         </div>
         <h1>{{ detail.title }}</h1>
@@ -79,18 +293,18 @@ onMounted(init);
           <button @click="open(detail.event_id)">查看会议 →</button>
         </section>
         <div class="actions">
-          <button @click="toggle(detail.id, 'LIKE', !detail.liked)">
+          <button :disabled="isToggling" @click="toggle(detail.id, 'LIKE', !detail.liked)">
             {{ detail.liked ? "♥ 已点赞" : "♡ 点赞" }} {{ detail.likes }}
           </button>
-          <button @click="toggle(detail.id, 'SAVE', !detail.saved)">
+          <button :disabled="isToggling" @click="toggle(detail.id, 'SAVE', !detail.saved)">
             {{ detail.saved ? "已收藏" : "收藏" }}
           </button>
           <button @click="share(detail.id)">分享</button>
-          <button @click="report(detail.id)">举报</button>
-          <button @click="toggle(detail.id, 'HIDE', true)">不感兴趣</button>
+          <button :disabled="isReporting" @click="report(detail.id)">举报</button>
+          <button :disabled="isToggling" @click="toggle(detail.id, 'HIDE', true)">不感兴趣</button>
           <template v-if="user.role === 'ADMIN'">
-            <button @click="moderate(detail.id, false)">精选 / 置顶</button>
-            <button class="danger" @click="moderate(detail.id, true)">移除帖子</button>
+            <button :disabled="isModerating" @click="moderate(detail.id, false)">精选 / 置顶</button>
+            <button class="danger" :disabled="isModerating" @click="moderate(detail.id, true)">移除帖子</button>
           </template>
         </div>
       </article>
@@ -110,7 +324,7 @@ onMounted(init);
               placeholder="友善交流，尊重不同观点"
             ></textarea>
           </label>
-          <button class="primary">发布评论</button>
+          <button class="primary" :disabled="isPostingComment">发布评论</button>
         </form>
         <template v-if="comments.rows.length">
           <article
@@ -122,7 +336,7 @@ onMounted(init);
             <div class="author">
               <img class="avatar" :src="c.avatar || '/avatar.svg'" alt="头像" />
               <div>
-                <strong>{{ c.nick }}</strong><br /><small>{{ when(c.created) }}</small>
+                <strong>{{ c.nick }}</strong><br /><small>{{ c.created ? dayjs(c.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
               </div>
             </div>
             <small v-if="c.reply_to">回复 {{ c.reply_to }}</small>
@@ -130,18 +344,15 @@ onMounted(init);
             <div class="actions">
               <button @click="replyTo = c.id">回复</button>
               <button @click="report(detail.id, c.id)">举报</button>
-              <button v-if="c.user_id === user.id" @click="deleteComment(c.id)">删除</button>
+              <button v-if="c.user_id === user.id" :disabled="isRemovingComment" @click="deleteComment(c.id)">删除</button>
             </div>
           </article>
         </template>
         <p v-else class="empty">还没有评论，来分享你的观点。</p>
         <div class="row">
-          <button :disabled="commentPage === 1" @click="commentPage--; reloadComments()">上一页</button>
+          <button :disabled="commentPage === 1" @click="commentPage--">上一页</button>
           <small>第 {{ commentPage }} 页</small>
-          <button
-            :disabled="commentPage * 20 >= comments.total"
-            @click="commentPage++; reloadComments()"
-          >
+          <button :disabled="commentPage * 20 >= comments.total" @click="commentPage++">
             下一页
           </button>
         </div>

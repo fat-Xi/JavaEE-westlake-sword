@@ -1,37 +1,23 @@
-<script setup>
-import { useAppContext } from "../../../composables/use-app-context";
-import { ref, watch, onBeforeUnmount } from "vue";
-import { api, time } from "../../../api";
+<script setup lang="ts">
+import { useRouter } from "vue-router";
+import { computed } from "vue";
+import { useQuery } from "@tanstack/vue-query";
+import { EVENT_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
+import { eventService } from "../../../api";
 
 const props = defineProps({ eventId: Number, refreshKey: Number });
 const emit = defineEmits(["add"]);
-const { busy, page } = useAppContext();
-const rows = ref([]),
-  loading = ref(false),
-  error = ref("");
-let requestId = 0;
+const router = useRouter();
 
-async function refresh() {
-  const current = ++requestId;
-  loading.value = true;
-  error.value = "";
-  try {
-    const result = await api(`/events/${props.eventId}/recommend`);
-    if (current === requestId) rows.value = result;
-  } catch (e) {
-    if (current === requestId) {
-      rows.value = [];
-      error.value = e.message;
-    }
-  } finally {
-    if (current === requestId) loading.value = false;
-  }
-}
-
-watch([() => props.eventId, () => props.refreshKey], refresh, {
-  immediate: true,
+// 推荐列表：eventId/refreshKey 变化自动重拉，手动刷新走 refetch，加载态/竞态交给 TanStack Query。
+const { data: recommendData, isFetching, error: queryError, refetch } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.RECOMMEND, props.eventId, props.refreshKey] as const,
+  queryFn: () => eventService.EventRecommend(props.eventId!),
+  enabled: () => !!props.eventId,
 });
-onBeforeUnmount(() => requestId++);
+const rows = computed<any[]>(() => recommendData.value ?? []);
+const errorMsg = computed(() => queryError.value?.message ?? "");
 </script>
 
 <template>
@@ -43,32 +29,32 @@ onBeforeUnmount(() => requestId++);
           根据兴趣标签与收藏热度推荐，优先展示无时间冲突的议程，最多展示 6 项。
         </p>
       </div>
-      <button :disabled="loading || busy" @click="refresh">
-        {{ loading ? "正在加载…" : "刷新推荐" }}
+      <button :disabled="isFetching" @click="refetch()">
+        {{ isFetching ? "正在加载…" : "刷新推荐" }}
       </button>
     </div>
-    <p v-if="error" role="alert">推荐加载失败：{{ error }}，请刷新重试。</p>
-    <p v-else-if="loading" role="status">正在更新推荐议程…</p>
+    <p v-if="errorMsg" role="alert">推荐加载失败：{{ errorMsg }}，请刷新重试。</p>
+    <p v-else-if="isFetching" role="status">正在更新推荐议程…</p>
     <template v-else>
       <article v-for="row in rows" :key="row.id" class="recommendation-row">
         <div class="recommendation-body">
           <h3>{{ row.title }}</h3>
-          <p>{{ time(row.starts) }} 至 {{ time(row.ends) }}</p>
+          <p>{{ row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "-" }} 至 {{ row.ends ? dayjs(row.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
           <p class="muted">{{ row.speaker }} · {{ row.room }}</p>
           <p class="recommendation-reason">{{ row.reason }}</p>
           <div v-if="row.conflicts.length" class="recommendation-conflict">
             <strong>与个人日程时间冲突</strong>
             <p v-for="conflict in row.conflicts" :key="conflict.id">
               {{ conflict.event_title }} · {{ conflict.title }}（{{
-                time(conflict.starts)
+                conflict.starts ? dayjs(conflict.starts).format("YYYY-MM-DD HH:mm") : "-"
               }}
-              至 {{ time(conflict.ends) }}）
+              至 {{ conflict.ends ? dayjs(conflict.ends).format("YYYY-MM-DD HH:mm") : "-" }}）
             </p>
             <p>请先到个人主页调整日程，再刷新推荐。</p>
           </div>
         </div>
         <button
-          :disabled="busy || row.conflicts.length > 0"
+          :disabled="row.conflicts.length > 0"
           @click="emit('add', row.id)"
         >
           {{ row.conflicts.length ? "时间冲突" : "加入日程" }}
@@ -79,7 +65,7 @@ onBeforeUnmount(() => requestId++);
       </p>
     </template>
     <p class="muted">你可以在个人主页修改兴趣标签、查看和调整个人日程。</p>
-    <button @click="page = 'mine'">前往个人主页</button>
+    <button @click="router.push({ name: 'mine' })">前往个人主页</button>
   </section>
 </template>
 

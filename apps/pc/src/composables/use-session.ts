@@ -1,45 +1,56 @@
-import { computed, ref } from "vue";
-import type { RouteLocationRaw } from "vue-router";
+import { useQuery } from "@tanstack/vue-query";
+import { AUTH_QUERY_KEY } from "api/query-key";
 import { useAuthStore } from "shared";
+import { computed, watch } from "vue";
+import type { RouteLocationRaw } from "vue-router";
 
-import { api } from "../api";
+import { authService } from "../api";
+import { globalQueryClient } from "../configs/vue-query";
 
-/** 会话仅拉取一次；登出或会话过期后 ready 保持 true，避免重复请求。 */
-let ready = false;
-
-/** 论坛目标定位（showForum 写入，/topic 路由 props 消费）。 */
-export const forumTarget = ref<{
-  postId?: number | null;
-  commentId?: number | null;
-  editId?: number | null;
-}>({});
-
-/** 会话与角色判断，替代 App.vue 内的 user ref 与 refresh/reset/can。 */
+/** 会话与角色判断：/me 经 tanstack query 拉取（staleTime Infinity 只拉一次），登录态存 shared auth store。 */
 export function useSession() {
   const auth = useAuthStore();
 
   const user = computed(() => auth.user);
 
-  async function refresh() {
-    auth.setUser(await api("/me"));
+  /** 启动 /me 查询（App.vue 顶层调用一次），登录后后台刷新用户数据并写 store。 */
+  function setupSessionQuery() {
+    const { data } = useQuery({
+      queryKey: [AUTH_QUERY_KEY.ME] as const,
+      queryFn: () => authService.Me(),
+      enabled: () => auth.isLoggedIn,
+      staleTime: Infinity,
+      retry: false
+    });
+    watch(
+      data,
+      (me) => {
+        if (me) auth.setUser(me);
+      },
+      { immediate: true }
+    );
   }
 
+  /** 确保会话已加载（路由守卫用）：命中缓存直接返回，否则拉取 /me 写 store。 */
   async function ensureSession() {
-    if (!ready) {
-      try {
-        await refresh();
-      } catch {
-        auth.reset();
-      } finally {
-        ready = true;
-      }
+    if (auth.user) return auth.user;
+    try {
+      const me = await globalQueryClient.ensureQueryData({
+        queryKey: [AUTH_QUERY_KEY.ME] as const,
+        queryFn: () => authService.Me(),
+        staleTime: Infinity
+      });
+      auth.setUser(me);
+      return me;
+    } catch {
+      auth.reset();
+      return null;
     }
-    return auth.user;
   }
 
   function resetSession() {
     auth.reset();
-    ready = true;
+    globalQueryClient.clear();
   }
 
   function can(code: string) {
@@ -47,7 +58,7 @@ export function useSession() {
     return u?.role === "ADMIN" || (u?.perms.includes(code) ?? false);
   }
 
-  return { user, refresh, ensureSession, resetSession, can };
+  return { user, ensureSession, resetSession, can, setupSessionQuery };
 }
 
 /** 各角色登录后的首页；未审核用户一律回个人主页。 */

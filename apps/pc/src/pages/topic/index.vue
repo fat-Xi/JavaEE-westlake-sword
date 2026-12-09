@@ -1,44 +1,241 @@
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { computed, onMounted, ref } from "vue";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useRouter } from "vue-router";
+import { useStoredUrlQuery } from "shared";
 
-import { useTopicForum } from "./composables/use-topic-forum";
+import { FORUM_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
+import { forumService } from "../../api";
+import { useSession } from "../../composables/use-session";
 import "./base.css";
 
-const {
-  user,
-  view,
-  go,
-  edit,
-  topics,
-  topic,
-  filterTopic,
-  sort,
-  onSortChange,
-  scope,
-  toggleScope,
-  queryInput,
-  searchFeed,
-  feed,
-  when,
-  open,
-  openPost,
-  withdraw,
-  deletePost,
-  page,
-  totalPages,
-  run,
-  load,
-  hotTopics,
-  editorOpen,
-  editing,
-  events,
-  uploadImages,
-  removeImage,
-  savePost,
-  init,
-} = useTopicForum();
+const router = useRouter();
+const queryClient = useQueryClient();
+const { user } = useSession();
 
-onMounted(init);
+// 仅参会者可进入活动详情，路由守卫兜底，非 USER 点击无效。
+function open(id: number) {
+  const u = user.value;
+  if (!u || u.role !== "USER" || u.status !== "APPROVED") return;
+  router.push({ name: "event-detail", params: { id: String(id) } });
+}
+
+const view: string = "feed";
+
+// 信息流筛选状态（变化即触发 feed refetch）。
+const page = ref(1);
+const sort = ref("latest");
+const scope = ref("");
+const topic = ref(0);
+const query = ref("");
+const queryInput = ref("");
+
+// 话题列表（与 admin 页共享 queryKey 缓存）。
+const { data: topicsData } = useQuery({
+  queryKey: [FORUM_QUERY_KEY.TOPICS] as const,
+  queryFn: () => forumService.Topics(),
+});
+const topics = computed(() => topicsData.value ?? []);
+
+const { data: feedData } = useQuery({
+  queryKey: [FORUM_QUERY_KEY.FEED, page, sort, scope, topic, query] as const,
+  queryFn: () =>
+    forumService.Posts({
+      page: page.value,
+      sort: sort.value,
+      scope: scope.value,
+      topic: topic.value,
+      q: query.value
+    }),
+});
+const feed = computed(() => feedData.value ?? { rows: [], total: 0 });
+const totalPages = computed(() => Math.max(1, Math.ceil(feed.value.total / 12)));
+const hotTopics = computed(() =>
+  topics.value
+    .filter((t: any) => Number(t.posts) + Number(t.likes) + Number(t.comments) > 0)
+    .slice(0, 8),
+);
+
+// 编辑器状态。
+const editing = ref<any>({ title: "", body: "", images: [], topicId: null, eventId: "" });
+const editorOpen = ref(false);
+
+const { data: eventsData, refetch: refetchEvents } = useQuery({
+  queryKey: [FORUM_QUERY_KEY.EVENTS] as const,
+  queryFn: () => forumService.Events(),
+  enabled: false,
+});
+const events = computed(() => eventsData.value ?? []);
+
+function go(v: string) {
+  if (v === "admin") router.push({ name: "topic-admin" });
+  else router.push({ name: "topic" });
+}
+
+function openPost(id: any) {
+  router.push({ name: "topic-post", params: { id: String(id) } });
+}
+
+function openComment(postId: any, commentId: any) {
+  router.push({
+    name: "topic-post",
+    params: { id: String(postId) },
+    query: { comment: String(commentId) },
+  });
+}
+
+function searchFeed() {
+  query.value = queryInput.value.trim();
+  page.value = 1;
+}
+
+function filterTopic(id: any) {
+  topic.value = id;
+  page.value = 1;
+}
+
+function onSortChange() {
+  page.value = 1;
+}
+
+function toggleScope() {
+  scope.value = scope.value ? "" : "following";
+  page.value = 1;
+}
+
+async function edit(id?: any) {
+  try {
+    if (id) {
+      const data = await queryClient.fetchQuery({
+        queryKey: [FORUM_QUERY_KEY.MINE] as const,
+        queryFn: () => forumService.Mine(),
+      });
+      const p = data.posts.find((x: any) => x.id === id);
+      editing.value = {
+        id,
+        title: p.title,
+        body: p.body,
+        images: p.images,
+        topicId: p.topic_id,
+        eventId: p.event_id ?? "",
+      };
+    } else {
+      editing.value = {
+        title: "",
+        body: "",
+        images: [],
+        topicId: topics.value[0]?.id,
+        eventId: "",
+      };
+    }
+    await refetchEvents();
+    editorOpen.value = true;
+  } catch (e: any) {
+    ElMessage.error(e instanceof Error ? e.message : String(e));
+  }
+}
+
+function removeImage(i: any) {
+  editing.value.images.splice(i, 1);
+}
+
+async function uploadImages(input: any) {
+  const files = [...input.files];
+  try {
+    if (files.length + editing.value.images.length > 6) throw Error("最多6张图片");
+    for (const file of files) {
+      if (
+        !["image/png", "image/jpeg"].includes(file.type) ||
+        file.size > 5 * 1024 * 1024
+      )
+        throw Error("请选择5MB以内的PNG/JPEG");
+      const bitmap = await createImageBitmap(file);
+      const canvas = document.createElement("canvas");
+      const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      bitmap.close();
+      editing.value.images.push(canvas.toDataURL("image/jpeg", 0.85));
+    }
+  } catch (e: any) {
+    ElMessage.error(e.message);
+  } finally {
+    input.value = "";
+  }
+}
+
+const { mutate: submitPost, isPending: isSavingPost } = useMutation({
+  mutationFn: () =>
+    forumService.SavePost(editing.value.id ?? null, {
+      title: editing.value.title,
+      body: editing.value.body,
+      images: editing.value.images,
+      topicId: Number(editing.value.topicId),
+      eventId: editing.value.eventId ? Number(editing.value.eventId) : null
+    }),
+  onSuccess: async () => {
+    editorOpen.value = false;
+    await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.FEED] });
+    ElMessage.success("已提交审核");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function savePost() {
+  submitPost();
+}
+
+const { mutate: withdrawPost, isPending: isWithdrawing } = useMutation({
+  mutationFn: (id: any) => forumService.WithdrawPost(id),
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.FEED] });
+    ElMessage.success("已撤回，可修改后重新提交");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function withdraw(id: any) {
+  withdrawPost(id);
+}
+
+const { mutate: removePost, isPending: isDeleting } = useMutation({
+  mutationFn: (id: any) => forumService.DeletePost(id),
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.FEED] });
+    ElMessage.success("已删除");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function deletePost(id: any) {
+  ElMessageBox.confirm("删除帖子及其评论、收藏等关联展示？", "删除帖子")
+    .then(() => removePost(id))
+    .catch(() => {});
+}
+
+const { urlQuery } = useStoredUrlQuery<{
+  editId: string;
+  postId: string;
+  commentId: string;
+  forumPost: string;
+}>({
+  defaultValue: { editId: "", postId: "", commentId: "", forumPost: "" },
+});
+
+onMounted(() => {
+  const { editId, postId, commentId, forumPost } = urlQuery.value;
+  const eid = Number(editId);
+  const pid = Number(postId);
+  const cid = Number(commentId);
+  if (eid) {
+    edit(eid);
+  } else if (pid) {
+    if (cid) openComment(pid, cid);
+    else openPost(pid);
+  } else if (forumPost) {
+    const id = Number(forumPost);
+    if (Number.isInteger(id) && id > 0) openPost(id);
+  }
+});
 </script>
 
 <template>
@@ -104,7 +301,7 @@ onMounted(init);
               <div>
                 <strong>{{ p.nick }}</strong>
                 <span v-if="p.author_role === 'EXHIBITOR'" class="badge">认证展商</span>
-                <br /><small>{{ when(p.created) }}</small>
+                <br /><small>{{ p.created ? dayjs(p.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
               </div>
             </div>
             <div>
@@ -137,11 +334,15 @@ onMounted(init);
             <div class="actions">
               <button v-if="p.status === 'OPEN'" @click="openPost(p.id)">查看原文</button>
               <template v-if="Number(p.user_id) === user.id">
-                <button v-if="p.status === 'PENDING' || p.editing" @click="withdraw(p.id)">
+                <button
+                  v-if="p.status === 'PENDING' || p.editing"
+                  :disabled="isWithdrawing"
+                  @click="withdraw(p.id)"
+                >
                   撤回审核
                 </button>
                 <button v-else @click="edit(p.id)">编辑</button>
-                <button class="danger" @click="deletePost(p.id)">删除</button>
+                <button class="danger" :disabled="isDeleting" @click="deletePost(p.id)">删除</button>
               </template>
             </div>
           </div>
@@ -152,9 +353,9 @@ onMounted(init);
         </section>
 
         <div class="row">
-          <button :disabled="page <= 1" @click="page--; run(load)">上一页</button>
+          <button :disabled="page <= 1" @click="page--">上一页</button>
           <small>{{ page }} / {{ totalPages }} · {{ feed.total }} 条</small>
-          <button :disabled="page * 12 >= feed.total" @click="page++; run(load)">下一页</button>
+          <button :disabled="page * 12 >= feed.total" @click="page++">下一页</button>
         </div>
       </div>
 
@@ -217,7 +418,7 @@ onMounted(init);
         </div>
         <div class="row">
           <button type="button" @click="editorOpen = false">取消</button>
-          <button class="primary">提交审核</button>
+          <button class="primary" :disabled="isSavingPost">提交审核</button>
         </div>
       </form>
     </el-dialog>

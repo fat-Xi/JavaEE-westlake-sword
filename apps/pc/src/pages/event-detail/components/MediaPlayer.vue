@@ -1,6 +1,6 @@
-<script setup>
+<script setup lang="ts">
 // 第三方网页需使用供应商允许嵌入的地址；不使用外链跳转替代播放器。
-defineProps({ src: String, title: String });
+defineProps<{ src: string; title?: string }>();
 </script>
 <template>
   <video

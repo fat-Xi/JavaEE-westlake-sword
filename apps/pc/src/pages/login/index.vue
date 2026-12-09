@@ -1,15 +1,15 @@
-<script setup>
+<script setup lang="ts">
 import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { useMutation } from "@tanstack/vue-query";
 
-import { api } from "../../api";
+import { authService } from "../../api";
 import ProfileFields from "../../components/ProfileFields.vue";
 import { homeRoute } from "../../composables/use-session";
-import { useAppContext } from "../../composables/use-app-context";
+import { useAuthStore } from "shared";
 
 const route = useRoute();
 const router = useRouter();
-const { busy, message, run, refresh } = useAppContext();
 
 const mode = ref("login");
 const form = ref({
@@ -26,16 +26,18 @@ const form = ref({
   avatar: "",
 });
 
-async function login() {
-  await run(async () => {
-    if (mode.value === "register") {
-      await api("/register", "POST", form.value);
-      mode.value = "login";
-      message.value = "注册成功，请登录个人主页等待管理员审核身份。";
-      return;
-    }
-    await api("/login", "POST", form.value);
-    await refresh();
+const { mutate: registerUser, isPending: isRegistering } = useMutation({
+  mutationFn: () => authService.Register(form.value),
+  onSuccess: () => {
+    mode.value = "login";
+    ElMessage.success("注册成功，请登录个人主页等待管理员审核身份。");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+const { mutate: loginUser, isPending: isLoggingIn } = useMutation({
+  mutationFn: () => authService.Login(form.value),
+  onSuccess: async () => {
+    useAuthStore().setUser(await authService.Me());
     form.value.password = "";
     const redirect = route.query.redirect;
     if (typeof redirect === "string" && redirect.startsWith("/")) {
@@ -43,7 +45,12 @@ async function login() {
     } else {
       router.push(homeRoute());
     }
-  });
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function login() {
+  if (mode.value === "register") registerUser();
+  else loginUser();
 }
 </script>
 
@@ -57,9 +64,6 @@ async function login() {
       <span class="muted">连接会议，让协作更简单</span>
     </header>
     <main>
-      <div v-if="message" class="notice" role="status">
-        {{ message }}<button @click="message = ''">关闭</button>
-      </div>
       <section class="login-layout">
         <div class="login-intro">
           <img src="/logo.png" alt="西湖论剑标志" /><span class="eyebrow"
@@ -80,7 +84,7 @@ async function login() {
                   <option value="EXHIBITOR">展商</option>
                 </select>
               </label>
-              <ProfileFields :model="form" @error="message = $event" />
+              <ProfileFields :model="form" />
             </template>
             <label>
               账号<input
@@ -102,7 +106,7 @@ async function login() {
                 maxlength="50"
               />
             </label>
-            <button class="primary" :disabled="busy">
+            <button class="primary" :disabled="isRegistering || isLoggingIn">
               {{ mode === "login" ? "登录" : "注册" }}
             </button>
           </form>

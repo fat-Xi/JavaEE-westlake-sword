@@ -1,28 +1,30 @@
-<script setup>
-import { useAppContext } from "../../../composables/use-app-context";
-import { api } from "../../../api";
+<script setup lang="ts">
+import { useMutation } from "@tanstack/vue-query";
+import { eventService } from "../../../api";
 import ThumbIcon from "./ThumbIcon.vue";
 
-const props = defineProps({
-  question: Object,
-  closed: Boolean,
-  reload: Function,
-});
-const { run, busy } = useAppContext();
+const props = defineProps<{
+  question: any;
+  closed?: boolean;
+  reload?: any;
+}>();
 const reactions = [
   { route: "support", label: "赞同", count: "votes", active: "supported" },
   { route: "dislike", label: "点踩", count: "dislikes", active: "disliked" },
 ];
 
-function react(item) {
-  const q = props.question;
-  return run(async () => {
-    await api(
-      `/questions/${q.id}/${item.route}`,
-      q[item.active] ? "DELETE" : "POST",
-    );
-    await props.reload();
-  });
+const { mutate: reactQuestion, isPending: isReacting } = useMutation({
+  mutationFn: (item: any) =>
+    eventService.QuestionAction(
+      props.question.id,
+      item.route,
+      props.question[item.active] ? "DELETE" : "POST",
+    ),
+  onSuccess: () => props.reload(),
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function react(item: any) {
+  reactQuestion(item);
 }
 </script>
 
@@ -39,7 +41,7 @@ function react(item) {
         :title="
           question[item.active] ? '撤销' + item.label : item.label + '问题'
         "
-        :disabled="busy || (closed && !question[item.active])"
+        :disabled="isReacting || (closed && !question[item.active])"
         @click="react(item)"
       >
         <ThumbIcon

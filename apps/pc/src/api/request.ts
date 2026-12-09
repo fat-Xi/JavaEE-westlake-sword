@@ -33,9 +33,11 @@ axiosInstance.interceptors.response.use(
       throw abortError;
     }
     const status = err.response?.status ?? err.code ?? "";
+    // /me 是路由守卫的探活请求，未登录返回 401 属预期，不应触发「会话结束」跳转（否则守卫会再次探活，形成循环）。
     if (
       status === HTTP_STATUS.UNAUTHORIZED &&
-      !err.config?.url?.endsWith("/login")
+      !err.config?.url?.endsWith("/login") &&
+      !err.config?.url?.endsWith("/me")
     ) {
       window.dispatchEvent(new Event("session-ended"));
     }

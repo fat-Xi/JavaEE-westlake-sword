@@ -1,22 +1,38 @@
-<script setup>
-import { useAppContext } from "../../../composables/use-app-context";
+<script setup lang="ts">
+import { useSession } from "../../../composables/use-session";
 // 个人资料原生记录面板，不嵌套广场页面。
 import { computed, ref } from "vue";
-import { api, time } from "../../../api";
-const props = defineProps({
-    mode: String,
-    data: { type: Object, default: () => ({}) },
-  }),
+import { useRouter } from "vue-router";
+import { useMutation } from "@tanstack/vue-query";
+import dayjs from "dayjs";
+import { forumService } from "../../../api";
+const props = withDefaults(
+    defineProps<{ mode: string; data: any }>(),
+    { data: () => ({}) },
+  ),
   emit = defineEmits(["changed"]);
-const { user, run, busy, showForum } = useAppContext();
+const { user } = useSession();
+const router = useRouter();
+
+function showForum(
+  postId: number | null = null,
+  commentId: number | null = null,
+  editId: number | null = null,
+) {
+  const query: Record<string, string> = {};
+  if (postId != null) query.postId = String(postId);
+  if (commentId != null) query.commentId = String(commentId);
+  if (editId != null) query.editId = String(editId);
+  router.push({ name: "topic", query });
+}
 const filter = ref("ALL");
-const labels = {
+const labels: Record<string, string> = {
   OPEN: "已公开",
   PENDING: "待审核",
   REJECTED: "已驳回",
   WITHDRAWN: "已撤回",
 };
-const titles = {
+const titles: Record<string, string> = {
   forumPosts: "我的帖子",
   forumLikes: "我的点赞",
   forumSaves: "我的收藏",
@@ -27,9 +43,9 @@ const titles = {
   comments: "广场评论",
 };
 const posts = computed(() => {
-  let rows = props.data.posts || [];
+  let rows: any[] = props.data.posts || [];
   if (props.mode === "forumPosts")
-    rows = rows.filter((p) => p.user_id === user.value.id);
+    rows = rows.filter((p) => p.user_id === user.value?.id);
   if (props.mode === "forumLikes")
     rows = rows.filter((p) => p.liked && p.status === "OPEN");
   if (props.mode === "forumSaves")
@@ -38,26 +54,38 @@ const posts = computed(() => {
     (p) => filter.value === "ALL" || p.status === filter.value,
   );
 });
-async function act(path, method = "POST", data) {
-  await run(async () => {
-    await api(path, method, data);
-    emit("changed");
-  });
-}
-async function remove(p) {
-  try {
-    await ElMessageBox.confirm("删除这篇帖子？公开评论和互动记录也会移除。", "删除帖子");
-  } catch {
-    return;
-  }
-  await act("/forum/posts/" + p.id, "DELETE");
+type ActVars =
+  | { kind: "deletePost"; id: number }
+  | { kind: "withdrawPost"; id: number }
+  | { kind: "postAction"; id: number; action: { kind: string; enabled: boolean } }
+  | { kind: "relation"; authorId: number; action: { kind: string; enabled: boolean } };
+const { mutate: act, isPending: isActing } = useMutation({
+  mutationFn: (v: ActVars) => {
+    switch (v.kind) {
+      case "deletePost":
+        return forumService.DeletePost(v.id);
+      case "withdrawPost":
+        return forumService.WithdrawPost(v.id);
+      case "postAction":
+        return forumService.PostAction(v.id, v.action);
+      case "relation":
+        return forumService.SetRelation(v.authorId, v.action);
+    }
+  },
+  onSuccess: () => emit("changed"),
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function remove(p: any) {
+  ElMessageBox.confirm("删除这篇帖子？公开评论和互动记录也会移除。", "删除帖子")
+    .then(() => act({ kind: "deletePost", id: p.id }))
+    .catch(() => {});
 }
 </script>
 <template>
   <section class="forum-records">
     <div class="row">
       <h2>{{ titles[mode] }}</h2>
-      <button :disabled="busy" @click="emit('changed')">刷新记录</button>
+      <button @click="emit('changed')">刷新记录</button>
     </div>
     <template v-if="['forumPosts', 'forumLikes', 'forumSaves'].includes(mode)">
       <div v-if="mode === 'forumPosts'" class="record-filters">
@@ -89,7 +117,7 @@ async function remove(p) {
             <strong>{{ p.nick }}</strong
             ><span v-if="p.author_role === 'EXHIBITOR'" class="record-role"
               >展商</span
-            ><small>{{ p.topic }} · {{ time(p.created) }}</small>
+            ><small>{{ p.topic }} · {{ p.created ? dayjs(p.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
           </div>
         </div>
         <p v-if="p.event_title" class="forum-event">
@@ -121,23 +149,24 @@ async function remove(p) {
             ><button
               v-if="p.status === 'PENDING' || p.editing"
               class="soft-danger"
-              :disabled="busy"
-              @click="act(`/forum/posts/${p.id}/withdraw`)"
+              :disabled="isActing"
+              @click="act({ kind: 'withdrawPost', id: p.id })"
             >
               撤回审核</button
             ><button v-else @click="showForum(null, null, p.id)">
               编辑帖子</button
-            ><button class="soft-danger" :disabled="busy" @click="remove(p)">
+            ><button class="soft-danger" :disabled="isActing" @click="remove(p)">
               删除
             </button></template
           ><button
             v-if="mode === 'forumLikes'"
             class="soft-danger"
-            :disabled="busy"
+            :disabled="isActing"
             @click="
-              act(`/forum/posts/${p.id}/action`, 'POST', {
-                kind: 'LIKE',
-                enabled: false,
+              act({
+                kind: 'postAction',
+                id: p.id,
+                action: { kind: 'LIKE', enabled: false },
               })
             "
           >
@@ -145,11 +174,12 @@ async function remove(p) {
           ><button
             v-if="mode === 'forumSaves'"
             class="soft-danger"
-            :disabled="busy"
+            :disabled="isActing"
             @click="
-              act(`/forum/posts/${p.id}/action`, 'POST', {
-                kind: 'SAVE',
-                enabled: false,
+              act({
+                kind: 'postAction',
+                id: p.id,
+                action: { kind: 'SAVE', enabled: false },
               })
             "
           >
@@ -191,11 +221,15 @@ async function remove(p) {
         <button
           v-if="mode !== 'forumFollowers'"
           class="soft-danger"
-          :disabled="busy"
+          :disabled="isActing"
           @click="
-            act(`/forum/authors/${a.author_id}/relation`, 'POST', {
-              kind: mode === 'forumFollows' ? 'FOLLOW' : 'BLOCK',
-              enabled: false,
+            act({
+              kind: 'relation',
+              authorId: a.author_id,
+              action: {
+                kind: mode === 'forumFollows' ? 'FOLLOW' : 'BLOCK',
+                enabled: false,
+              },
             })
           "
         >
@@ -204,11 +238,15 @@ async function remove(p) {
         <button
           v-else
           :class="{ 'soft-danger': a.following }"
-          :disabled="busy"
+          :disabled="isActing"
           @click="
-            act(`/forum/authors/${a.author_id}/relation`, 'POST', {
-              kind: 'FOLLOW',
-              enabled: !a.following,
+            act({
+              kind: 'relation',
+              authorId: a.author_id,
+              action: {
+                kind: 'FOLLOW',
+                enabled: !a.following,
+              },
             })
           "
         >
@@ -242,18 +280,19 @@ async function remove(p) {
             <strong>{{ p.nick }}</strong
             ><span v-if="p.author_role === 'EXHIBITOR'" class="record-role"
               >展商</span
-            ><small>{{ time(p.created) }}</small>
+            ><small>{{ p.created ? dayjs(p.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
           </div>
         </div>
         <div class="row">
           <h3>{{ p.title }}</h3>
           <button
             class="soft-danger"
-            :disabled="busy"
+            :disabled="isActing"
             @click="
-              act(`/forum/posts/${p.id}/action`, 'POST', {
-                kind: 'HIDE',
-                enabled: false,
+              act({
+                kind: 'postAction',
+                id: p.id,
+                action: { kind: 'HIDE', enabled: false },
               })
             "
           >

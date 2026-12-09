@@ -1,15 +1,12 @@
-<script setup>
+<script setup lang="ts">
 // 未通过报名者仅加载基本信息；受限资料和视频由后端再次核验。
-import { useAppContext } from "../../composables/use-app-context";
-import {
-  ref,
-  computed,
-  onMounted,
-  onBeforeUnmount,
-  nextTick,
-  watch,
-} from "vue";
-import { api, states, time, kinds, postedTime } from "../../api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import dayjs from "dayjs";
+import { useStoredUrlQuery } from "shared";
+import { ref, computed, nextTick, watch } from "vue";
+import { EVENT_QUERY_KEY } from "api/query-key";
+import { eventService, states } from "../../api";
+import { REFRESH_INTERVAL } from "../../constants/refresh-interval";
 import EventCarousel from "../../components/EventCarousel.vue";
 import CommunityPage from "./components/CommunityPage.vue";
 import TicketPage from "./components/TicketPage.vue";
@@ -18,23 +15,86 @@ import MediaPlayer from "./components/MediaPlayer.vue";
 import RecommendationPanel from "./components/RecommendationPanel.vue";
 import QuestionThread from "./components/QuestionThread.vue";
 const props = defineProps({ eventId: Number });
-const { run, busy, message, detailTab } = useAppContext();
-const event = ref(null),
-  join = ref(null),
-  talks = ref([]),
-  posts = ref([]),
-  files = ref([]),
-  media = ref([]),
-  questions = ref([]),
-  planRevision = ref(0),
-  likes = ref([]);
-const subscribed = ref(false),
-  tab = ref(detailTab.value || "intro"),
-  filter = ref(new URLSearchParams(location.search).get("kind") || "EXHIBIT"),
-  question = ref(""),
-  mapId = ref(0),
-  now = ref(Date.now());
-const heroArea = ref(null);
+const queryClient = useQueryClient();
+const planRevision = ref(0);
+// 数据层：活动与报名态先行拉取，其余受限内容待审核通过后按需启用。
+const { data: eventData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.DETAIL, props.eventId] as const,
+  queryFn: () => eventService.EventDetail(props.eventId!),
+  enabled: () => !!props.eventId,
+});
+const event = computed<any>(() => eventData.value ?? null);
+const { data: joinsData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.JOINS] as const,
+  queryFn: () => eventService.Joins(),
+});
+const join = computed<any>(
+  () => joinsData.value?.find((j: any) => j.event_id === props.eventId),
+);
+const approved = computed(() => join.value?.status === "APPROVED");
+const { data: talksData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.TALKS, props.eventId] as const,
+  queryFn: () => eventService.EventTalks(props.eventId!),
+  enabled: () => approved.value,
+});
+const talks = computed<any[]>(() => talksData.value ?? []);
+const { data: plansData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.PLANS, props.eventId] as const,
+  queryFn: () => eventService.EventPlans(props.eventId!),
+  enabled: () => approved.value,
+});
+const plans = computed<any[]>(() => plansData.value ?? []);
+const { data: postsData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.POSTS, props.eventId] as const,
+  queryFn: () => eventService.EventPosts(props.eventId!),
+  enabled: () => approved.value,
+});
+const posts = computed<any[]>(() => postsData.value ?? []);
+const { data: filesData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.FILES, props.eventId] as const,
+  queryFn: () => eventService.EventFiles(props.eventId!),
+  enabled: () => approved.value,
+});
+const files = computed<any[]>(() => filesData.value ?? []);
+const { data: questionsData, isFetching: isQuestionsFetching } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.QUESTIONS, props.eventId] as const,
+  queryFn: () => eventService.EventQuestions(props.eventId!),
+  enabled: () => approved.value,
+});
+const questions = computed<any[]>(() => questionsData.value ?? []);
+// 详情页标签与展商内容筛选为页面内状态，由 walk 的 useStoredUrlQuery 管理并同步到地址栏。
+// post/talk/attendance/channel 为跨页定位/触发标记，同样由 urlQuery 统一管理。
+const { urlQuery } = useStoredUrlQuery<{
+  tab: string;
+  kind: string;
+  post: string;
+  talk: string;
+  attendance: string;
+  channel: string;
+}>({
+  defaultValue: {
+    tab: "intro",
+    kind: "EXHIBIT",
+    post: "",
+    talk: "",
+    attendance: "",
+    channel: "",
+  },
+});
+const tab = computed({
+  get: () => urlQuery.value.tab,
+  set: (value: string) => {
+    urlQuery.value.tab = value;
+  },
+});
+const filter = computed({
+  get: () => urlQuery.value.kind,
+  set: (value: string) => {
+    urlQuery.value.kind = value;
+  },
+});
+const question = ref("");
+const mapId = ref(0);
 const meetingFeatures = computed(() => {
   try {
     return JSON.parse(event.value?.features || "null");
@@ -43,8 +103,8 @@ const meetingFeatures = computed(() => {
   }
 });
 // 保留浏览器原生滚动，避免滚轮拦截和定时锁定造成停顿。
-const mediaOpen = ref(null),
-  postOpen = ref(null);
+const mediaOpen = ref<any>(null),
+  postOpen = ref<any>(null);
 const questionTalk = ref(0);
 const questionFilter = ref("全部提问");
 const questionTalkFilter = ref("ALL");
@@ -69,9 +129,9 @@ const visibleQuestions = computed(() => {
     : rows;
 });
 const ticketOpen = ref(false),
-  contentArea = ref(null),
-  plans = ref([]);
-function meetingPosters(row) {
+  contentArea = ref<any>(null);
+const statusLabel = (s: any) => (states as Record<string, string>)[s];
+function meetingPosters(row: any) {
   try {
     const images = JSON.parse(row.posters || "[]");
     if (Array.isArray(images) && images.length) return images;
@@ -112,8 +172,8 @@ const slides = computed(() =>
       ]
     : [],
 );
-const tabs = computed(() => {
-  const base = [["intro", "活动详情"]];
+const tabs = computed<[string, string][]>(() => {
+  const base: [string, string][] = [["intro", "活动详情"]];
   if (!approved.value) return base;
   return [
     ...base,
@@ -130,125 +190,105 @@ watch(tab, async () => {
   await nextTick();
   contentArea.value?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
-function showContent(slide) {
+function showContent(slide: any) {
   tab.value = slide.target || "intro";
   contentArea.value?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
-async function submitQuestion() {
-  if (!question.value.trim() || stage(event.value) === "已结束") return;
-  await run(async () => {
-    await api("/questions", "POST", {
-      eventId: props.eventId,
+const { mutate: askQuestion, isPending: isQuestionPending } = useMutation({
+  mutationFn: () =>
+    eventService.CreateQuestion({
+      eventId: props.eventId!,
       body: question.value.trim(),
       talkId: questionTalk.value || null,
-    });
+    }),
+  onSuccess: () => {
     question.value = "";
     questionFilter.value = "我的提问";
     questionTalkFilter.value = "ALL";
     questionState.value = "ALL";
-    await reloadQuestions();
-    message.value = "问题已提交，审核通过后展示";
-  });
+    queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.QUESTIONS, props.eventId] });
+    ElMessage.success("问题已提交，审核通过后展示");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function submitQuestion() {
+  if (!question.value.trim() || stage(event.value) === "已结束") return;
+  askQuestion();
 }
-async function reloadQuestions() {
-  questions.value = await api(`/events/${props.eventId}/questions`);
+function reloadQuestions() {
+  return queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.QUESTIONS, props.eventId] });
 }
-const approved = computed(() => join.value?.status === "APPROVED");
-const stage = (row) =>
-  now.value < new Date(row.starts).getTime()
+// 直播开关与回放地址定期刷新，观众无需手动刷新页面。
+const { data: mediaData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.MEDIA, props.eventId] as const,
+  queryFn: () => eventService.EventMedia(props.eventId!),
+  enabled: () => !!props.eventId && approved.value,
+  staleTime: REFRESH_INTERVAL,
+  refetchInterval: REFRESH_INTERVAL,
+});
+const media = computed<any[]>(() => mediaData.value ?? []);
+const stage = (row: any) => {
+  const now = Date.now();
+  return now < new Date(row.starts).getTime()
     ? "未开始"
-    : now.value >= new Date(row.ends).getTime()
+    : now >= new Date(row.ends).getTime()
       ? "已结束"
       : "正在进行";
-const current = computed(() =>
-  talks.value.filter((t) => stage(t) === "正在进行"),
-);
-async function load() {
-  event.value = await api(`/events/${props.eventId}`);
-  join.value = (await api("/joins")).find((j) => j.event_id === props.eventId);
-  subscribed.value = (await api("/subs")).includes(props.eventId);
-  talks.value = approved.value
-    ? await api(`/events/${props.eventId}/talks`)
-    : [];
-  plans.value = approved.value
-    ? await api(`/events/${props.eventId}/plans`)
-    : [];
-  if (approved.value) {
-    [posts.value, files.value, media.value, questions.value, likes.value] =
-      await Promise.all([
-        api(`/events/${props.eventId}/posts`),
-        api(`/events/${props.eventId}/files`),
-        api(`/events/${props.eventId}/media`),
-        api(`/events/${props.eventId}/questions`),
-        api("/likes"),
-      ]);
-  } else {
-    posts.value = [];
-    files.value = [];
-    media.value = [];
-    questions.value = [];
-    tab.value = "intro";
-  }
-}
-async function act(path, method = "POST", data) {
-  await run(async () => {
-    await api(path, method, data);
-    await load();
-    if (/^\/talks\/\d+\/plan$/.test(path)) planRevision.value++;
-    message.value = "操作成功";
-  });
-}
-async function apply() {
-  const source = new URLSearchParams(location.search).get("channel");
-  await act(`/events/${props.eventId}/join`, "POST", {
-    channel: source === "share" ? "share" : "direct",
-  });
-}
-async function share(talk) {
-  await run(async () => {
-    await navigator.clipboard.writeText(
-      `${location.origin}/?event=${props.eventId}&talk=${talk.id}&channel=share`,
-    );
-    message.value = "议程链接已复制到剪贴板";
-  });
-}
-let timer;
-let ticks = 0;
-onMounted(() =>
-  run(async () => {
-    await load();
+};
+const { mutate: joinEvent, isPending: isJoinPending } = useMutation({
+  mutationFn: () =>
+    eventService.JoinEvent(props.eventId!, {
+      channel: urlQuery.value.channel === "share" ? "share" : "direct",
+    }),
+  onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.JOINS] });
+    ElMessage.success("操作成功");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+const { mutate: togglePlan, isPending: isPlanPending } = useMutation({
+  mutationFn: ({ talkId, method }: { talkId: number; method: "POST" | "DELETE" }) =>
+    eventService.TogglePlan(talkId, method),
+  onSuccess: () => {
+    queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.PLANS, props.eventId] });
+    planRevision.value++;
+    ElMessage.success("操作成功");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+// 活动与报名态就绪后，执行一次性的 tab 校正与深链定位。
+let initialized = false;
+watch(
+  [eventData, joinsData],
+  async ([ev, joins]) => {
+    if (ev === undefined || joins === undefined || initialized) return;
+    initialized = true;
     if (!tabs.value.some(([key]) => key === tab.value)) tab.value = "intro";
     const postSource = /^#post-(\d+)$/.exec(location.hash);
     if (postSource && tab.value === "content")
       postOpen.value = Number(postSource[1]);
+    if (urlQuery.value.talk && approved.value) tab.value = "talks";
+    if (urlQuery.value.attendance && approved.value) ticketOpen.value = true;
     await nextTick();
     if (/^#(?:post|question|talk)-[0-9]+$/.test(location.hash))
       document
         .getElementById(location.hash.slice(1))
         ?.scrollIntoView({ block: "center" });
-    if (new URLSearchParams(location.search).get("talk") && approved.value)
-      tab.value = "talks";
-    if (
-      new URLSearchParams(location.search).has("attendance") &&
-      approved.value
-    )
-      ticketOpen.value = true;
-    timer = setInterval(() => {
-      now.value = Date.now();
-      // 定期更新直播开关与回放地址，不要求观众手动刷新。
-      if (approved.value && ++ticks % 15 === 0) {
-        api(`/events/${props.eventId}/media`)
-          .then((data) => (media.value = data))
-          .catch(() => {});
-      }
-    }, 1000);
-  }),
+  },
+  { immediate: true },
 );
-onBeforeUnmount(() => clearInterval(timer));
+// 受限内容（议程/内容/提问）就绪后，补齐哈希深链滚动。
+watch([talksData, postsData, questionsData], async () => {
+  await nextTick();
+  if (/^#(?:post|question|talk)-[0-9]+$/.test(location.hash))
+    document
+      .getElementById(location.hash.slice(1))
+      ?.scrollIntoView({ block: "center" });
+});
 </script>
 <template>
   <section v-if="event" class="meeting-page">
-    <div ref="heroArea" class="meeting-stage">
+    <div class="meeting-stage">
       <EventCarousel :slides="slides" @open="showContent" />
     </div>
     <div class="meeting-nav">
@@ -269,11 +309,11 @@ onBeforeUnmount(() => clearInterval(timer));
         <button
           class="primary"
           :disabled="
-            busy ||
+            isJoinPending ||
             ['PENDING', 'APPROVED'].includes(join?.status) ||
             stage(event) === '已结束'
           "
-          @click="apply"
+          @click="joinEvent()"
         >
           {{
             join?.status === "APPROVED"
@@ -295,7 +335,7 @@ onBeforeUnmount(() => clearInterval(timer));
       <template v-if="tab === 'intro'"
         ><span class="eyebrow">ABOUT THE SUMMIT</span>
         <h2>{{ event.title }}</h2>
-        <p>{{ time(event.starts) }} · {{ event.place }} · {{ stage(event) }}</p>
+        <p>{{ event.starts ? dayjs(event.starts).format("YYYY-MM-DD HH:mm") : "-" }} · {{ event.place }} · {{ stage(event) }}</p>
         <div v-if="meetingFeatures" class="intro-grid">
           <article v-for="f in meetingFeatures" :key="f.title">
             <h3>{{ f.title }}</h3>
@@ -339,7 +379,7 @@ onBeforeUnmount(() => clearInterval(timer));
                   : stage(item) === "正在进行"
                     ? "● 直播"
                     : "未开始"
-              }}　{{ item.title }}　{{ time(item.starts).slice(11) }}　⌄
+              }}　{{ item.title }}　{{ dayjs(item.starts).format("HH:mm") }}　⌄
             </button>
             <div v-if="mediaOpen === item.id">
               <template
@@ -392,8 +432,8 @@ onBeforeUnmount(() => clearInterval(timer));
           class="prototype-timeline"
         >
           <div>
-            <b>{{ time(talk.starts).slice(11) }}</b
-            ><br /><small>— {{ time(talk.ends).slice(11) }}</small>
+            <b>{{ dayjs(talk.starts).format("HH:mm") }}</b
+            ><br /><small>— {{ dayjs(talk.ends).format("HH:mm") }}</small>
           </div>
           <div>
             <span class="badge">{{ stage(talk) }}</span>
@@ -401,11 +441,14 @@ onBeforeUnmount(() => clearInterval(timer));
             <p>{{ talk.room }} · 嘉宾：{{ talk.speaker }} · {{ talk.tags }}</p>
             <div class="actions">
               <button
+                :disabled="isPlanPending"
                 @click="
-                  act(
-                    `/talks/${talk.id}/plan`,
-                    plans.some((p) => p.id === talk.id) ? 'DELETE' : 'POST',
-                  )
+                  togglePlan({
+                    talkId: talk.id,
+                    method: plans.some((p) => p.id === talk.id)
+                      ? 'DELETE'
+                      : 'POST',
+                  })
                 "
               >
                 {{
@@ -427,7 +470,7 @@ onBeforeUnmount(() => clearInterval(timer));
         <RecommendationPanel
           :event-id="eventId"
           :refresh-key="planRevision"
-          @add="act(`/talks/${$event}/plan`)"
+          @add="togglePlan({ talkId: $event, method: 'POST' })"
         />
       </template>
       <template v-if="tab === 'content' && approved"
@@ -508,7 +551,7 @@ onBeforeUnmount(() => clearInterval(timer));
             >
               {{ name }}
             </button>
-            <button :disabled="busy" @click="run(reloadQuestions)">
+            <button :disabled="isQuestionsFetching" @click="reloadQuestions">
               刷新提问
             </button>
           </div>
@@ -552,12 +595,12 @@ onBeforeUnmount(() => clearInterval(timer));
               />
               <h3>{{ q.name || "参会者" }}</h3>
               <small
-                >{{ postedTime(q.created) }} ·
+                >{{ q.created ? dayjs(q.created).format("YYYY/MM/DD HH:mm") : "-" }} ·
                 {{ q.talk_title || "全会提问" }}</small
               >
             </div>
             <p>{{ q.body }}</p>
-            <small>{{ states[q.status] }} {{ q.reason }}</small>
+            <small>{{ statusLabel(q.status) }} {{ q.reason }}</small>
             <span v-if="q.featured" class="badge">精选</span>
             <span v-if="q.closed" class="badge">已关闭</span>
             <blockquote v-if="q.answer">主办方答复：{{ q.answer }}</blockquote>
@@ -594,7 +637,7 @@ onBeforeUnmount(() => clearInterval(timer));
               aria-label="会议问题"
               placeholder="写下你的问题，审核通过后公开展示…"
             ></textarea
-            ><button class="primary" :disabled="busy || !question.trim()">
+            ><button class="primary" :disabled="isQuestionPending || !question.trim()">
               提交问题 ↗
             </button>
           </div>
@@ -605,12 +648,13 @@ onBeforeUnmount(() => clearInterval(timer));
         v-if="tab === 'comments' && approved"
         :meeting-id="eventId"
         type="COMMENT"
+        :post="Number(urlQuery.post) || null"
       />
       <CommunityPage
         v-if="tab === 'wall' && approved"
         :meeting-id="eventId"
-        @updated="run(load)"
         type="WALL"
+        :post="Number(urlQuery.post) || null"
       />
     </div>
     <el-dialog

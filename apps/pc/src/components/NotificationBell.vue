@@ -1,35 +1,34 @@
-<script setup>
-import { ref, onMounted, onBeforeUnmount } from "vue";
-import { api, time } from "../api";
-const rows = ref([]),
-  open = ref(false),
-  error = ref("");
-let timer;
-async function load() {
-  try {
-    rows.value = await api("/notes");
-    error.value = "";
-  } catch (e) {
-    error.value = e.message;
-  }
-}
-async function toggle() {
-  open.value = !open.value;
-  if (open.value) await load();
-}
-async function mark() {
-  try {
-    await api("/notes/read", "POST");
-    await load();
-  } catch (e) {
-    error.value = e.message;
-  }
-}
-onMounted(() => {
-  load();
-  timer = setInterval(load, 15000);
+<script setup lang="ts">
+import { ref, computed } from "vue";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { USER_QUERY_KEY } from "api/query-key";
+
+import dayjs from "dayjs";
+import { userService } from "../api";
+import { REFRESH_INTERVAL } from "../constants/refresh-interval";
+const queryClient = useQueryClient();
+const open = ref(false);
+// 与 mine 页面的消息通知共享 [USER_QUERY_KEY.NOTES] 缓存，轮询由 useQuery 承担。
+const { data: notesData, error: notesError, refetch } = useQuery({
+  queryKey: [USER_QUERY_KEY.NOTES] as const,
+  queryFn: () => userService.Notes(),
+  staleTime: REFRESH_INTERVAL,
+  refetchInterval: REFRESH_INTERVAL,
 });
-onBeforeUnmount(() => clearInterval(timer));
+const rows = computed<any[]>(() => notesData.value ?? []);
+const error = computed(() => notesError.value?.message ?? "");
+function toggle() {
+  open.value = !open.value;
+  // 保持原「打开即刷新」行为：展开菜单时立即拉最新通知。
+  if (open.value) refetch();
+}
+const { mutate: mark, isPending: isMarking } = useMutation({
+  mutationFn: () => userService.NotesRead(),
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.NOTES] });
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
 </script>
 <template>
   <div class="notification-wrap">
@@ -55,7 +54,7 @@ onBeforeUnmount(() => clearInterval(timer));
     </button>
     <section v-if="open" class="notification-menu">
       <div class="notification-title">
-        <strong>消息通知</strong><button @click="mark">全部已读</button
+        <strong>消息通知</strong><button :disabled="isMarking" @click="mark()">全部已读</button
         ><button aria-label="关闭通知" @click="open = false">✕</button>
       </div>
       <p v-if="error">{{ error }}</p>
@@ -67,9 +66,7 @@ onBeforeUnmount(() => clearInterval(timer));
           :href="'/?forumPost=' + n.body.match(/广场帖子#(\d+)/)[1]"
           >查看广场内容</a
         >
-        <small>{{
-          new Date(n.created).toLocaleString("zh-CN", { hour12: false })
-        }}</small>
+        <small>{{ n.created ? dayjs(n.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
       </article>
     </section>
   </div>

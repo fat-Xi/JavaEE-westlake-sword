@@ -1,26 +1,128 @@
 <script setup lang="ts">
-import { onMounted } from "vue";
+import { computed, ref } from "vue";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useRouter } from "vue-router";
 
-import { useTopicForum } from "../composables/use-topic-forum";
+import { FORUM_QUERY_KEY } from "api/query-key";
+import { forumService } from "../../../api";
+import { useSession } from "../../../composables/use-session";
 import "../base.css";
 
-const {
-  user,
-  view,
-  go,
-  admin,
-  topics,
-  pendingList,
-  review,
-  openPost,
-  handleReport,
-  newTopicName,
-  addTopic,
-  topicState,
-  init,
-} = useTopicForum();
+const router = useRouter();
+const queryClient = useQueryClient();
+const { user } = useSession();
 
-onMounted(init);
+const view: string = "admin";
+const newTopicName = ref("");
+
+// 话题统计 + 广场运营数据现拉现用。
+const { data: topicsData } = useQuery({
+  queryKey: [FORUM_QUERY_KEY.TOPICS] as const,
+  queryFn: () => forumService.Topics(),
+});
+const topics = computed(() => topicsData.value ?? []);
+
+const { data: adminData } = useQuery({
+  queryKey: [FORUM_QUERY_KEY.ADMIN] as const,
+  queryFn: () => forumService.Admin(),
+});
+const admin = computed(
+  () => adminData.value ?? { stats: {}, pending: [], reports: [], topics: [] },
+);
+
+const pendingList = computed(() =>
+  (admin.value.pending ?? []).map((p: any) => {
+    const d = p.draft || {
+      title: p.title,
+      body: p.body,
+      images: p.images,
+      topicId: p.topic_id,
+      eventId: p.event_id,
+    };
+    return { id: p.id, nick: p.nick, isRevision: !!p.draft, draft: d };
+  }),
+);
+
+async function refresh() {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.TOPICS] }),
+    queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.ADMIN] }),
+  ]);
+}
+
+function go(v: string) {
+  if (v === "admin") router.push({ name: "topic-admin" });
+  else router.push({ name: "topic" });
+}
+
+function openPost(id: any) {
+  router.push({ name: "topic-post", params: { id: String(id) } });
+}
+
+const { mutate: reviewPost, isPending: isReviewing } = useMutation({
+  mutationFn: (vars: any) =>
+    forumService.ReviewPost(vars.id, { pass: vars.pass, reason: vars.reason }),
+  onSuccess: async () => {
+    await refresh();
+    ElMessage.success("审核完成，已通知作者");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+async function review(id: any, pass: boolean) {
+  let reason = "";
+  if (!pass) {
+    try {
+      reason = (await ElMessageBox.prompt("请输入驳回原因", "驳回")).value;
+    } catch {
+      return;
+    }
+  }
+  if (!pass && !reason?.trim()) return;
+  reviewPost({ id, pass, reason });
+}
+
+const { mutate: settleReport, isPending: isSettlingReport } = useMutation({
+  mutationFn: (vars: any) =>
+    forumService.ResolveReport(vars.id, { remove: vars.remove, reason: vars.reason }),
+  onSuccess: async () => {
+    await refresh();
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+async function handleReport(id: any, remove: boolean) {
+  let reason = "";
+  try {
+    reason = (await ElMessageBox.prompt("填写处理说明，将通知相关用户", "处理举报")).value;
+  } catch {
+    return;
+  }
+  if (!reason?.trim()) return;
+  settleReport({ id, remove, reason });
+}
+
+const { mutate: createTopic, isPending: isCreatingTopic } = useMutation({
+  mutationFn: (name: any) => forumService.SaveTopic({ name, active: true }),
+  onSuccess: async () => {
+    newTopicName.value = "";
+    await refresh();
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function addTopic() {
+  createTopic(newTopicName.value);
+}
+
+const { mutate: setTopicState, isPending: isSettingTopicState } = useMutation({
+  mutationFn: (vars: any) =>
+    forumService.SaveTopic({ name: vars.name, active: vars.active }),
+  onSuccess: async () => {
+    await refresh();
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function topicState(name: string, active: boolean) {
+  setTopicState({ name, active });
+}
 </script>
 
 <template>
@@ -76,8 +178,8 @@ onMounted(init);
             />
           </div>
           <div class="actions">
-            <button class="primary" @click="review(p.id, true)">通过并公开</button>
-            <button class="danger" @click="review(p.id, false)">驳回</button>
+            <button class="primary" :disabled="isReviewing" @click="review(p.id, true)">通过并公开</button>
+            <button class="danger" :disabled="isReviewing" @click="review(p.id, false)">驳回</button>
           </div>
         </article>
       </template>
@@ -93,8 +195,8 @@ onMounted(init);
           <p v-if="r.comment_body" class="body">被举报评论：{{ r.comment_body }}</p>
           <div v-if="r.status === 'PENDING'" class="actions">
             <button @click="openPost(r.post_id)">查看内容</button>
-            <button @click="handleReport(r.id, false)">保留内容</button>
-            <button class="danger" @click="handleReport(r.id, true)">移除内容</button>
+            <button :disabled="isSettlingReport" @click="handleReport(r.id, false)">保留内容</button>
+            <button class="danger" :disabled="isSettlingReport" @click="handleReport(r.id, true)">移除内容</button>
           </div>
           <small v-else>已处理：{{ r.decision }}</small>
         </article>
@@ -111,11 +213,11 @@ onMounted(init);
           placeholder="新话题名称"
           required
         />
-        <button>新增话题</button>
+        <button :disabled="isCreatingTopic">新增话题</button>
       </form>
       <p v-for="t in admin.topics" :key="t.name">
         {{ t.name }} · {{ t.active ? "启用" : "停用" }}
-        <button @click="topicState(t.name, !t.active)">{{ t.active ? "停用" : "启用" }}</button>
+        <button :disabled="isSettingTopicState" @click="topicState(t.name, !t.active)">{{ t.active ? "停用" : "启用" }}</button>
       </p>
     </section>
   </div>

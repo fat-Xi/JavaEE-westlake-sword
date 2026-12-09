@@ -46,4 +46,12 @@ export default class AuthService<T> extends BaseService<T> {
       options
     );
   }
+
+  /** 修改密码（成功后会话失效，前端跳转登录）。 */
+  ChangePassword(req: Auth.ChangePasswordRequest, options?: T): Promise<void> {
+    return this.request(
+      { url: this.genBaseURL("/password"), method: "PUT", data: req },
+      options
+    );
+  }
 }

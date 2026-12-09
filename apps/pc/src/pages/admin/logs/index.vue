@@ -1,20 +1,55 @@
-<script setup>
-import { useAdminWorkspace } from "../composables/use-admin-workspace";
+<script setup lang="ts">
+import { useQuery } from "@tanstack/vue-query";
+import { ADMIN_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
+import { computed, onMounted, ref, watch } from "vue";
 
-const {
-  logCategory,
-  logCategories,
-  logActor,
-  logActors,
-  logDay,
-  query,
-  logRows,
-  logPageRows,
-  category,
-  fmt,
-  logPage,
-  logPages,
-} = useAdminWorkspace();
+import { adminService } from "../../../api";
+import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
+import { category, fmt, normalizeAdminData } from "../utils";
+
+const { data: deskData } = useQuery({
+  queryKey: [ADMIN_QUERY_KEY.DESK],
+  queryFn: async () => {
+    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
+    return { desk, analytics };
+  },
+  staleTime: REFRESH_INTERVAL,
+  refetchInterval: REFRESH_INTERVAL,
+});
+const data = computed(() => normalizeAdminData(deskData.value));
+
+const logCategories = ["全部", "报名", "会议", "问答", "账户", "权限", "系统"];
+const logActors = ["全部", "管理员", "参会者", "展商", "工作人员", "历史账户"];
+
+const logCategory = ref("全部");
+const logActor = ref("全部");
+const logDay = ref("");
+const query = ref("");
+const logPage = ref(1);
+
+onMounted(() => {
+  adminService.Visit({ page: "admin/logs" }).catch(() => {});
+});
+
+const logRows = computed(() =>
+  data.value.logs.filter(
+    (l: any) =>
+      (logCategory.value === "全部" || category(l) === logCategory.value) &&
+      (logActor.value === "全部" || l.role === logActor.value) &&
+      (!logDay.value || dayjs(l.time).format("YYYY-MM-DD") === logDay.value) &&
+      `${l.actor} ${l.action} ${l.target}`.includes(query.value),
+  ),
+);
+const logPages = computed(() => Math.max(1, Math.ceil(logRows.value.length / 20)));
+const logPageRows = computed(() =>
+  logRows.value.slice((logPage.value - 1) * 20, logPage.value * 20),
+);
+
+// 数据刷新后防止分页越界。
+watch(data, () => {
+  logPage.value = Math.min(logPage.value, logPages.value);
+});
 </script>
 
 <template>

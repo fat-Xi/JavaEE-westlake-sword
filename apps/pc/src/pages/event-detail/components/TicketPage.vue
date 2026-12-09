@@ -1,63 +1,86 @@
-<script setup>
-import { useAppContext } from "../../../composables/use-app-context";
-import { ref, onMounted, onBeforeUnmount } from "vue";
+<script setup lang="ts">
+import { ref, computed, watch } from "vue";
 import QRCode from "qrcode";
-import { api, time } from "../../../api";
+import { useMutation, useQuery } from "@tanstack/vue-query";
+import { EVENT_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
+import { eventService } from "../../../api";
+import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 const props = defineProps({ meetingId: Number });
-const { run, message } = useAppContext();
-const events = ref([]),
-  eventId = ref(0),
-  rows = ref([]),
-  qr = ref(""),
-  token = ref("");
-async function load() {
-  rows.value = eventId.value
-    ? await api(`/attendance?eventId=${eventId.value}`)
-    : [];
-  qr.value = "";
-  token.value = "";
-}
-async function ticket() {
-  await run(async () => {
-    const t = await api(`/events/${eventId.value}/ticket`);
-    token.value = t.token;
-    qr.value = await QRCode.toDataURL(t.token, {
-      width: 480,
-      margin: 4,
-      errorCorrectionLevel: "H",
-    });
-  });
-}
-let timer;
-onMounted(() =>
-  run(async () => {
-    events.value = (await api("/joins")).filter((j) => j.status === "APPROVED");
+// 报名列表首拉（不轮询），供会议下拉选择。
+const { data: joinsData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.MY_JOINS] as const,
+  queryFn: async () =>
+    (await eventService.Joins()).filter((j: any) => j.status === "APPROVED"),
+  staleTime: Infinity,
+});
+const events = computed<any[]>(() => joinsData.value ?? []);
+const eventId = ref(0);
+const qr = ref("");
+const token = ref("");
+// 选中会议的签到议程：15s 轮询，eventId 变化自动重拉。
+const { data: attendanceData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.ATTENDANCE, eventId] as const,
+  queryFn: () => eventService.Attendance(eventId.value),
+  enabled: () => !!eventId.value,
+  staleTime: REFRESH_INTERVAL,
+  refetchInterval: REFRESH_INTERVAL,
+});
+const rows = computed<any[]>(() => attendanceData.value ?? []);
+// 报名列表就绪后确定默认会议。
+watch(
+  events,
+  (list) => {
+    if (eventId.value || !list.length) return;
     const shared = Number(new URLSearchParams(location.search).get("event"));
     eventId.value =
       props.meetingId ||
-      (events.value.some((j) => j.event_id === shared)
+      (list.some((j) => j.event_id === shared)
         ? shared
-        : events.value[0]?.event_id || 0);
-    await load();
+        : list[0]?.event_id || 0);
+  },
+  { immediate: true },
+);
+// 切换会议清空旧凭证，避免残留上一个会议的二维码。
+watch(eventId, () => {
+  qr.value = "";
+  token.value = "";
+});
+// 首次拉取到议程后，若存在可签到议程则自动出示签到码。
+let autoTicket = false;
+watch(
+  attendanceData,
+  (list) => {
+    if (autoTicket || list === undefined) return;
+    autoTicket = true;
     if (
-      rows.value.some(
-        (r) =>
+      list.some(
+        (r: any) =>
           !r.checked &&
           r.enabled &&
           new Date(r.starts) <= new Date() &&
           new Date(r.ends) > new Date(),
       )
     )
-      await ticket();
-    timer = setInterval(async () => {
-      if (eventId.value)
-        try {
-          rows.value = await api(`/attendance?eventId=${eventId.value}`);
-        } catch {}
-    }, 15000);
-  }),
+      ticket();
+  },
+  { immediate: true },
 );
-onBeforeUnmount(() => clearInterval(timer));
+const { mutate: fetchTicket, isPending: isTicketPending } = useMutation({
+  mutationFn: () => eventService.Ticket(eventId.value),
+  onSuccess: async (t: any) => {
+    token.value = t.token;
+    qr.value = await (QRCode as any).toDataURL(t.token, {
+      width: 480,
+      margin: 4,
+      errorCorrectionLevel: "H",
+    });
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function ticket() {
+  fetchTicket();
+}
 </script>
 <template>
   <section class="panel">
@@ -66,7 +89,7 @@ onBeforeUnmount(() => clearInterval(timer));
       报名通过后，按管理员发布的议程时间出示个人签到码。工作人员核销后，页面会显示已签到。
     </p>
     <label v-if="events.length && !meetingId"
-      >已通过报名的会议<select v-model="eventId" @change="run(load)">
+      >已通过报名的会议<select v-model="eventId">
         <option v-for="e in events" :key="e.event_id" :value="e.event_id">
           {{ e.title }}
         </option>
@@ -81,14 +104,14 @@ onBeforeUnmount(() => clearInterval(timer));
     >
       ✓ 历史会议已签到 ·
       {{
-        time(events.find((e) => e.event_id === eventId).legacy_checked)
+        events.find((e) => e.event_id === eventId).legacy_checked ? dayjs(events.find((e) => e.event_id === eventId).legacy_checked).format("YYYY-MM-DD HH:mm") : "-"
       }}。这是旧版会议签到，不代表各议程已签到。
     </p>
     <div v-for="row in rows" :key="row.id" class="section-block">
       <h2>{{ row.title }}</h2>
-      <p>{{ time(row.starts) }} 至 {{ time(row.ends) }}</p>
+      <p>{{ row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "-" }} 至 {{ row.ends ? dayjs(row.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
       <p v-if="row.checked" class="status-ok">
-        ✓ 已签到 · {{ time(row.checked) }}
+        ✓ 已签到 · {{ row.checked ? dayjs(row.checked).format("YYYY-MM-DD HH:mm") : "-" }}
       </p>
       <template v-else
         ><p>
@@ -108,6 +131,7 @@ onBeforeUnmount(() => clearInterval(timer));
             new Date(row.starts) <= new Date() &&
             new Date(row.ends) > new Date()
           "
+          :disabled="isTicketPending"
           @click="ticket"
         >
           出示个人签到码

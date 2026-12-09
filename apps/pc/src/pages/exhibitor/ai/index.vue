@@ -1,14 +1,77 @@
-<script setup>
-import { useExhibitorWorkspace } from "../composables/use-exhibitor-workspace";
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, reactive, ref } from "vue";
+import { useMutation, useQuery } from "@tanstack/vue-query";
+import { useIntervalFn } from "@vueuse/core";
+import { AUTH_QUERY_KEY } from "api/query-key";
 
-const {
-  profile,
-  aiHistory,
-  aiBusy,
-  aiQuestion,
-  aiShortcuts,
-  askExhibitor,
-} = useExhibitorWorkspace();
+import { authService, exhibitorService } from "../../../api";
+import { profileDisplay } from "../utils";
+
+const { data: profileData } = useQuery({
+  queryKey: [AUTH_QUERY_KEY.PROFILE] as const,
+  queryFn: () => authService.QueryProfile(),
+  staleTime: Infinity,
+});
+const profile = computed(() => profileDisplay(profileData.value));
+
+const aiShortcuts = ["我的会议审核进度", "会议发布需要哪些资料", "有哪些问题待回答", "整理我的签到和投票结果"];
+const aiHistory = ref<any[]>([]);
+const aiQuestion = ref("");
+
+let disposed = false;
+onBeforeUnmount(() => {
+  disposed = true;
+});
+
+function scrollChat() {
+  nextTick(() => {
+    const feed = document.querySelector(".chat-feed");
+    if (feed) feed.scrollTop = feed.scrollHeight;
+  });
+}
+
+const typing = reactive<{ letters: string[]; i: number; target: any }>({ letters: [], i: 0, target: null });
+const { pause: stopTyping, resume: startTyping } = useIntervalFn(
+  () => {
+    typing.i += 1;
+    typing.target.shown = typing.letters.slice(0, typing.i).join("");
+    scrollChat();
+    if (typing.i >= typing.letters.length) {
+      stopTyping();
+      typing.target = null;
+      aiQuestion.value = "";
+      scrollChat();
+    }
+  },
+  12,
+  { immediate: false },
+);
+
+const { mutate: askExhibitorAi, isPending: isAiPending } = useMutation({
+  mutationFn: (q: string) => exhibitorService.Ai({ question: q }),
+  onSuccess: (result: any) => {
+    if (disposed) return;
+    const r = aiHistory.value[aiHistory.value.length - 1];
+    typing.letters = Array.from(result.answer);
+    typing.i = 0;
+    typing.target = r;
+    startTyping();
+  },
+  onError: (err: any) => {
+    if (disposed) return;
+    ElMessage.error(err.message);
+    aiQuestion.value = "";
+  },
+});
+const aiBusy = computed(() => isAiPending.value || typing.target !== null);
+function askExhibitor() {
+  if (aiBusy.value) return;
+  const q = aiQuestion.value.trim();
+  if (!q) return;
+  aiHistory.value.push({ q, shown: "正在查阅会议资料…" });
+  scrollChat();
+  askExhibitorAi(q);
+}
 </script>
 
 <template>

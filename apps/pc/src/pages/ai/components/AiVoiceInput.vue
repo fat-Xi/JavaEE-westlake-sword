@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from "vue";
 import recorderUrl from "../../../voice/recorder-worklet.ts?worker&url";
 
@@ -30,15 +30,15 @@ const feedback = computed(() => {
       return null;
   }
 });
-const frames = [];
-let socket, stream, audioContext, recorder, timer, deadline, sendTimer;
+const frames: any[] = [];
+let socket: any, stream: any, audioContext: any, recorder: any, timer: any, deadline: any, sendTimer: any;
 let finishPending = false;
 let attempt = 0;
 
 watch(feedback, (value) => emit("feedback", value), { flush: "sync" });
 
 function releaseMicrophone() {
-  stream?.getTracks().forEach((track) => track.stop());
+  stream?.getTracks().forEach((track: any) => track.stop());
   stream = null;
   if (recorder) {
     recorder.port.onmessage = null;
@@ -92,7 +92,7 @@ function resultDeadline() {
   deadline = setTimeout(() => fail("识别结果返回超时，请重试"), 16000);
 }
 
-function connect(current) {
+function connect(current: any) {
   const url = new URL("/api/ai/voice/live", location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   socket = new WebSocket(url);
@@ -101,7 +101,7 @@ function connect(current) {
       fail(ready.value ? "启动录音超时，请重试" : "实时识别连接超时，请重试"),
     22000,
   );
-  socket.onmessage = ({ data }) => {
+  socket.onmessage = ({ data }: any) => {
     if (current !== attempt) return;
     const message = JSON.parse(data);
     if (message.error) fail(message.error);
@@ -133,7 +133,7 @@ async function start() {
     return;
   }
   const permissionsPolicy =
-    document.permissionsPolicy ?? document.featurePolicy;
+    (document as any).permissionsPolicy ?? (document as any).featurePolicy;
   if (permissionsPolicy?.allowsFeature("microphone") === false) {
     error.value =
       "当前页面无法申请麦克风权限，请用 Edge 或 Chrome 直接打开平台。";
@@ -161,7 +161,7 @@ async function start() {
       channelCount: 1,
       channelCountMode: "explicit",
     });
-    recorder.port.onmessage = ({ data }) => {
+    recorder.port.onmessage = ({ data }: any) => {
       if (current !== attempt) return;
       if (data === "finished") {
         status.value = "transcribing";
@@ -187,7 +187,7 @@ async function start() {
       );
       if (elapsedSeconds.value === maxRecordingSeconds) stop();
     }, 200);
-  } catch (e) {
+  } catch (e: any) {
     if (current !== attempt) return;
     const microphoneOpened = !!stream;
     cancel();
@@ -217,7 +217,7 @@ function stop() {
   recorder.port.postMessage("finish");
 }
 
-function fail(message) {
+function fail(message: any) {
   cancel();
   error.value = message;
 }

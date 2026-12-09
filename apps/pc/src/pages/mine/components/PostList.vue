@@ -1,23 +1,9 @@
-<script setup>
+<script setup lang="ts">
 // 评论区、签名墙和个人记录统一展示作者与时间，不泄露邮箱、电话等资料。
+import dayjs from "dayjs";
 import { states } from "../../../api";
-defineProps({ rows: Array, showMeeting: Boolean, showStatus: Boolean });
+defineProps<{ rows?: any[]; showMeeting?: boolean; showStatus?: boolean }>();
 const emit = defineEmits(["open"]);
-// 数据库发表时间通过接口返回UTC，统一换算为项目使用的北京时间。
-function posted(value) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).format(date);
-}
 </script>
 <template>
   <div class="post-list">
@@ -31,15 +17,15 @@ function posted(value) {
         class="avatar post-avatar"
         :src="row.avatar || '/avatar.svg'"
         :alt="(row.nick || row.name || '参会者') + '的头像'"
-        @error="$event.target.src = '/avatar.svg'"
+        @error="(e: any) => (e.target.src = '/avatar.svg')"
       />
       <div class="post-body">
         <div class="post-meta">
           <strong>{{ row.nick || row.name || "参会者" }}</strong>
           <time :datetime="row.created" title="发表时间（北京时间）">{{
-            posted(row.created)
+            row.created ? dayjs(row.created).format("YYYY/MM/DD HH:mm") : "-"
           }}</time>
-          <span v-if="showStatus" class="tag">{{ states[row.status] }}</span>
+          <span v-if="showStatus" class="tag">{{ (states as any)[row.status] }}</span>
         </div>
         <p v-if="showMeeting" class="post-meeting">
           所属会议：{{ row.event_title }}

@@ -1,20 +1,95 @@
-<script setup>
-import { useAdminWorkspace } from "../composables/use-admin-workspace";
+<script setup lang="ts">
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { ADMIN_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
+import { computed, onMounted, ref, watch } from "vue";
 
-const {
-  detailId,
-  currentMeeting,
-  badgeClass,
-  detailTab,
-  posterImages,
-  fmt,
-  reject,
-  review,
-  tab,
-  meetingRows,
-  db,
-  openMeetingDetail,
-} = useAdminWorkspace();
+import { adminService } from "../../../api";
+import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
+import { badgeClass, fmt, normalizeAdminData, posterImages } from "../utils";
+
+const queryClient = useQueryClient();
+const { data: deskData } = useQuery({
+  queryKey: [ADMIN_QUERY_KEY.DESK],
+  queryFn: async () => {
+    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
+    return { desk, analytics };
+  },
+  staleTime: REFRESH_INTERVAL,
+  refetchInterval: REFRESH_INTERVAL,
+});
+const data = computed(() => normalizeAdminData(deskData.value));
+
+const tab = ref("待审核");
+const detailId = ref<string | number | null>(null);
+const detailTab = ref(0);
+
+onMounted(() => {
+  adminService.Visit({ page: "admin/meetings" }).catch(() => {});
+});
+
+const meetingRows = computed(() =>
+  data.value.meetings.filter((m: any) => tab.value === "全部" || m.status === tab.value),
+);
+
+const currentMeeting = computed(() => data.value.meetings.find((m: any) => m.id === detailId.value));
+
+function openMeetingDetail(id: string | number) {
+  detailId.value = id;
+  detailTab.value = 0;
+}
+
+const { mutateAsync: reviewAsync } = useMutation({
+  mutationFn: (vars: { requestId: number; pass: boolean; reason: string }) =>
+    adminService.ReviewMeeting(vars.requestId, { pass: vars.pass, reason: vars.reason }),
+  onSuccess: async (_: void, vars: { requestId: number; pass: boolean; reason: string }) => {
+    await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
+    ElMessage.success(vars.pass ? "审核通过，已发送通知" : "已驳回并通知申请人");
+  },
+  onError: (e: Error) => ElMessage.error(e.message),
+});
+
+async function reviewMeeting(id: string | number, pass: boolean, reason = "") {
+  const m = data.value.meetings.find((m: any) => m.id === id);
+  if (!m) {
+    ElMessage.error("会议申请已改变，请刷新");
+    return;
+  }
+  try {
+    await reviewAsync({ requestId: Number(m.requestId), pass, reason });
+    detailId.value = null;
+  } catch {
+    // 错误已由 onError 提示
+  }
+}
+
+async function rejectMeeting(id: string | number) {
+  let value: string;
+  try {
+    value = (
+      await ElMessageBox.prompt("原因将发送给申请人。", "驳回申请", {
+        inputType: "textarea",
+        inputPlaceholder: "请输入驳回原因",
+        inputValidator: (v: string) => {
+          if (!v.trim()) return "请填写驳回原因";
+          if (v.length > 200) return "最多200字";
+          return true;
+        },
+        confirmButtonText: "确认驳回",
+        cancelButtonText: "取消",
+      })
+    ).value;
+  } catch {
+    return;
+  }
+  await reviewMeeting(id, false, value.trim());
+}
+
+// 数据刷新后清理失效的会议详情，避免停留在已删除的会议。
+watch(data, () => {
+  if (detailId.value && !data.value.meetings.some((m: any) => m.id === detailId.value))
+    detailId.value = null;
+});
 </script>
 
 <template>
@@ -70,7 +145,7 @@ const {
               v-for="(v, i) in posterImages"
               :key="i"
               :src="v"
-              :alt="'海报' + (i + 1)"
+              :alt="'海报' + (Number(i) + 1)"
               style="width: 100%; border-radius: 16px"
             />
           </div>
@@ -90,7 +165,7 @@ const {
 
       <template v-else-if="detailTab === 2">
         <div v-for="(t, i) in currentMeeting.talks || []" :key="i" class="agenda">
-          <b>{{ t.starts.slice(11, 16) }}<br /><small>— {{ t.ends.slice(11, 16) }}</small></b>
+          <b>{{ dayjs(t.starts).format("HH:mm") }}<br /><small>— {{ dayjs(t.ends).format("HH:mm") }}</small></b>
           <div>
             <h3>{{ t.title }}</h3>
             <p>{{ t.room }} · {{ t.speaker }} · {{ t.tags }}</p>
@@ -136,8 +211,8 @@ const {
         <p>{{ currentMeeting.reason || "通过后同步发布会议、议程和资料。" }}</p>
       </div>
       <div v-if="currentMeeting.status === '待审核'" class="actions">
-        <button class="reject" @click="reject('meetings', currentMeeting.id)">驳回并说明原因</button>
-        <button class="accept" @click="review('meetings', currentMeeting.id, true)">审核通过并发布</button>
+        <button class="reject" @click="rejectMeeting(currentMeeting.id)">驳回并说明原因</button>
+        <button class="accept" @click="reviewMeeting(currentMeeting.id, true)">审核通过并发布</button>
       </div>
       <span v-else class="badge" :class="badgeClass(currentMeeting.status)">{{ currentMeeting.status }}</span>
     </section>
@@ -166,7 +241,7 @@ const {
     <div class="grid enter">
       <article v-for="m in meetingRows" :key="m.id" class="card">
         <div class="cover">
-          <small>{{ m.type }} / {{ new Date(m.starts).getFullYear() }}</small>
+          <small>{{ m.type }} / {{ m.starts ? dayjs(m.starts).format("YYYY") : "-" }}</small>
           <h2>{{ m.coverTitle }}</h2>
         </div>
         <div class="card-body">
@@ -175,7 +250,7 @@ const {
           <p>{{ m.owner }} · {{ m.place }}</p>
           <p>{{ fmt(m.starts) }} — {{ fmt(m.ends) }}</p>
           <div class="row">
-            <small>{{ m.capacity }} 人 · {{ db.talks.filter((t) => t.event === m.id).length }} 个议程</small>
+            <small>{{ m.capacity }} 人 · {{ data.talks.filter((t: any) => t.event === m.id).length }} 个议程</small>
             <button @click="openMeetingDetail(m.id)">查看全部资料 ↗</button>
           </div>
         </div>

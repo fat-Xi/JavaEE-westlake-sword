@@ -1,15 +1,79 @@
-<script setup>
-import { useAdminWorkspace } from "../composables/use-admin-workspace";
+<script setup lang="ts">
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { ADMIN_QUERY_KEY } from "api/query-key";
+import { computed, onMounted, ref } from "vue";
 
-const {
-  reportRows,
-  badgeClass,
-  reportLabels,
-  fmt,
-  keepReportedComment,
-  removePublishedComment,
-  tab,
-} = useAdminWorkspace();
+import { adminService } from "../../../api";
+import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
+import { badgeClass, fmt, normalizeAdminData, REPORT_LABELS as reportLabels } from "../utils";
+
+const queryClient = useQueryClient();
+const { data: deskData } = useQuery({
+  queryKey: [ADMIN_QUERY_KEY.DESK],
+  queryFn: async () => {
+    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
+    return { desk, analytics };
+  },
+  staleTime: REFRESH_INTERVAL,
+  refetchInterval: REFRESH_INTERVAL,
+});
+const data = computed(() => normalizeAdminData(deskData.value));
+
+const tab = ref("待审核");
+
+onMounted(() => {
+  adminService.Visit({ page: "admin/reports" }).catch(() => {});
+});
+
+const { mutate: keepCommentMutation } = useMutation({
+  mutationFn: (id: number) => adminService.ResolveCommentReport(id, { remove: false }),
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
+    ElMessage.success("举报已处理，评论已保留");
+  },
+  onError: (e: Error) => ElMessage.error(e.message),
+});
+
+function keepReportedComment(id: string | number) {
+  keepCommentMutation(Number(id));
+}
+
+const { mutate: removeCommentMutation } = useMutation({
+  mutationFn: (vars: { reportId: number; reason: string }) =>
+    adminService.ResolveCommentReport(vars.reportId, { remove: true, reason: vars.reason }),
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
+    ElMessage.success("评论及其回复已删除");
+  },
+  onError: (e: Error) => ElMessage.error(e.message),
+});
+
+function removeReportedComment(reportId: string | number) {
+  ElMessageBox.prompt(
+    "这条评论及其所有回复将一并移除，作者会收到删除理由。",
+    "删除评论",
+    {
+      inputType: "textarea",
+      inputPlaceholder: "请输入删除理由",
+      inputValidator: (v: string) => {
+        if (!v.trim()) return "请填写删除理由";
+        if (v.length > 200) return "最多200字";
+        return true;
+      },
+      confirmButtonText: "确认删除",
+      cancelButtonText: "取消",
+    },
+  )
+    .then(({ value }) => removeCommentMutation({ reportId: Number(reportId), reason: value.trim() }))
+    .catch(() => {});
+}
+
+const reportRows = computed(() =>
+  data.value.commentReports.filter(
+    (report: any) =>
+      tab.value === "全部" || (tab.value === "待审核") === (report.status === "PENDING"),
+  ),
+);
 </script>
 
 <template>
@@ -44,7 +108,7 @@ const {
       <p v-if="report.resolution" class="notice">删除理由：{{ report.resolution }}</p>
       <div v-if="report.status === 'PENDING'" class="form-actions">
         <button @click="keepReportedComment(report.id)">保留评论</button>
-        <button class="reject" @click="removePublishedComment(Number(report.post_id), report.id)">删除评论</button>
+        <button class="reject" @click="removeReportedComment(report.id)">删除评论</button>
       </div>
       <p v-else class="muted">处理时间 {{ fmt(report.reviewed_at) }}</p>
     </article>

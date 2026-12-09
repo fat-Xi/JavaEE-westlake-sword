@@ -1,105 +1,90 @@
-<script setup>
-import { useAppContext } from "../../composables/use-app-context";
+<script setup lang="ts">
 // 个人票据证明参会身份；工作人员选择的场次决定签到记在哪个议程。
-import { computed, onMounted, onBeforeUnmount, ref, watch } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { decodePhoto } from "../../scan-photo";
 import { Html5Qrcode } from "html5-qrcode";
-import { api, time } from "../../api";
-const { run, busy } = useAppContext();
-const events = ref([]),
-  eligible = ref(0),
-  loading = ref(true),
-  photoInput = ref(null),
-  token = ref(""),
-  rows = ref([]);
+import { EVENT_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
+import { eventService } from "../../api";
+import { REFRESH_INTERVAL } from "../../constants/refresh-interval";
+const queryClient = useQueryClient();
+const photoInput = ref<any>(null),
+  token = ref("");
 const scanning = ref(false),
   starting = ref(false),
-  sessions = ref([]),
   sessionId = ref(0);
-const cameras = ref([]),
+const cameras = ref<any[]>([]),
   cameraId = ref(""),
   error = ref(""),
-  result = ref(null);
-const available = computed(() =>
-  sessions.value.filter(
-    (row) =>
-      row.enabled &&
-      new Date(row.starts).getTime() <= clock.value &&
-      clock.value < new Date(row.ends).getTime(),
-  ),
-);
-const current = computed(() =>
-  sessions.value.find((row) => row.id === sessionId.value),
-);
-const clock = ref(Date.now());
-const canScan = computed(
-  () =>
-    current.value &&
-    current.value.enabled &&
-    new Date(current.value.starts).getTime() <= clock.value &&
-    clock.value < new Date(current.value.ends).getTime(),
-);
-let reader = null,
-  handling = false,
-  disposed = false,
-  timer;
-function state(row) {
-  if (!row.enabled) return "管理员已关闭";
-  if (clock.value < new Date(row.starts).getTime()) return "未到签到时间";
-  return clock.value >= new Date(row.ends).getTime()
-    ? "签到已结束"
-    : "正在签到";
-}
-let requestId = 0;
-async function load() {
-  const id = ++requestId;
-  try {
-    events.value = await api("/events");
+  result = ref<any>(null);
+// 签到场次列表按固定间隔轮询，自动发现新发布或已关闭的场次。
+const { data: sessionsData, isPending: sessionsPending } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.CHECKIN_SESSIONS] as const,
+  queryFn: async () => {
+    const events = await eventService.Events();
     const all = await Promise.all(
-      events.value
-        .filter((e) => e.status === "OPEN")
-        .map(async (e) =>
-          (await api("/attendance?eventId=" + e.id)).map((row) => ({
+      events
+        .filter((e: any) => e.status === "OPEN")
+        .map(async (e: any) =>
+          (await eventService.Attendance(e.id)).map((row: any) => ({
             ...row,
             meeting: e.title,
           })),
         ),
     );
-    if (disposed || id !== requestId) return;
-    sessions.value = all.flat();
-    clock.value = Date.now();
-    if (!available.value.some((row) => row.id === sessionId.value))
-      sessionId.value = available.value[0]?.id || 0;
-    await loadResults();
-  } finally {
-    loading.value = false;
-  }
-}
-async function loadResults() {
-  const selected = sessionId.value;
-  rows.value = [];
-  eligible.value = 0;
-  if (!selected) return;
-  const data = await api("/attendance/" + selected + "/results");
-  if (!disposed && selected === sessionId.value) {
-    rows.value = data.rows;
-    eligible.value = data.eligible;
-  }
-}
+    return all.flat();
+  },
+  staleTime: REFRESH_INTERVAL,
+  refetchInterval: REFRESH_INTERVAL,
+});
+const sessions = computed(() => sessionsData.value ?? []);
+const available = computed(() => {
+  const now = Date.now();
+  return sessions.value.filter(
+    (row) =>
+      row.enabled &&
+      new Date(row.starts).getTime() <= now &&
+      now < new Date(row.ends).getTime(),
+  );
+});
+const current = computed(() =>
+  sessions.value.find((row) => row.id === sessionId.value),
+);
+const canScan = computed(() => {
+  const now = Date.now();
+  return (
+    current.value &&
+    current.value.enabled &&
+    new Date(current.value.starts).getTime() <= now &&
+    now < new Date(current.value.ends).getTime()
+  );
+});
+const loading = computed(() => sessionsPending.value);
+// 选中场次的签到记录按固定间隔轮询，sessionId 变化自动重拉。
+const { data: resultsData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.CHECKIN_RESULTS, sessionId] as const,
+  queryFn: () => eventService.AttendanceResults(sessionId.value),
+  enabled: () => !!sessionId.value,
+  staleTime: REFRESH_INTERVAL,
+  refetchInterval: REFRESH_INTERVAL,
+});
+const rows = computed(() => resultsData.value?.rows ?? []);
+const eligible = computed(() => resultsData.value?.eligible ?? 0);
+let reader: any = null,
+  handling = false,
+  disposed = false;
 async function stop() {
   if (reader?.isScanning) await reader.stop();
   scanning.value = false;
 }
 async function change() {
-  await run(async () => {
-    await stop();
-    token.value = "";
-    result.value = null;
-    error.value = "";
-    await loadResults();
-  });
+  await stop();
+  token.value = "";
+  result.value = null;
+  error.value = "";
 }
-function ticket(text) {
+function ticket(text: any) {
   const value = text.trim();
   if (/^https?:\/\//i.test(value))
     throw new Error(
@@ -111,28 +96,40 @@ function ticket(text) {
     );
   return value;
 }
-async function submit(text) {
+const { mutate: submitScan, isPending: isSubmittingScan } = useMutation({
+  mutationFn: (ticketValue: string) =>
+    eventService.Scan({
+      sessionId: sessionId.value,
+      token: ticketValue,
+    }),
+  onSuccess: async (data: any) => {
+    result.value = { ...data, title: current.value?.title };
+    await queryClient.invalidateQueries({
+      queryKey: [EVENT_QUERY_KEY.CHECKIN_RESULTS, sessionId.value],
+    });
+    token.value = "";
+  },
+  onError: (e: any) => {
+    result.value = null;
+    error.value = e.message || String(e);
+  },
+});
+function submit(text: any) {
   error.value = "";
   try {
     if (!canScan.value)
       throw new Error("当前场次未开放签到，请核对下方时间或联系管理员。");
     token.value = ticket(text);
-    const data = await api("/attendance/scan", "POST", {
-      sessionId: sessionId.value,
-      token: token.value,
-    });
-    result.value = { ...data, title: current.value.title };
-    await load();
-    token.value = "";
-  } catch (e) {
+    submitScan(token.value);
+  } catch (e: any) {
     result.value = null;
     error.value = e.message || String(e);
   }
 }
-async function scan() {
-  await run(() => submit(token.value));
+function scan() {
+  submit(token.value);
 }
-function cameraError(e) {
+function cameraError(e: any) {
   const name = e?.name || String(e);
   if (/NotAllowed|Permission|denied/i.test(name))
     return "摄像头权限被拒绝。请在浏览器地址栏的站点权限中允许摄像头，再重试；也可直接识别二维码图片。";
@@ -148,96 +145,100 @@ function cameraError(e) {
 }
 async function camera() {
   error.value = "";
-  await run(async () => {
-    starting.value = true;
-    try {
-      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-        photoInput.value?.click();
-        error.value =
-          "当前手机连接请使用系统相机拍摄个人签到码，拍照后自动识别签到。实时扫码需使用HTTPS。";
-        return;
-      }
-      if (!canScan.value) throw new Error("请先选择正在签到的场次");
-      cameras.value = await Html5Qrcode.getCameras();
-      if (!cameras.value.length)
-        throw new DOMException("No camera", "NotFoundError");
-      if (!cameras.value.some((c) => c.id === cameraId.value))
-        cameraId.value = (
-          cameras.value.find((c) => /back|rear|后置/i.test(c.label)) ||
-          cameras.value[0]
-        ).id;
-      if (disposed) return;
-      reader ||= new Html5Qrcode("qr-reader");
-      await reader.start(
-        /Android|iPhone|iPad/i.test(navigator.userAgent)
-          ? { facingMode: "environment" }
-          : cameraId.value,
-        {
-          fps: 8,
-          qrbox: (width, height) => {
-            const size = Math.min(
-              240,
-              Math.floor(Math.min(width, height) * 0.7),
-            );
-            return { width: size, height: size };
-          },
-        },
-        async (text) => {
-          if (handling || disposed) return;
-          handling = true;
-          try {
-            await stop();
-            await run(() => submit(text));
-          } finally {
-            handling = false;
-          }
-        },
-        () => {},
-      );
-      if (disposed) {
-        await stop();
-        reader.clear();
-        return;
-      }
-      scanning.value = true;
-    } catch (e) {
-      error.value = e?.message?.includes("HTTPS") ? e.message : cameraError(e);
-      await stop().catch(() => {});
-    } finally {
-      starting.value = false;
+  starting.value = true;
+  try {
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      photoInput.value?.click();
+      error.value =
+        "当前手机连接请使用系统相机拍摄个人签到码，拍照后自动识别签到。实时扫码需使用HTTPS。";
+      return;
     }
-  });
+    if (!canScan.value) throw new Error("请先选择正在签到的场次");
+    cameras.value = await Html5Qrcode.getCameras();
+    if (!cameras.value.length)
+      throw new DOMException("No camera", "NotFoundError");
+    if (!cameras.value.some((c) => c.id === cameraId.value))
+      cameraId.value = (
+        cameras.value.find((c) => /back|rear|后置/i.test(c.label)) ||
+        cameras.value[0]
+      ).id;
+    if (disposed) return;
+    reader ||= new Html5Qrcode("qr-reader");
+    await reader.start(
+      /Android|iPhone|iPad/i.test(navigator.userAgent)
+        ? { facingMode: "environment" }
+        : cameraId.value,
+      {
+        fps: 8,
+        qrbox: (width: any, height: any) => {
+          const size = Math.min(
+            240,
+            Math.floor(Math.min(width, height) * 0.7),
+          );
+          return { width: size, height: size };
+        },
+      },
+      async (text: any) => {
+        if (handling || disposed) return;
+        handling = true;
+        try {
+          await stop();
+          submit(text);
+        } finally {
+          handling = false;
+        }
+      },
+      () => {},
+    );
+    if (disposed) {
+      await stop();
+      reader.clear();
+      return;
+    }
+    scanning.value = true;
+  } catch (e) {
+    error.value = (e as any)?.message?.includes("HTTPS") ? (e as any).message : cameraError(e);
+    await stop().catch(() => {});
+  } finally {
+    starting.value = false;
+  }
 }
-async function image(event) {
+async function image(event: any) {
   const file = event.target.files[0];
   if (!file) return;
   error.value = "";
-  await run(async () => {
+  try {
+    if (
+      (file.type && !file.type.startsWith("image/")) ||
+      file.size > 25 * 1024 * 1024
+    )
+      throw new Error("请选择25MB以内的照片或二维码图片（HEIC请转为JPEG）");
+    if (!canScan.value) throw new Error("请先选择正在签到的场次");
+    await stop();
+    reader ||= new Html5Qrcode("qr-reader");
+    let text;
     try {
-      if (
-        (file.type && !file.type.startsWith("image/")) ||
-        file.size > 25 * 1024 * 1024
-      )
-        throw new Error("请选择25MB以内的照片或二维码图片（HEIC请转为JPEG）");
-      if (!canScan.value) throw new Error("请先选择正在签到的场次");
-      await stop();
-      reader ||= new Html5Qrcode("qr-reader");
-      let text;
-      try {
-        text = await decodePhoto(file, (photo) =>
-          reader.scanFile(photo, false),
-        );
-      } catch {
-        throw new Error(
-          "未识别到二维码。请对准参会者的个人签到码，让二维码占照片中央一半以上，避免反光和模糊；也可直接选择下载的二维码原图。",
-        );
-      }
-      await submit(text);
-    } catch (e) {
-      error.value = e.message || String(e);
-    } finally {
-      event.target.value = "";
+      text = await decodePhoto(file, (photo) =>
+        reader.scanFile(photo, false),
+      );
+    } catch {
+      throw new Error(
+        "未识别到二维码。请对准参会者的个人签到码，让二维码占照片中央一半以上，避免反光和模糊；也可直接选择下载的二维码原图。",
+      );
     }
+    submit(text);
+  } catch (e: any) {
+    error.value = e.message || String(e);
+  } finally {
+    event.target.value = "";
+  }
+}
+async function refresh() {
+  await queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.CHECKIN_SESSIONS] });
+}
+async function refreshResults() {
+  await queryClient.invalidateQueries({
+    queryKey: [EVENT_QUERY_KEY.CHECKIN_RESULTS, sessionId.value],
   });
 }
 watch(available, async (list) => {
@@ -246,29 +247,9 @@ watch(available, async (list) => {
   sessionId.value = list[0]?.id || 0;
   result.value = null;
   token.value = "";
-  await run(loadResults);
 });
-onMounted(async () => {
-  await run(load);
-  if (!disposed)
-    timer = setInterval(() => {
-      clock.value = Date.now();
-      // 自动发现新发布或已关闭的签到场次，操作期间不刷新。
-      if (
-        !busy.value &&
-        !scanning.value &&
-        !starting.value &&
-        clock.value - lastRefresh > 15000
-      ) {
-        lastRefresh = clock.value;
-        run(load);
-      }
-    }, 1000);
-});
-let lastRefresh = Date.now();
 onBeforeUnmount(() => {
   disposed = true;
-  clearInterval(timer);
   if (!starting.value)
     stop()
       .then(() => reader?.clear())
@@ -286,20 +267,20 @@ onBeforeUnmount(() => {
     <section v-else-if="!available.length" class="panel staff-empty">
       <h2>暂无可签到的议程</h2>
       <p>目前没有开放中的签到活动，新的签到活动发布后会自动显示。</p>
-      <button :disabled="busy" @click="run(load)">刷新活动</button>
+      <button @click="refresh">刷新活动</button>
     </section>
     <template v-else>
       <section class="panel">
         <div class="row">
           <h2>选择签到议程</h2>
-          <button :disabled="busy || scanning || starting" @click="run(load)">
+          <button :disabled="scanning || starting" @click="refresh">
             刷新活动
           </button>
         </div>
         <label
           >需要签到的议程<select
             v-model="sessionId"
-            :disabled="busy || scanning || starting"
+            :disabled="scanning || starting"
             @change="change"
           >
             <option v-for="row in available" :key="row.id" :value="row.id">
@@ -311,10 +292,10 @@ onBeforeUnmount(() => {
           <span class="tag">正在签到</span>
           <h3>{{ current.title }}</h3>
           <p>{{ current.meeting }} · {{ current.room }}</p>
-          <p>签到时间：{{ time(current.starts) }} — {{ time(current.ends) }}</p>
+          <p>签到时间：{{ current.starts ? dayjs(current.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ current.ends ? dayjs(current.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
           <p class="muted">
-            议程时间：{{ time(current.talk_starts) }} —
-            {{ time(current.talk_ends) }}
+            议程时间：{{ current.talk_starts ? dayjs(current.talk_starts).format("YYYY-MM-DD HH:mm") : "-" }} —
+            {{ current.talk_ends ? dayjs(current.talk_ends).format("YYYY-MM-DD HH:mm") : "-" }}
           </p>
         </div>
         <div class="staff-metrics">
@@ -346,7 +327,7 @@ onBeforeUnmount(() => {
         <label v-if="cameras.length > 1"
           >使用摄像头<select
             v-model="cameraId"
-            :disabled="scanning || starting || busy"
+            :disabled="scanning || starting"
           >
             <option v-for="item in cameras" :key="item.id" :value="item.id">
               {{ item.label || "摄像头" }}
@@ -357,14 +338,14 @@ onBeforeUnmount(() => {
           <button
             v-if="!scanning"
             class="primary"
-            :disabled="busy || !canScan"
+            :disabled="!canScan || starting"
             @click="camera"
           >
             {{ starting ? "正在打开摄像头…" : "开启摄像头扫码" }}</button
-          ><button v-else @click="run(stop)">停止扫码</button>
+          ><button v-else @click="stop">停止扫码</button>
         </div>
         <button
-          :disabled="busy || !canScan || scanning"
+          :disabled="isSubmittingScan || !canScan || scanning"
           @click="photoInput?.click()"
         >
           手机拍照扫码
@@ -382,7 +363,7 @@ onBeforeUnmount(() => {
           >识别个人签到码图片<input
             type="file"
             accept="image/png,image/jpeg,image/webp"
-            :disabled="busy || !canScan"
+            :disabled="isSubmittingScan || !canScan"
             @change="image"
         /></label>
         <p class="muted">图片仅在本机识别，不上传服务器。</p>
@@ -393,8 +374,8 @@ onBeforeUnmount(() => {
               required
               maxlength="64"
               placeholder="输入参会者个人签到码下方的备用票据"
-              :disabled="scanning || starting || busy" /></label
-          ><button class="primary" :disabled="busy || !canScan || scanning">
+              :disabled="scanning || starting" /></label
+          ><button class="primary" :disabled="isSubmittingScan || !canScan || scanning">
             核验并签到
           </button>
         </form>
@@ -402,7 +383,9 @@ onBeforeUnmount(() => {
       <section class="panel">
         <div class="row">
           <h2>签到记录 · {{ rows.length }} 人</h2>
-          <button :disabled="busy" @click="run(loadResults)">刷新记录</button>
+          <button @click="refreshResults">
+            刷新记录
+          </button>
         </div>
         <div class="table-wrap">
           <table v-if="rows.length">
@@ -418,7 +401,7 @@ onBeforeUnmount(() => {
               <tr v-for="row in rows" :key="row.name">
                 <td>{{ row.nick }}</td>
                 <td>{{ row.real_name || "未填写" }}</td>
-                <td>{{ time(row.checked) }}</td>
+                <td>{{ row.checked ? dayjs(row.checked).format("YYYY-MM-DD HH:mm") : "-" }}</td>
                 <td>{{ row.staff }}</td>
               </tr>
             </tbody>

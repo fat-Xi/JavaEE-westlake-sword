@@ -1,15 +1,14 @@
-<script setup>
+<script setup lang="ts">
 // 注册和个人主页共用字段，图片在浏览器缩小后保存为位图。
-const props = defineProps({ model: Object });
-const emit = defineEmits(["error"]);
-async function avatar(event) {
-  const file = event.target.files[0];
+const props = defineProps<{ model: any }>();
+async function avatar(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0];
   if (!file) return;
   if (
     !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
     file.size > 5 * 1024 * 1024
   ) {
-    emit("error", "请选择5MB以内的PNG、JPEG或WebP头像");
+    ElMessage.error("请选择5MB以内的PNG、JPEG或WebP头像");
     return;
   }
   try {
@@ -18,7 +17,7 @@ async function avatar(event) {
     canvas.width = canvas.height = 160;
     const size = Math.min(bitmap.width, bitmap.height);
     canvas
-      .getContext("2d")
+      .getContext("2d")!
       .drawImage(
         bitmap,
         (bitmap.width - size) / 2,
@@ -33,7 +32,7 @@ async function avatar(event) {
     props.model.avatar = canvas.toDataURL("image/png");
     bitmap.close();
   } catch {
-    emit("error", "图片无法读取，请更换头像");
+    ElMessage.error("图片无法读取，请更换头像");
   }
 }
 </script>

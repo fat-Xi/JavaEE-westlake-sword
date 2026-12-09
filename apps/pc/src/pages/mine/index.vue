@@ -1,20 +1,101 @@
-<script setup>
-import { useAppContext } from "../../composables/use-app-context";
-import { ref, onMounted, computed } from "vue";
-import { api, roles, states, time, postedTime } from "../../api";
+<script setup lang="ts">
+import { useSession } from "../../composables/use-session";
+import { ref, computed, watch } from "vue";
+import { useRouter } from "vue-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { AUTH_QUERY_KEY, USER_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
+import { authService, eventService, forumService, userService, roles, states } from "../../api";
+import { useAuthStore } from "shared";
 import ForumRecords from "./components/ForumRecords.vue";
 import ProfileFields from "../../components/ProfileFields.vue";
-import PostList from "./components/PostList.vue";
-const { user, refresh, run, busy, message, open, showForum } = useAppContext();
-const profile = ref(null),
-  tab = ref("profile"),
-  joins = ref([]),
-  subs = ref([]),
-  plans = ref([]),
-  notes = ref([]),
-  posts = ref([]),
-  forum = ref({}),
-  commentSource = ref("all");
+const { user } = useSession();
+const router = useRouter();
+const queryClient = useQueryClient();
+
+function showForum(
+  postId: number | null = null,
+  commentId: number | null = null,
+  editId: number | null = null,
+) {
+  const query: Record<string, string> = {};
+  if (postId != null) query.postId = String(postId);
+  if (commentId != null) query.commentId = String(commentId);
+  if (editId != null) query.editId = String(editId);
+  router.push({ name: "topic", query });
+}
+
+function open(id: number, tab = "intro", post: number | null = null) {
+  const u = user.value;
+  if (!u || u.role !== "USER" || u.status !== "APPROVED") return;
+  const query: Record<string, string> = {};
+  if (tab !== "intro") query.tab = tab;
+  if (post != null) query.post = String(post);
+  router.push({ name: "event-detail", params: { id: String(id) }, query });
+}
+// 个人资料/审核状态变化后重新拉取 /me 写登录态。
+async function refresh() {
+  try {
+    useAuthStore().setUser(await authService.Me());
+  } catch (e: any) {
+    ElMessage.error(e.message);
+  }
+}
+const tab = ref("profile");
+const commentSource = ref("all");
+const isApproved = computed(() => user.value?.status === "APPROVED");
+const isUserOrExhibitor = computed(() =>
+  ["USER", "EXHIBITOR"].includes(user.value?.role ?? ""),
+);
+// 个人资料走 useQuery（与 exhibitor-layout 共享 authProfile 缓存），编辑副本承接表单双向绑定。
+const { data: profileData } = useQuery({
+  queryKey: [AUTH_QUERY_KEY.PROFILE] as const,
+  queryFn: () => authService.QueryProfile(),
+  staleTime: Infinity,
+});
+const profile = ref<any>(null);
+watch(
+  profileData,
+  (v) => {
+    if (v) profile.value = { ...v, avatar: v.avatar || "" };
+  },
+  { immediate: true },
+);
+const { data: notesData } = useQuery({
+  queryKey: [USER_QUERY_KEY.NOTES] as const,
+  queryFn: () => userService.Notes(),
+});
+const notes = computed<any[]>(() => notesData.value ?? []);
+const { mutate: markAllRead, isPending: isMarkingRead } = useMutation({
+  mutationFn: () => userService.NotesRead(),
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.NOTES] });
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+const { data: forumData } = useQuery({
+  queryKey: [USER_QUERY_KEY.FORUM] as const,
+  queryFn: () => forumService.Mine(),
+  enabled: computed(() => isUserOrExhibitor.value && isApproved.value),
+});
+const forum = computed(() => forumData.value ?? {});
+const { data: myData } = useQuery({
+  queryKey: [USER_QUERY_KEY.MY_DATA] as const,
+  queryFn: async () => {
+    const [joins, subs, plans, posts] = await Promise.all([
+      eventService.Joins(),
+      userService.MySubs(),
+      userService.MyPlans(),
+      userService.MyPosts(),
+    ]);
+    return { joins, subs, plans, posts };
+  },
+  enabled: computed(() => user.value?.role === "USER" && isApproved.value),
+});
+const joins = computed<any[]>(() => myData.value?.joins ?? []);
+const subs = computed<any[]>(() => myData.value?.subs ?? []);
+const plans = computed<any[]>(() => myData.value?.plans ?? []);
+const posts = computed<any[]>(() => myData.value?.posts ?? []);
 const records = computed(() => {
   if (tab.value === "wall") return posts.value.filter((p) => p.kind === "WALL");
   const meeting = posts.value
@@ -22,11 +103,11 @@ const records = computed(() => {
     .map((p) => ({
       ...p,
       source: "meeting",
-      author_nick: user.value.nick,
-      author_avatar: user.value.avatar,
-      author_role: user.value.role,
+      author_nick: user.value?.nick,
+      author_avatar: user.value?.avatar,
+      author_role: user.value?.role,
     }));
-  const square = (forum.value.comments || []).map((c) => ({
+  const square = (forum.value.comments || []).map((c: any) => ({
     ...c,
     source: "forum",
     event_title: c.title,
@@ -36,19 +117,16 @@ const records = computed(() => {
   return [
     ...(commentSource.value === "forum" ? [] : meeting),
     ...(commentSource.value === "meeting" ? [] : square),
-  ].sort((a, b) => new Date(b.created) - new Date(a.created));
+  ].sort((a: any, b: any) => new Date(b.created).getTime() - new Date(a.created).getTime());
 });
-async function removeRecord(record) {
+function removeRecord(record: any) {
   if (record.source === "forum") {
-    try {
-      await ElMessageBox.confirm("删除这条广场评论？", "删除评论");
-    } catch {
-      return;
-    }
-    await act("/forum/comments/" + record.id, "DELETE");
-  } else await remove(record);
+    ElMessageBox.confirm("删除这条广场评论？", "删除评论")
+      .then(() => act({ kind: "forum", id: record.id }))
+      .catch(() => {});
+  } else remove(record);
 }
-function openRecord(record) {
+function openRecord(record: any) {
   if (record.source === "forum") showForum(record.post_id, record.id);
   else
     open(
@@ -58,75 +136,96 @@ function openRecord(record) {
     );
 }
 const password = ref({ oldPassword: "", password: "" });
-async function load() {
-  profile.value = await api("/profile");
-  profile.value.avatar ||= "";
-  notes.value = await api("/notes");
-  if (
-    ["USER", "EXHIBITOR"].includes(user.value.role) &&
-    user.value.status === "APPROVED"
-  )
-    forum.value = await api("/forum/mine");
-  if (user.value.role === "USER" && user.value.status === "APPROVED") {
-    [joins.value, subs.value, plans.value, posts.value] = await Promise.all([
-      api("/joins"),
-      api("/my/subs"),
-      api("/my/plans"),
-      api("/posts/mine"),
-    ]);
-  }
-}
-async function save() {
-  await run(async () => {
-    await api("/profile", "PUT", profile.value);
+const { mutate: saveProfile, isPending: isSaving } = useMutation({
+  mutationFn: () => authService.UpdateProfile(profile.value),
+  onSuccess: async () => {
     await refresh();
-    await load();
-    message.value = "个人资料已保存";
-  });
+    queryClient.invalidateQueries({ queryKey: [AUTH_QUERY_KEY.PROFILE] });
+    ElMessage.success("个人资料已保存");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function save() {
+  saveProfile();
 }
-async function act(path, method) {
-  await run(async () => {
-    await api(path, method);
-    await load();
-  });
-}
-async function remove(record) {
-  try {
-    await ElMessageBox.confirm(
-      record.kind === "COMMENT"
-        ? "删除这条评论及它下面的所有回复？"
-        : "确定删除这条记录？删除后会议页面也会同步移除。",
-      "删除",
-    );
-  } catch {
-    return;
-  }
-  await act(`/community/${record.id}`, "DELETE");
+type ActVars = { kind: "forum" | "community"; id: number };
+const { mutate: act, isPending: isActing } = useMutation({
+  mutationFn: ({ kind, id }: ActVars) =>
+    kind === "forum"
+      ? forumService.DeleteComment(id)
+      : userService.DeleteCommunity(id),
+  onSuccess: (_: any, { kind }: ActVars) => {
+    queryClient.invalidateQueries({
+      queryKey: [kind === "forum" ? USER_QUERY_KEY.FORUM : USER_QUERY_KEY.MY_DATA],
+    });
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function remove(record: any) {
+  ElMessageBox.confirm(
+    record.kind === "COMMENT"
+      ? "删除这条评论及它下面的所有回复？"
+      : "确定删除这条记录？删除后会议页面也会同步移除。",
+    "删除",
+  )
+    .then(() => act({ kind: "community", id: record.id }))
+    .catch(() => {});
 }
 // 仅待审核内容可撤销；服务端再次核验归属及当前状态。
-async function withdraw(record) {
-  try {
-    await ElMessageBox.confirm(
-      "撤销后该内容将退出审核并移除，需要时可重新发布。确定撤销？",
-      "撤销",
-    );
-  } catch {
-    return;
-  }
-  await run(async () => {
-    await api(`/community/${record.id}/withdraw`, "POST");
-    await load();
-    message.value = "已撤销审核";
-  });
+const { mutate: withdrawRecord, isPending: isWithdrawing } = useMutation({
+  mutationFn: (record: any) => userService.WithdrawCommunity(record.id),
+  onSuccess: async () => {
+    await queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.MY_DATA] });
+    ElMessage.success("已撤销审核");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+function withdraw(record: any) {
+  ElMessageBox.confirm(
+    "撤销后该内容将退出审核并移除，需要时可重新发布。确定撤销？",
+    "撤销",
+  )
+    .then(() => withdrawRecord(record))
+    .catch(() => {});
 }
-async function changePassword() {
-  await run(async () => {
-    await api("/password", "PUT", password.value);
+// 我的报名/订阅/日程三项移除操作均为 DELETE + 刷新「我的数据」缓存，就地定义各 mutation。
+const { mutate: cancelJoin } = useMutation({
+  mutationFn: (id: number) => eventService.DeleteJoin(id),
+  onSuccess: () => queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.MY_DATA] }),
+  onError: (e: any) => ElMessage.error(e.message),
+});
+const { mutate: cancelSub } = useMutation({
+  mutationFn: (id: number) => eventService.DeleteSub(id),
+  onSuccess: () => queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.MY_DATA] }),
+  onError: (e: any) => ElMessage.error(e.message),
+});
+const { mutate: removePlan } = useMutation({
+  mutationFn: (id: number) => eventService.TogglePlan(id, "DELETE"),
+  onSuccess: () => queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.MY_DATA] }),
+  onError: (e: any) => ElMessage.error(e.message),
+});
+const { mutate: changePassword, isPending: isChangingPassword } = useMutation({
+  mutationFn: () => authService.ChangePassword(password.value),
+  onSuccess: () => {
     window.dispatchEvent(new Event("session-ended"));
-    message.value = "密码已修改，请重新登录";
-  });
+    ElMessage.success("密码已修改，请重新登录");
+  },
+  onError: (e: any) => ElMessage.error(e.message),
+});
+async function refreshAll() {
+  await queryClient.invalidateQueries({ queryKey: [AUTH_QUERY_KEY.PROFILE] });
+  await queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.NOTES] });
+  await queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.FORUM] });
+  await queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.MY_DATA] });
 }
-onMounted(() => run(load));
+async function refreshProfileAndAll() {
+  await refresh();
+  await refreshAll();
+}
+async function refreshRecords() {
+  await queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.FORUM] });
+  await queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.MY_DATA] });
+}
 </script>
 <template>
   <div
@@ -149,8 +248,8 @@ onMounted(() => run(load));
           alt="个人头像"
         />
         <div>
-          <h1>{{ roles[user.role] }}个人主页</h1>
-          <p>{{ user.nick }} · {{ states[user.status] }}</p>
+          <h1>{{ (roles as any)[user.role] }}个人主页</h1>
+          <p>{{ user.nick }} · {{ (states as any)[user.status] }}</p>
         </div>
       </div>
       <!-- 审核提示直接绑定用户状态，避免异步加载清空全局消息后消失。 -->
@@ -162,16 +261,7 @@ onMounted(() => run(load));
           user.reason || "请补充资料"
         }}。修改个人资料并保存后可重新提交审核。
       </p>
-      <button
-        @click="
-          run(async () => {
-            await refresh();
-            await load();
-          })
-        "
-      >
-        刷新资料与审核状态
-      </button>
+      <button @click="refreshProfileAndAll">刷新资料与审核状态</button>
       <div class="tabs">
         <div v-if="user.status === 'APPROVED'" class="profile-social">
           <div>
@@ -225,7 +315,7 @@ onMounted(() => run(load));
           :key="tab"
           :mode="tab"
           :data="forum"
-          @changed="run(load)"
+          @changed="refreshRecords"
         />
         <template v-if="tab === 'profile'">
           <h2 v-if="user.role === 'USER'">个人资料</h2>
@@ -234,7 +324,7 @@ onMounted(() => run(load));
           </p>
           <p v-else>
             账号：{{ user.name }} · 身份：{{
-              roles[user.role]
+              (roles as any)[user.role]
             }}。账号不可修改，身份及审核状态由管理员维护。
           </p>
           <form @submit.prevent="save">
@@ -243,16 +333,16 @@ onMounted(() => run(load));
                 >账号（不可修改）<input :value="user.name" disabled /></label
               ><label>角色（不可修改）<input value="参会者" disabled /></label>
             </div>
-            <ProfileFields :model="profile" @error="message = $event" /><button
+            <ProfileFields :model="profile" /><button
               class="primary"
-              :disabled="busy"
+              :disabled="isSaving"
             >
               保存个人信息
             </button>
           </form>
           <div class="section-block">
             <h2>修改密码</h2>
-            <form @submit.prevent="changePassword">
+            <form @submit.prevent="changePassword()">
               <div class="form-grid">
                 <label
                   >原密码<input
@@ -270,15 +360,15 @@ onMounted(() => run(load));
                     autocomplete="new-password"
                 /></label>
               </div>
-              <button :disabled="busy">修改并重新登录</button>
+              <button :disabled="isChangingPassword">修改并重新登录</button>
             </form>
           </div>
         </template>
         <template v-if="tab === 'notes'"
-          ><button @click="act('/notes/read', 'POST')">全部已读</button>
+          ><button :disabled="isMarkingRead" @click="markAllRead()">全部已读</button>
           <div v-for="note in notes" :key="note.id" class="row">
             <span>{{ note.seen ? "已读" : "未读" }} · {{ note.body }}</span
-            ><small>{{ time(note.created) }}</small>
+            ><small>{{ note.created ? dayjs(note.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
           </div>
           <p v-if="!notes.length" class="empty">暂无消息</p></template
         >
@@ -294,13 +384,13 @@ onMounted(() => run(load));
           >
             <div>
               <h3>{{ row.title }}</h3>
-              <p>{{ states[row.status] }} {{ row.reason }}</p>
+              <p>{{ (states as any)[row.status] }} {{ row.reason }}</p>
             </div>
             <div class="actions">
               <button @click="open(row.event_id)">查看会议</button
               ><button
                 v-if="['PENDING', 'APPROVED'].includes(row.status)"
-                @click="act(`/events/${row.event_id}/join`, 'DELETE')"
+                @click="cancelJoin(row.event_id)"
               >
                 取消报名
               </button>
@@ -324,14 +414,14 @@ onMounted(() => run(load));
             <div>
               <h3>{{ row.title }}</h3>
               <p>
-                {{ time(row.starts) }} ·
+                {{ row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "-" }} ·
                 {{ row.status === "OPEN" ? "已开放" : "会议已关闭" }}
               </p>
             </div>
             <div class="actions">
               <button v-if="row.status === 'OPEN'" @click="open(row.id)">
                 查看会议</button
-              ><button @click="act(`/events/${row.id}/sub`, 'DELETE')">
+              ><button @click="cancelSub(row.id)">
                 取消订阅
               </button>
             </div>
@@ -344,10 +434,10 @@ onMounted(() => run(load));
             <div>
               <h3>{{ row.title }}</h3>
               <p>
-                {{ row.event_title }} · {{ row.room }} · {{ time(row.starts) }}
+                {{ row.event_title }} · {{ row.room }} · {{ row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "-" }}
               </p>
             </div>
-            <button @click="act(`/talks/${row.id}/plan`, 'DELETE')">
+            <button @click="removePlan(row.id)">
               移除日程
             </button>
           </div>
@@ -360,7 +450,7 @@ onMounted(() => run(load));
               {{ records.length }}
               条
             </h2>
-            <button :disabled="busy" @click="run(load)">刷新发表记录</button>
+            <button @click="refreshRecords">刷新发表记录</button>
           </div>
           <div v-if="tab === 'comments'" class="comment-sources">
             <button
@@ -412,7 +502,7 @@ onMounted(() => run(load));
                 record.source === "forum" ? "广场评论" : "会议评论"
               }}</small>
               <span class="review-label" :class="record.status.toLowerCase()">{{
-                states[record.status]
+                (states as any)[record.status]
               }}</span>
               <p
                 class="pre"
@@ -423,7 +513,7 @@ onMounted(() => run(load));
                 {{ record.body }}
               </p>
               <small
-                >{{ postedTime(record.created) }} {{ record.reason }}</small
+                >{{ record.created ? dayjs(record.created).format("YYYY/MM/DD HH:mm") : "-" }} {{ record.reason }}</small
               >
             </div>
             <div class="actions">
@@ -437,7 +527,7 @@ onMounted(() => run(load));
               </button>
               <button
                 v-if="record.status === 'PENDING'"
-                :disabled="busy"
+                :disabled="isWithdrawing"
                 @click="withdraw(record)"
               >
                 撤销审核
@@ -445,7 +535,7 @@ onMounted(() => run(load));
               <button
                 v-else
                 class="soft-danger"
-                :disabled="busy"
+                :disabled="isActing"
                 @click="removeRecord(record)"
               >
                 删除
