@@ -1,0 +1,208 @@
+<script setup lang="ts">
+import { useRoute, useRouter } from "vue-router";
+import { useStoredUrlQuery } from "shared";
+import { useSession } from "../../composables/use-session";
+import { ref, computed, watch } from "vue";
+import { useQuery } from "@tanstack/vue-query";
+import { AUTH_QUERY_KEY, EVENT_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
+import { authService, eventService } from "../../api";
+import type { event as Event } from "api/types";
+import EventCarousel from "../../components/EventCarousel.vue";
+const route = useRoute();
+const router = useRouter();
+const { user } = useSession();
+
+// 仅参会者可进入活动详情，路由守卫兜底，非 USER 点击无效。
+function open(id: number) {
+  const u = user.value;
+  if (!u || u.role !== "USER" || u.status !== "APPROVED") return;
+  router.push({ name: "event-detail", params: { id: String(id) } });
+}
+// 搜索词真相由本页维护（walk useStoredUrlQuery），layout 搜索框仅负责导航到本页。
+const { urlQuery } = useStoredUrlQuery<{ q: string }>({
+  defaultValue: { q: "" },
+});
+// layout 搜索框导航改 ?q= 时，桥接回本页 urlQuery 真相。
+watch(
+  () => route.query.q,
+  (q) => {
+    const next = typeof q === "string" ? q : "";
+    if (urlQuery.value.q !== next) urlQuery.value.q = next;
+  },
+);
+const search = computed(() => urlQuery.value.q);
+const { data: eventsData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.LIST] as const,
+  queryFn: () => eventService.Events(),
+});
+const { data: summaryData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.SUMMARY] as const,
+  queryFn: () => eventService.EventsSummary(),
+});
+const { data: profileData } = useQuery({
+  queryKey: [AUTH_QUERY_KEY.PROFILE] as const,
+  queryFn: () => authService.QueryProfile(),
+});
+const names = [
+  "西湖论剑 · 数字安全未来峰会",
+  "AI 原生应用与可信计算论坛",
+  "云上共生 · 企业安全实践",
+  "行业交流会 · 报名待审核示例",
+  "现场签到体验日 · 正在签到",
+];
+const summary = computed<Event.EventSummary>(
+  () => summaryData.value ?? { talks: 0, speakers: 0 },
+);
+const rows = computed(() =>
+  [...(eventsData.value ?? [])].sort(
+    (a, b) =>
+      (names.includes(a.title) ? names.indexOf(a.title) : 99) -
+      (names.includes(b.title) ? names.indexOf(b.title) : 99),
+  ),
+);
+const status = ref("全部"),
+  sort = ref("推荐优先");
+function topic(row: Event.Event) {
+  if (row.meeting_type) return row.meeting_type;
+  return row.title.includes("AI")
+    ? "人工智能"
+    : row.title.includes("云")
+      ? "云安全"
+      : row.title.includes("签到")
+        ? "现场体验"
+        : row.title.includes("交流")
+          ? "行业交流"
+          : "数据安全";
+}
+function stage(row: Event.Event) {
+  const now = Date.now();
+  return new Date(row.ends).getTime() <= now
+    ? "已结束"
+    : new Date(row.starts).getTime() > now
+      ? "未开始"
+      : "进行中";
+}
+function score(row: Event.Event) {
+  return (profileData.value?.tags || "")
+    .split(/[,，\s]+/)
+    .filter(Boolean)
+    .filter((t) => (row.title + row.content).includes(t)).length;
+}
+const filtered = computed(() => {
+  const result = rows.value.filter(
+    (r) =>
+      (r.title + r.place + r.content)
+        .toLowerCase()
+        .includes(search.value.trim().toLowerCase()) &&
+      (status.value === "全部" || stage(r) === status.value),
+  );
+  if (sort.value === "热度最高")
+    result.sort((a, b) => (b.views ?? 0) - (a.views ?? 0) || a.id - b.id);
+  else if (sort.value === "时间最近")
+    result.sort(
+      (a, b) =>
+        Math.abs(new Date(a.starts).getTime() - Date.now()) -
+        Math.abs(new Date(b.starts).getTime() - Date.now()),
+    );
+  else result.sort((a, b) => score(b) - score(a) || (b.views ?? 0) - (a.views ?? 0));
+  return result;
+});
+// 仅重建列表播放入场动画，轮播与统计保持原位。
+const listKey = computed(() =>
+  [search.value, status.value, sort.value].join("|"),
+);
+</script>
+<template>
+  <div class="discover-page">
+    <section v-reveal class="discover-copy">
+      <span class="eyebrow">EXPLORE · CONNECT · INSPIRE</span>
+      <h1>下一次灵感，在这里发生。</h1>
+      <p>你好，{{ user?.nick }}。开启你的参会之旅 ↗</p>
+    </section>
+    <EventCarousel :slides="rows.slice(0, 3)" @open="(r) => open(r.id)" />
+    <div v-reveal class="discover-stats">
+      <div>
+        <strong>{{ String(rows.length).padStart(2, "0") }}</strong
+        ><span>场精选会议</span>
+      </div>
+      <div>
+        <strong>{{ String(summary.speakers || 0).padStart(2, "0") }}</strong
+        ><span>位行业嘉宾</span>
+      </div>
+      <div>
+        <strong>{{ String(summary.talks || 0).padStart(2, "0") }}</strong
+        ><span>个专题议程</span>
+      </div>
+    </div>
+    <div v-reveal class="discovery-toolbar">
+      <h2>发现值得参与的活动</h2>
+      <select v-model="sort" aria-label="活动排序">
+        <option>推荐优先</option>
+        <option>热度最高</option>
+        <option>时间最近</option>
+      </select>
+    </div>
+    <nav class="discovery-filters" aria-label="活动状态">
+      <button
+        v-for="name in ['全部', '未开始', '进行中', '已结束']"
+        :key="name"
+        :class="{ active: status === name }"
+        @click="status = name"
+      >
+        {{ name }}
+      </button>
+    </nav>
+    <div :key="listKey" class="activity-grid">
+      <article
+        v-for="(event, index) in filtered"
+        :key="event.id"
+        v-reveal
+        class="activity-card list-enter"
+        :style="{ animationDelay: Math.floor(index / 3) * 75 + 'ms' }"
+      >
+        <button
+          class="activity-cover"
+          :class="'cover-' + (event.id % 3)"
+          @click="open(event.id)"
+        >
+          <img
+            v-if="event.cover"
+            class="live-cover"
+            :src="event.cover"
+            alt="会议封面"
+          />
+          <small v-if="!event.cover || event.cover_title || event.meeting_type"
+            >{{ topic(event) }} /
+            {{ event.starts ? dayjs(event.starts).format("YYYY") : "-" }}</small
+          ><span
+            v-if="!event.cover || event.cover_title || event.meeting_type"
+            class="cover-caption"
+            >{{ event.cover_title || topic(event) + " · 新视野" }}</span
+          >
+        </button>
+        <div class="activity-body">
+          <span
+            class="badge"
+            :class="{
+              live: stage(event) === '进行中',
+              ended: stage(event) === '已结束',
+            }"
+            >{{ stage(event) }}</span
+          >
+          <h3>{{ event.title }}</h3>
+          <p>
+            {{ event.starts ? dayjs(event.starts).format("M月D日") : "-" }} · {{ event.place }}
+          </p>
+          <div class="row">
+            <small>◉ {{ event.views || 0 }} 次浏览</small
+            ><button class="primary" @click="open(event.id)">查看活动 ↗</button>
+          </div>
+        </div>
+      </article>
+      <p v-if="!filtered.length" class="empty list-enter">
+        没有匹配的会议，试试其他关键词或筛选条件。
+      </p>
+    </div>
+  </div>
+</template>

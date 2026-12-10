@@ -1,0 +1,43 @@
+{
+  "name": "pc",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.app.json"
+  },
+  "dependencies": {
+    "api": "workspace:*",
+    "shared": "workspace:*",
+    "@chenfengyuan/vue-qrcode": "catalog:frontend",
+    "@tanstack/vue-query": "catalog:frontend",
+    "@vueuse/core": "catalog:frontend",
+    "axios": "catalog:frontend",
+    "dayjs": "catalog:frontend",
+    "echarts": "catalog:frontend",
+    "element-plus": "catalog:frontend",
+    "html5-qrcode": "catalog:frontend",
+    "lodash-es": "catalog:frontend",
+    "pinia": "catalog:frontend",
+    "pinia-plugin-persistedstate": "catalog:frontend",
+    "qr-scanner-wechat": "catalog:frontend",
+    "qrcode": "catalog:frontend",
+    "vue": "catalog:frontend",
+    "vue-router": "catalog:frontend"
+  },
+  "devDependencies": {
+    "@types/lodash-es": "catalog:types",
+    "@types/node": "catalog:types",
+    "@vitejs/plugin-vue": "catalog:infra",
+    "@vue/tsconfig": "catalog:infra",
+    "sass-embedded": "catalog:infra",
+    "typescript": "catalog:infra",
+    "unplugin-auto-import": "catalog:infra",
+    "unplugin-vue-components": "catalog:infra",
+    "vite": "catalog:infra",
+    "vue-tsc": "catalog:infra"
+  }
+}

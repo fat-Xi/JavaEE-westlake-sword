@@ -1,0 +1,40 @@
+{
+  "name": "shared",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "import": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit"
+  },
+  "dependencies": {
+    "api": "workspace:*"
+  },
+  "peerDependencies": {
+    "@vueuse/core": "catalog:frontend",
+    "axios": "catalog:frontend",
+    "dayjs": "catalog:frontend",
+    "lodash-es": "catalog:frontend",
+    "pinia": "catalog:frontend",
+    "vue": "catalog:frontend",
+    "vue-router": "catalog:frontend"
+  },
+  "devDependencies": {
+    "@types/lodash-es": "catalog:types",
+    "@vue/tsconfig": "catalog:infra",
+    "type-fest": "catalog:types",
+    "@vueuse/core": "catalog:frontend",
+    "axios": "catalog:frontend",
+    "dayjs": "catalog:frontend",
+    "lodash-es": "catalog:frontend",
+    "pinia": "catalog:frontend",
+    "typescript": "catalog:infra",
+    "vue": "catalog:frontend",
+    "vue-router": "catalog:frontend",
+    "vue-tsc": "catalog:infra"
+  }
+}

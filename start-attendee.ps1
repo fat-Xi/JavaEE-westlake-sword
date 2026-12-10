@@ -3,10 +3,10 @@ $ErrorActionPreference="Stop"
 Set-Location $PSScriptRoot
 if($Part -eq "web") {
   $env:API_TARGET="http://127.0.0.1:8083"
-  Set-Location web
+  Set-Location apps/pc
   node node_modules/vite/bin/vite.js --host 127.0.0.1 --port 5173 --strictPort
 } else {
-  # 密钥仅加载到后端进程，不输出到终端或网页。
+  # Load AI keys into the backend process only; never print or expose them to terminal/web.
   if(Test-Path .env.ai.local) {
     Get-Content .env.ai.local | ForEach-Object {
       if($_ -match '^(AI_[A-Z_]+)=(.*)$') {

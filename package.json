@@ -1,0 +1,14 @@
+{
+  "name": "westlake-sword-frontend",
+  "version": "0.0.0",
+  "private": true,
+  "packageManager": "pnpm@10.30.1",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm -C apps/pc dev",
+    "build": "pnpm -C apps/pc build",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
