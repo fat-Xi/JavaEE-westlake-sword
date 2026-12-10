@@ -10,6 +10,33 @@ import { forumService } from "../../../api";
 import { useSession } from "../../../composables/use-session";
 import "../base.css";
 
+interface RelationVars {
+  id: number;
+  kind: string;
+  enabled: boolean;
+}
+
+interface ReportVars {
+  id: number;
+  commentId: number | null;
+  reason: string;
+}
+
+interface ModerateVars {
+  id: number;
+  data: {
+    remove: boolean;
+    reason: string;
+    featured: boolean;
+    pinUntil: string | null;
+  };
+}
+
+interface CommentVars {
+  body: string;
+  parentId: number | null;
+}
+
 const router = useRouter();
 const route = useRoute();
 const queryClient = useQueryClient();
@@ -24,7 +51,7 @@ function open(id: number) {
 
 const postId = Number(route.params.id);
 const commentPage = ref(1);
-const replyTo = ref<any>(null);
+const replyTo = ref<number | null>(null);
 const commentBody = ref("");
 
 // 帖子详情现拉现用；错误态交给局部 loadError。
@@ -38,7 +65,7 @@ const {
 });
 const loadError = computed(() =>
   detailIsError.value
-    ? (detailError.value as any)?.message ?? "帖子暂不可查看"
+    ? detailError.value?.message ?? "帖子暂不可查看"
     : "",
 );
 
@@ -51,18 +78,18 @@ const { data: commentsData } = useQuery({
 const comments = computed(() => commentsData.value ?? { rows: [], total: 0 });
 
 const { mutate: setRelation, isPending: isRelating } = useMutation({
-  mutationFn: (vars: any) =>
+  mutationFn: (vars: RelationVars) =>
     forumService.SetRelation(vars.id, { kind: vars.kind, enabled: vars.enabled }),
-  onSuccess: (_: any, vars: any) => {
+  onSuccess: (_, vars) => {
     if (vars.kind === "BLOCK") {
       router.push({ name: "topic" });
     } else {
       queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.POST, postId] });
     }
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function relation(id: any, kind: string, enabled: boolean) {
+function relation(id: number, kind: string, enabled: boolean) {
   if (kind === "BLOCK") {
     ElMessageBox.confirm(
       "屏蔽后广场信息流不再显示该作者，可在我的记录中恢复。",
@@ -76,22 +103,22 @@ function relation(id: any, kind: string, enabled: boolean) {
 }
 
 const { mutate: toggleAction, isPending: isToggling } = useMutation({
-  mutationFn: (vars: any) =>
+  mutationFn: (vars: RelationVars) =>
     forumService.PostAction(vars.id, { kind: vars.kind, enabled: vars.enabled }),
-  onSuccess: (_: any, vars: any) => {
+  onSuccess: (_, vars) => {
     if (vars.kind === "HIDE") {
       router.push({ name: "topic" });
     } else {
       queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.POST, postId] });
     }
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function toggle(id: any, kind: string, enabled: boolean) {
+function toggle(id: number, kind: string, enabled: boolean) {
   toggleAction({ id, kind, enabled });
 }
 
-async function share(id: any) {
+async function share(id: number) {
   const url = location.origin + "/?forumPost=" + id;
   try {
     await navigator.clipboard.writeText(url);
@@ -104,15 +131,15 @@ async function share(id: any) {
 }
 
 const { mutate: submitReport, isPending: isReporting } = useMutation({
-  mutationFn: (vars: any) =>
+  mutationFn: (vars: ReportVars) =>
     forumService.ReportPost(vars.id, {
       reason: vars.reason,
       commentId: vars.commentId
     }),
   onSuccess: () => ElMessage.success("举报已提交，等待管理员处理"),
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-async function report(id: any, commentId: any = null) {
+async function report(id: number, commentId: number | null = null) {
   let reason = "";
   try {
     reason = (await ElMessageBox.prompt("请说明举报原因（最多200字）", "举报")).value;
@@ -124,16 +151,16 @@ async function report(id: any, commentId: any = null) {
 }
 
 const { mutate: moderatePost, isPending: isModerating } = useMutation({
-  mutationFn: (vars: any) => forumService.ModeratePost(vars.id, vars.data),
+  mutationFn: (vars: ModerateVars) => forumService.ModeratePost(vars.id, vars.data),
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.ADMIN] });
     await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.POST, postId] });
     router.push({ name: "topic-admin" });
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-async function moderate(id: any, remove: boolean) {
-  const data: any = { remove, reason: "", featured: false, pinUntil: null };
+async function moderate(id: number, remove: boolean) {
+  const data: ModerateVars["data"] = { remove, reason: "", featured: false, pinUntil: null };
   if (remove) {
     try {
       data.reason = (await ElMessageBox.prompt("移除原因", "移除帖子")).value;
@@ -171,7 +198,7 @@ async function moderate(id: any, remove: boolean) {
 }
 
 const { mutate: postComment, isPending: isPostingComment } = useMutation({
-  mutationFn: (vars: any) =>
+  mutationFn: (vars: CommentVars) =>
     forumService.AddComment(postId, { body: vars.body, parentId: vars.parentId }),
   onSuccess: async () => {
     replyTo.value = null;
@@ -181,26 +208,26 @@ const { mutate: postComment, isPending: isPostingComment } = useMutation({
     await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.POST, postId] });
     ElMessage.success("评论已发布");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function sendComment() {
   postComment({ body: commentBody.value, parentId: replyTo.value });
 }
 
 const { mutate: removeComment, isPending: isRemovingComment } = useMutation({
-  mutationFn: (id: any) => forumService.DeleteComment(id),
+  mutationFn: (id: number) => forumService.DeleteComment(id),
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.COMMENTS, postId] });
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function deleteComment(id: any) {
+function deleteComment(id: number) {
   ElMessageBox.confirm("删除自己的这条评论？", "删除评论")
     .then(() => removeComment(id))
     .catch(() => {});
 }
 
-async function locateComment(postId: any, commentId: any) {
+async function locateComment(postId: number, commentId: number) {
   let pageNo = 1;
   while (pageNo <= 50) {
     const data = await queryClient.fetchQuery({
@@ -208,7 +235,7 @@ async function locateComment(postId: any, commentId: any) {
       queryFn: () => forumService.Comments(postId, pageNo),
     });
     if (!data.rows?.length) break;
-    if (data.rows.some((c: any) => c.id === commentId)) {
+    if (data.rows.some((c) => c.id === commentId)) {
       queryClient.setQueryData([FORUM_QUERY_KEY.COMMENTS, postId, pageNo], data);
       commentPage.value = pageNo;
       await nextTick();

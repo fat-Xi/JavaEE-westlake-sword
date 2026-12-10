@@ -15,7 +15,7 @@ const { data: eventsData } = useQuery({
   queryFn: () => eventService.Meetings(),
   enabled: () => !props.id,
 });
-const events = computed<any[]>(() => eventsData.value ?? []);
+const events = computed(() => eventsData.value ?? []);
 const selected = ref(props.id || 0);
 watch(events, (list) => {
   if (props.id || selected.value || !list.length) return;
@@ -28,7 +28,7 @@ const { data: detailData } = useQuery({
   queryFn: () => eventService.MeetingDetail(selected.value),
   enabled: () => !!selected.value,
 });
-const detail = computed<any>(() => detailData.value ?? null);
+const detail = computed(() => detailData.value ?? null);
 </script>
 <template>
   <section v-if="user" class="panel">
@@ -61,25 +61,25 @@ const detail = computed<any>(() => detailData.value ?? null);
       </dl>
       <p class="pre">{{ detail.content }}</p>
       <h3>完整议程</h3>
-      <div v-for="talk in detail.talks" :key="talk.id" class="row">
+      <div v-for="talk in detail.talks ?? []" :key="talk.id" class="row">
         <div>
           <strong>{{ talk.title }}</strong>
           <p>{{ talk.speaker }} · {{ talk.room }}</p>
         </div>
         <span>{{ talk.starts ? dayjs(talk.starts).format("YYYY-MM-DD HH:mm") : "-" }} 至 {{ talk.ends ? dayjs(talk.ends).format("YYYY-MM-DD HH:mm") : "-" }}</span>
       </div>
-      <p v-if="!detail.talks.length">尚未安排议程</p>
+      <p v-if="!detail.talks?.length">尚未安排议程</p>
       <template v-if="user.role === 'ADMIN'"
         ><h3>会议资料</h3>
-        <div v-for="file in detail.files" :key="file.id" class="row">
+        <div v-for="file in detail.files ?? []" :key="file.id" class="row">
           <a :href="`/api/files/${file.id}/download`">{{ file.name }}</a
           ><span>{{ Math.ceil(file.size / 1024) }} KB</span>
         </div>
-        <p v-if="!detail.files.length">暂无附件</p>
+        <p v-if="!detail.files?.length">暂无附件</p>
         <h3>活动全部内容（含未通过）</h3>
-        <article v-for="post in detail.posts" :key="post.id" class="review-row">
+        <article v-for="post in detail.posts ?? []" :key="post.id" class="review-row">
           <span class="tag"
-            >{{ (kinds as any)[post.kind] }} · {{ (states as any)[post.status] }}</span
+            >{{ kinds[post.kind] }} · {{ states[post.status] }}</span
           >
           <h3>{{ post.title }}</h3>
           <p class="pre">{{ post.body }}</p>
@@ -93,12 +93,12 @@ const detail = computed<any>(() => detailData.value ?? null);
             >媒体 / 相关链接</a
           >
         </article>
-        <p v-if="!detail.posts.length">暂无内容</p>
+        <p v-if="!detail.posts?.length">暂无内容</p>
         <h3>办会申请来源</h3>
-        <p v-for="r in detail.request" :key="r.id">
+        <p v-for="r in detail.request ?? []" :key="r.id">
           申请 #{{ r.id }} · {{ r.name }} · {{ r.contact }}
         </p>
-        <p v-if="!detail.request.length">由管理员直接创建</p></template
+        <p v-if="!detail.request?.length">由管理员直接创建</p></template
       >
     </template>
     <p v-else>暂无会议信息</p>

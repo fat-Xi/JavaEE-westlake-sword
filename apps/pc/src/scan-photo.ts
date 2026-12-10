@@ -31,9 +31,9 @@ export async function decodePhoto(
       const scale = Math.min(1, 1800 / Math.max(w, h));
       canvas.width = Math.round(w * scale);
       canvas.height = Math.round(h * scale);
-      canvas
-        .getContext("2d")!
-        .drawImage(image, x, y, w, h, 0, 0, canvas.width, canvas.height);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw Error("Canvas 2D 不可用");
+      ctx.drawImage(image, x, y, w, h, 0, 0, canvas.width, canvas.height);
       try {
         const r = await scan(canvas);
         if (r.text) return r.text;

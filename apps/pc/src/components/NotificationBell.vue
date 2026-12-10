@@ -15,7 +15,7 @@ const { data: notesData, error: notesError, refetch } = useQuery({
   staleTime: REFRESH_INTERVAL,
   refetchInterval: REFRESH_INTERVAL,
 });
-const rows = computed<any[]>(() => notesData.value ?? []);
+const rows = computed(() => notesData.value ?? []);
 const error = computed(() => notesError.value?.message ?? "");
 function toggle() {
   open.value = !open.value;
@@ -27,7 +27,7 @@ const { mutate: mark, isPending: isMarking } = useMutation({
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.NOTES] });
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 </script>
 <template>
@@ -63,7 +63,7 @@ const { mutate: mark, isPending: isMarking } = useMutation({
         <p>{{ n.body }}</p>
         <a
           v-if="/广场帖子#(\d+)/.test(n.body)"
-          :href="'/?forumPost=' + n.body.match(/广场帖子#(\d+)/)[1]"
+          :href="'/?forumPost=' + (n.body.match(/广场帖子#(\d+)/)?.[1] ?? '')"
           >查看广场内容</a
         >
         <small>{{ n.created ? dayjs(n.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>

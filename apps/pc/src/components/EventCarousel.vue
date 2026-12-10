@@ -2,25 +2,40 @@
 import { ref, onMounted, onBeforeUnmount, watch } from "vue";
 
 import dayjs from "dayjs";
+import type { event as Event } from "api/types";
 
-const props = withDefaults(defineProps<{ slides?: any[] }>(), {
+interface CarouselSlide {
+  id?: string | number;
+  title?: string;
+  poster?: string | null;
+  subtitle?: string;
+  place?: string;
+  target?: string;
+  action?: string;
+  imageOnly?: boolean;
+  starts?: string;
+  ends?: string;
+  signatures?: Event.EventPostRow[];
+}
+
+const props = withDefaults(defineProps<{ slides?: CarouselSlide[] }>(), {
   slides: () => [],
 });
 const emit = defineEmits(["open"]);
 const index = ref(0),
   paused = ref(false);
-function move(step: any) {
+function move(step: number) {
   index.value =
     (index.value + step + props.slides.length) % props.slides.length;
 }
-function position(i: any) {
+function position(i: number) {
   const n = props.slides.length;
   if (i === index.value) return "center";
   if (i === (index.value + 1) % n) return "next";
   if (i === (index.value + n - 1) % n) return "prev";
   return "outside";
 }
-function choose(i: any) {
+function choose(i: number) {
   if (i === index.value) emit("open", props.slides[i]);
   else index.value = i;
 }
@@ -30,7 +45,7 @@ watch(
     index.value = 0;
   },
 );
-let timer: any;
+let timer: ReturnType<typeof setInterval>;
 onMounted(() => {
   timer = setInterval(() => {
     if (
@@ -112,9 +127,9 @@ onBeforeUnmount(() => clearInterval(timer));
             {{ slide.action ? slide.subtitle || slide.place : slide.title }}
           </p>
           <span class="badge">{{
-            new Date(slide.ends) <= new Date()
+            new Date(slide.ends ?? "") <= new Date()
               ? "已结束"
-              : new Date(slide.starts) > new Date()
+              : new Date(slide.starts ?? "") > new Date()
                 ? "未开始"
                 : "进行中"
           }}</span>

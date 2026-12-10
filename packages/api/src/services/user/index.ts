@@ -4,7 +4,7 @@ import { BaseService } from "../../utils";
 
 export default class UserService<T> extends BaseService<T> {
   /** 我的通知。 */
-  Notes(options?: T): Promise<User.UserRows> {
+  Notes(options?: T): Promise<User.NoteRow[]> {
     return this.request(
       { url: this.genBaseURL("/notes"), method: "GET" },
       options
@@ -20,7 +20,7 @@ export default class UserService<T> extends BaseService<T> {
   }
 
   /** 我的订阅。 */
-  MySubs(options?: T): Promise<User.UserRows> {
+  MySubs(options?: T): Promise<User.SubRow[]> {
     return this.request(
       { url: this.genBaseURL("/my/subs"), method: "GET" },
       options
@@ -28,7 +28,7 @@ export default class UserService<T> extends BaseService<T> {
   }
 
   /** 我的议程收藏。 */
-  MyPlans(options?: T): Promise<User.UserRows> {
+  MyPlans(options?: T): Promise<User.PlanRow[]> {
     return this.request(
       { url: this.genBaseURL("/my/plans"), method: "GET" },
       options
@@ -36,7 +36,7 @@ export default class UserService<T> extends BaseService<T> {
   }
 
   /** 我的会议发帖。 */
-  MyPosts(options?: T): Promise<User.UserRows> {
+  MyPosts(options?: T): Promise<User.PostMineRow[]> {
     return this.request(
       { url: this.genBaseURL("/posts/mine"), method: "GET" },
       options

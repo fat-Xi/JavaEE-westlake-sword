@@ -30,15 +30,21 @@ const feedback = computed(() => {
       return null;
   }
 });
-const frames: any[] = [];
-let socket: any, stream: any, audioContext: any, recorder: any, timer: any, deadline: any, sendTimer: any;
+const frames: ArrayBuffer[] = [];
+let socket: WebSocket | null = null;
+let stream: MediaStream | null = null;
+let audioContext: AudioContext | null = null;
+let recorder: AudioWorkletNode | null = null;
+let timer: ReturnType<typeof setInterval> | undefined;
+let deadline: ReturnType<typeof setTimeout> | undefined;
+let sendTimer: ReturnType<typeof setTimeout> | undefined;
 let finishPending = false;
 let attempt = 0;
 
 watch(feedback, (value) => emit("feedback", value), { flush: "sync" });
 
 function releaseMicrophone() {
-  stream?.getTracks().forEach((track: any) => track.stop());
+  stream?.getTracks().forEach((track) => track.stop());
   stream = null;
   if (recorder) {
     recorder.port.onmessage = null;
@@ -75,11 +81,14 @@ function sendAudio() {
   clearTimeout(sendTimer);
   if (!ready.value || socket?.readyState !== WebSocket.OPEN) return;
   while (frames.length) {
-    if (socket.bufferedAmount + frames[0].byteLength > maxSocketBuffer) {
+    const head = frames[0];
+    if (!head) break;
+    if (socket.bufferedAmount + head.byteLength > maxSocketBuffer) {
       sendTimer = setTimeout(sendAudio, 40);
       return;
     }
-    socket.send(frames.shift());
+    frames.shift();
+    socket.send(head);
   }
   if (finishPending) {
     finishPending = false;
@@ -92,7 +101,7 @@ function resultDeadline() {
   deadline = setTimeout(() => fail("识别结果返回超时，请重试"), 16000);
 }
 
-function connect(current: any) {
+function connect(current: number) {
   const url = new URL("/api/ai/voice/live", location.href);
   url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
   socket = new WebSocket(url);
@@ -101,9 +110,9 @@ function connect(current: any) {
       fail(ready.value ? "启动录音超时，请重试" : "实时识别连接超时，请重试"),
     22000,
   );
-  socket.onmessage = ({ data }: any) => {
+  socket.onmessage = (event: MessageEvent) => {
     if (current !== attempt) return;
-    const message = JSON.parse(data);
+    const message = JSON.parse(event.data);
     if (message.error) fail(message.error);
     else if (message.ready) {
       ready.value = true;
@@ -132,8 +141,12 @@ async function start() {
       "当前页面无法录音，请使用支持麦克风的浏览器并通过 HTTPS 或本机地址打开。";
     return;
   }
+  const policyDocument = document as Document & {
+    permissionsPolicy?: { allowsFeature: (feature: string) => boolean };
+    featurePolicy?: { allowsFeature: (feature: string) => boolean };
+  };
   const permissionsPolicy =
-    (document as any).permissionsPolicy ?? (document as any).featurePolicy;
+    policyDocument.permissionsPolicy ?? policyDocument.featurePolicy;
   if (permissionsPolicy?.allowsFeature("microphone") === false) {
     error.value =
       "当前页面无法申请麦克风权限，请用 Edge 或 Chrome 直接打开平台。";
@@ -161,8 +174,9 @@ async function start() {
       channelCount: 1,
       channelCountMode: "explicit",
     });
-    recorder.port.onmessage = ({ data }: any) => {
+    recorder.port.onmessage = (event: MessageEvent) => {
       if (current !== attempt) return;
+      const data = event.data;
       if (data === "finished") {
         status.value = "transcribing";
         clearInterval(timer);
@@ -187,21 +201,22 @@ async function start() {
       );
       if (elapsedSeconds.value === maxRecordingSeconds) stop();
     }, 200);
-  } catch (e: any) {
+  } catch (e) {
     if (current !== attempt) return;
+    const name = e instanceof Error ? e.name : String(e);
     const microphoneOpened = !!stream;
     cancel();
     if (microphoneOpened) {
       error.value =
         "麦克风已打开，但当前浏览器无法开始录音，请用 Edge 或 Chrome 重试。";
     } else if (
-      e.name === "NotFoundError" ||
-      e.name === "OverconstrainedError"
+      name === "NotFoundError" ||
+      name === "OverconstrainedError"
     ) {
       error.value = "未检测到可用的麦克风，请连接或启用输入设备后重试。";
-    } else if (e.name === "NotAllowedError" || e.name === "SecurityError") {
+    } else if (name === "NotAllowedError" || name === "SecurityError") {
       error.value = "麦克风访问被拒绝，请检查网站权限和系统麦克风权限后重试。";
-    } else if (e.name === "NotReadableError" || e.name === "AbortError") {
+    } else if (name === "NotReadableError" || name === "AbortError") {
       error.value =
         "麦克风暂时无法打开，请检查系统输入设备，或关闭占用麦克风的应用后重试。";
     } else {
@@ -217,7 +232,7 @@ function stop() {
   recorder.port.postMessage("finish");
 }
 
-function fail(message: any) {
+function fail(message: string) {
   cancel();
   error.value = message;
 }

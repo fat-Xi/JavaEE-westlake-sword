@@ -5,6 +5,7 @@ import { computed, nextTick, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 
 import { exhibitorService } from "../../../api";
+import type { exhibitor as Exhibitor } from "api/types";
 import { cloneMeeting, useEditorDraft } from "../composables/use-editor-draft";
 import { posterImages } from "../utils";
 
@@ -32,7 +33,21 @@ const meetingTypeOptions = ["", "数据安全", "人工智能", "云安全", "�
 const step = ref(0);
 const editCategory = ref("展商介绍");
 
-const modal = reactive<any>({
+type MaterialDraft = {
+  type: string;
+  title: string;
+  product: string;
+  body: string;
+  image: string;
+  files: Array<{ name: string; data: string; size?: string }>;
+};
+const modal = reactive<{
+  kind: string;
+  talkIndex: number;
+  talk: Exhibitor.MeetingTalk;
+  materialIndex: number;
+  materialDraft: MaterialDraft | null;
+}>({
   kind: "",
   talkIndex: -1,
   talk: { title: "", starts: "", ends: "", room: "", speaker: "", tags: "" },
@@ -40,13 +55,13 @@ const modal = reactive<any>({
   materialDraft: null,
 });
 
-function stepTo(n: any) {
+function stepTo(n: number) {
   if (n === 4) return preview();
   step.value = n;
   window.scrollTo({ top: 0, behavior: "instant" });
 }
 
-async function imageData(f: any) {
+async function imageData(f: File | undefined) {
   if (!f || !f.type.startsWith("image/")) throw Error("请选择图片文件");
   if (f.size > 5 * 1024 * 1024) throw Error("图片请小于5MB");
   const b = await createImageBitmap(f);
@@ -54,47 +69,58 @@ async function imageData(f: any) {
   const r = Math.min(1, 1400 / Math.max(b.width, b.height));
   c.width = b.width * r;
   c.height = b.height * r;
-  c.getContext("2d")!.drawImage(b, 0, 0, c.width, c.height);
+  const ctx = c.getContext("2d");
+  if (!ctx) throw Error("Canvas 2D 不可用");
+  ctx.drawImage(b, 0, 0, c.width, c.height);
   b.close();
   return c.toDataURL("image/jpeg", 0.8);
 }
-async function readImage(e: any, k: string) {
+async function readImage(e: Event, k: "cover") {
+  const input = e.target;
+  if (!(input instanceof HTMLInputElement)) return;
   try {
-    editor.value[k] = await imageData(e.target.files[0]);
-  } catch (err: any) {
-    ElMessage.error(err.message);
+    editor.value[k] = await imageData(input.files?.[0]);
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : String(err));
   }
 }
-async function readPosters(e: any) {
+async function readPosters(e: Event) {
+  const input = e.target;
+  if (!(input instanceof HTMLInputElement)) return;
   try {
-    const files = [...e.target.files];
+    const files = [...(input.files ?? [])];
     const existing = posterImages(editor.value);
     if (existing.length + files.length > 8) throw Error("最多上传8张海报，请先移除不需要的图片");
     const added = await Promise.all(files.map(imageData));
     editor.value.posters = [...existing, ...added];
     editor.value.poster = editor.value.posters[0] || "";
-  } catch (err: any) {
-    ElMessage.error(err.message);
-    e.target.value = "";
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : String(err));
+    input.value = "";
   }
 }
-function movePoster(i: any, step: number) {
-  editor.value.posters = [...posterImages(editor.value)];
-  [editor.value.posters[i], editor.value.posters[i + step]] = [editor.value.posters[i + step], editor.value.posters[i]];
-  editor.value.poster = editor.value.posters[0];
+function movePoster(i: number, step: number) {
+  const posters = [...posterImages(editor.value)];
+  const a = posters[i];
+  const b = posters[i + step];
+  if (a === undefined || b === undefined) return;
+  posters[i] = b;
+  posters[i + step] = a;
+  editor.value.posters = posters;
+  editor.value.poster = posters[0] || "";
 }
-function removePoster(i: any) {
-  editor.value.posters = posterImages(editor.value).filter((_: any, n: number) => n !== i);
+function removePoster(i: number) {
+  editor.value.posters = posterImages(editor.value).filter((_, n: number) => n !== i);
   editor.value.poster = editor.value.posters[0] || "";
 }
 
-function openTalkDialog(i: any) {
+function openTalkDialog(i: number) {
   modal.kind = "talk";
   modal.talkIndex = i;
-  modal.talk =
-    i < 0
-      ? { title: "", starts: editor.value.starts, ends: editor.value.ends, room: "", speaker: "", tags: "" }
-      : { ...editor.value.talks[i] };
+  const existing = i >= 0 ? editor.value.talks[i] : undefined;
+  modal.talk = existing
+    ? { ...existing }
+    : { title: "", starts: editor.value.starts, ends: editor.value.ends, room: "", speaker: "", tags: "" };
 }
 function saveTalk() {
   const t = { ...modal.talk };
@@ -103,7 +129,7 @@ function saveTalk() {
     ElMessage.warning("议程开始须早于结束，且位于会议时间内。");
     return;
   }
-  if (e.talks.some((x: any, j: number) => j !== modal.talkIndex && x.room === t.room && x.starts < t.ends && x.ends > t.starts)) {
+  if (e.talks.some((x: Exhibitor.MeetingTalk, j: number) => j !== modal.talkIndex && x.room === t.room && x.starts < t.ends && x.ends > t.starts)) {
     ElMessage.warning("同一会场在该时间已有议程，请调整时间。");
     return;
   }
@@ -112,7 +138,7 @@ function saveTalk() {
   closeModal();
   ElMessage.success("议程已保存");
 }
-async function removeTalk(i: any) {
+async function removeTalk(i: number) {
   try {
     await ElMessageBox.confirm("删除此议程？", "删除议程");
   } catch {
@@ -121,44 +147,52 @@ async function removeTalk(i: any) {
   editor.value.talks.splice(i, 1);
 }
 
-function openMaterialDialog(i: any) {
+function openMaterialDialog(i: number) {
   modal.kind = "material";
   modal.materialIndex = i;
-  modal.materialDraft = cloneMeeting(
-    i < 0
-      ? { type: editCategory.value, title: "", product: "", body: "", image: "", files: [] }
-      : editor.value.materials[i],
-  );
+  const existing = i >= 0 ? editor.value.materials[i] : undefined;
+  modal.materialDraft = existing
+    ? cloneMeeting(existing)
+    : { type: editCategory.value, title: "", product: "", body: "", image: "", files: [] };
 }
-async function materialImage(e: any) {
+async function materialImage(e: Event) {
+  const input = e.target;
+  if (!(input instanceof HTMLInputElement)) return;
   try {
-    modal.materialDraft.image = await imageData(e.target.files[0]);
-  } catch (err: any) {
-    ElMessage.error(err.message);
+    const d = modal.materialDraft;
+    if (!d) return;
+    d.image = await imageData(input.files?.[0]);
+  } catch (err) {
+    ElMessage.error(err instanceof Error ? err.message : String(err));
   }
 }
-async function addFiles(e: any) {
-  for (const file of e.target.files) {
+async function addFiles(e: Event) {
+  const input = e.target;
+  if (!(input instanceof HTMLInputElement)) return;
+  const d = modal.materialDraft;
+  if (!d) return;
+  for (const file of input.files ?? []) {
     if (file.size > 2 * 1024 * 1024) {
       ElMessage.warning("附件过大，请选择2MB以内文件");
       continue;
     }
-    const data = await new Promise((r) => {
+    const data = await new Promise<string>((resolve) => {
       const rd = new FileReader();
-      rd.onload = () => r(rd.result);
+      rd.onload = () => resolve(String(rd.result));
       rd.readAsDataURL(file);
     });
-    modal.materialDraft.files.push({ name: file.name, size: Math.ceil(file.size / 1024) + " KB", data });
+    d.files.push({ name: file.name, size: Math.ceil(file.size / 1024) + " KB", data });
   }
 }
 function saveMaterial() {
   const d = modal.materialDraft;
+  if (!d) return;
   if (modal.materialIndex < 0) editor.value.materials.push(d);
   else editor.value.materials[modal.materialIndex] = d;
   closeModal();
   ElMessage.success("资料与附件已保存");
 }
-async function removeMaterial(i: any) {
+async function removeMaterial(i: number) {
   try {
     await ElMessageBox.confirm("移除这份资料及附件？", "移除资料");
   } catch {
@@ -167,7 +201,7 @@ async function removeMaterial(i: any) {
   editor.value.materials.splice(i, 1);
 }
 
-function invalid() {
+function invalid(): [number, string, string] | null {
   const e = editor.value;
   for (const [k, l] of [
     ["cover", "封面图片"],
@@ -177,16 +211,19 @@ function invalid() {
     ["starts", "开始时间"],
     ["ends", "结束时间"],
     ["capacity", "预计人数"],
-  ] as any[])
+  ] as const)
     if (!String(e[k] ?? "").trim()) return [0, k, `请完善${l}`];
   if (e.ends <= e.starts) return [0, "ends", "结束时间须晚于开始时间"];
   if (!Number.isInteger(Number(e.capacity)) || Number(e.capacity) < 1) return [0, "capacity", "预计人数须为正整数"];
   if (!e.content.trim()) return [1, "content", "请填写会议介绍"];
-  for (let i = 0; i < 3; i++)
-    for (const k of ["title", "body"])
-      if (!e.features[i][k].trim()) return [1, `features-${i}-${k}`, `请完善亮点 ${i + 1}`];
+  for (let i = 0; i < 3; i++) {
+    const feature = e.features[i];
+    if (!feature) return [1, `features-${i}-title`, `请完善亮点 ${i + 1}`];
+    for (const k of ["title", "body"] as const)
+      if (!feature[k].trim()) return [1, `features-${i}-${k}`, `请完善亮点 ${i + 1}`];
+  }
   if (!e.talks.length) return [2, "talks", "请至少添加一个议程"];
-  if (e.talks.some((t: any) => t.starts < e.starts || t.ends > e.ends || t.ends <= t.starts))
+  if (e.talks.some((t: Exhibitor.MeetingTalk) => t.starts < e.starts || t.ends > e.ends || t.ends <= t.starts))
     return [2, "talks", "会议时间已改变，请调整议程时间范围"];
   if (new Date(e.starts) <= new Date()) return [0, "starts", "会议开始时间须晚于当前时间"];
   return null;
@@ -208,7 +245,8 @@ function validate() {
         el.classList.remove("flash");
         note.remove();
       }, 2800);
-      (el.querySelector("input,textarea") as HTMLElement | null)?.focus({ preventScroll: true });
+      const first = el.querySelector("input,textarea");
+      if (first instanceof HTMLElement) first.focus({ preventScroll: true });
     }
     ElMessage.warning(issue[2]);
   });
@@ -221,12 +259,12 @@ function preview() {
 }
 const { mutate: publishMeeting, isPending: isPublishing } = useMutation({
   mutationFn: () => exhibitorService.SaveMeeting(editor.value),
-  onSuccess: (r: any) => {
+  onSuccess: (r) => {
     deleteEditorDraft();
     router.push({ name: "exhibit-home", query: { new: String(r.id) } });
     ElMessage.success("会议已提交，等待管理员审核");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function publish() {
   if (!validate()) return;
@@ -235,14 +273,14 @@ function publish() {
 
 const releaseIssue = computed(() => (editor.value ? invalid() : null));
 const releaseSteps = computed(() => {
-  const e: any = editor.value;
+  const e = editor.value;
   if (!e) return [];
   return [
     ["基础信息", !!e.title && !!e.cover && !!e.poster],
-    ["会议详细信息", !!e.content && e.features.every((x: any) => x.title && x.body)],
+    ["会议详细信息", !!e.content && e.features.every((x: Exhibitor.MeetingFeature) => x.title && x.body)],
     ["会议议程", e.talks.length > 0],
     ["展商资料（选填）", true],
-  ].map(([label, ok]: any) => ({ label, ok }));
+  ].map(([label, ok]) => ({ label, ok }));
 });
 
 const modalTitle = computed(() => {
@@ -321,11 +359,11 @@ function closeModal() {
 
         <div v-else-if="step === 1" class="form-grid">
           <label class="wide" id="field-content">会议介绍 *<textarea v-model="editor.content"></textarea></label>
-          <div v-for="(_, i) in editor.features" :key="i" class="wide">
+          <div v-for="(feature, i) in editor.features" :key="i" class="wide">
             <h3 style="margin: 15px 0">亮点 0{{ Number(i) + 1 }}</h3>
             <div class="form-grid">
-              <label :id="'field-features-' + i + '-title'">亮点标题 *<input v-model="editor.features[i].title" /></label>
-              <label :id="'field-features-' + i + '-body'">亮点说明 *<input v-model="editor.features[i].body" /></label>
+              <label :id="'field-features-' + i + '-title'">亮点标题 *<input v-model="feature.title" /></label>
+              <label :id="'field-features-' + i + '-body'">亮点说明 *<input v-model="feature.body" /></label>
             </div>
           </div>
         </div>
@@ -343,8 +381,8 @@ function closeModal() {
                 <p>{{ t.starts ? dayjs(t.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ t.ends ? dayjs(t.ends).format("YYYY-MM-DD HH:mm") : "-" }}<br />{{ t.room }} · 嘉宾：{{ t.speaker }}<br />{{ t.tags }}</p>
               </div>
               <div class="actions">
-                <button @click="openTalkDialog(i)">修改</button>
-                <button class="danger" @click="removeTalk(i)">删除</button>
+                <button @click="openTalkDialog(Number(i))">修改</button>
+                <button class="danger" @click="removeTalk(Number(i))">删除</button>
               </div>
             </article>
             <div v-if="!editor.talks.length" class="empty">
@@ -356,7 +394,7 @@ function closeModal() {
 
         <template v-else-if="step === 3">
           <nav class="tabs material-tabs">
-            <button v-for="t in ['展商介绍', '会议资讯', '成果展示']" :key="t" :class="{ active: editCategory === t }" @click="editCategory = t">{{ t }} · {{ editor.materials.filter((m: any) => m.type === t).length }}</button>
+            <button v-for="t in ['展商介绍', '会议资讯', '成果展示']" :key="t" :class="{ active: editCategory === t }" @click="editCategory = t">{{ t }} · {{ editor.materials.filter((m: Exhibitor.MeetingMaterial) => m.type === t).length }}</button>
           </nav>
           <div class="row">
             <h3>{{ editCategory }}</h3>
@@ -371,12 +409,12 @@ function closeModal() {
                 <p>{{ m.product }} · {{ m.files.length }} 个附件</p>
               </div>
               <div class="actions">
-                <button @click="openMaterialDialog(i)">修改</button>
-                <button @click="removeMaterial(i)">删除</button>
+                <button @click="openMaterialDialog(Number(i))">修改</button>
+                <button @click="removeMaterial(Number(i))">删除</button>
               </div>
             </article>
           </template>
-          <div v-if="!editor.materials.some((m: any) => m.type === editCategory)" class="empty">该分类暂无资料，点击右侧按钮添加。</div>
+          <div v-if="!editor.materials.some((m: Exhibitor.MeetingMaterial) => m.type === editCategory)" class="empty">该分类暂无资料，点击右侧按钮添加。</div>
         </template>
 
         <div v-else-if="step === 4" class="release">

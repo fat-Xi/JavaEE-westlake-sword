@@ -3,7 +3,7 @@ import { BaseService } from "../../utils";
 
 export default class AiService<T> extends BaseService<T> {
   /** AI 助手可选会议列表。 */
-  Events(options?: T): Promise<Ai.AiRows> {
+  Events(options?: T): Promise<Ai.AiEvent[]> {
     return this.request(
       { url: this.genBaseURL("/ai/events"), method: "GET" },
       options
@@ -11,7 +11,7 @@ export default class AiService<T> extends BaseService<T> {
   }
 
   /** 语音服务状态。 */
-  VoiceStatus(options?: T): Promise<Ai.AiRows> {
+  VoiceStatus(options?: T): Promise<Ai.VoiceStatus> {
     return this.request(
       { url: this.genBaseURL("/ai/voice/status"), method: "GET" },
       options
@@ -19,7 +19,7 @@ export default class AiService<T> extends BaseService<T> {
   }
 
   /** 提问（返回答复与语音 replyId）。 */
-  Ask(req: Ai.AskRequest, options?: T): Promise<Ai.AiRows> {
+  Ask(req: Ai.AskRequest, options?: T): Promise<Ai.AskReply> {
     return this.request(
       { url: this.genBaseURL("/ai/ask"), method: "POST", data: req },
       options

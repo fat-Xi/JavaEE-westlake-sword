@@ -30,8 +30,7 @@ const { mutate: logout } = useMutation({
     resetSession();
     router.replace({ name: "login" });
   },
-  onError: (error: any) =>
-    ElMessage.error(error instanceof Error ? error.message : String(error)),
+  onError: (error: Error) => ElMessage.error(error.message),
 });
 
 const modules = [

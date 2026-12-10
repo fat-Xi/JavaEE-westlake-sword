@@ -4,9 +4,10 @@ import { useStoredUrlQuery } from "shared";
 import { useSession } from "../../composables/use-session";
 import { ref, computed, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
-import { EVENT_QUERY_KEY } from "api/query-key";
+import { AUTH_QUERY_KEY, EVENT_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
-import { eventService } from "../../api";
+import { authService, eventService } from "../../api";
+import type { event as Event } from "api/types";
 import EventCarousel from "../../components/EventCarousel.vue";
 const route = useRoute();
 const router = useRouter();
@@ -39,6 +40,10 @@ const { data: summaryData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.SUMMARY] as const,
   queryFn: () => eventService.EventsSummary(),
 });
+const { data: profileData } = useQuery({
+  queryKey: [AUTH_QUERY_KEY.PROFILE] as const,
+  queryFn: () => authService.QueryProfile(),
+});
 const names = [
   "西湖论剑 · 数字安全未来峰会",
   "AI 原生应用与可信计算论坛",
@@ -46,8 +51,10 @@ const names = [
   "行业交流会 · 报名待审核示例",
   "现场签到体验日 · 正在签到",
 ];
-const summary = computed(() => summaryData.value ?? {});
-const rows = computed<any[]>(() =>
+const summary = computed<Event.EventSummary>(
+  () => summaryData.value ?? { talks: 0, speakers: 0 },
+);
+const rows = computed(() =>
   [...(eventsData.value ?? [])].sort(
     (a, b) =>
       (names.includes(a.title) ? names.indexOf(a.title) : 99) -
@@ -56,7 +63,7 @@ const rows = computed<any[]>(() =>
 );
 const status = ref("全部"),
   sort = ref("推荐优先");
-function topic(row: any) {
+function topic(row: Event.Event) {
   if (row.meeting_type) return row.meeting_type;
   return row.title.includes("AI")
     ? "人工智能"
@@ -68,7 +75,7 @@ function topic(row: any) {
           ? "行业交流"
           : "数据安全";
 }
-function stage(row: any) {
+function stage(row: Event.Event) {
   const now = Date.now();
   return new Date(row.ends).getTime() <= now
     ? "已结束"
@@ -76,11 +83,11 @@ function stage(row: any) {
       ? "未开始"
       : "进行中";
 }
-function score(row: any) {
-  return ((user.value as any)?.tags || "")
+function score(row: Event.Event) {
+  return (profileData.value?.tags || "")
     .split(/[,，\s]+/)
     .filter(Boolean)
-    .filter((t: any) => (row.title + row.content).includes(t)).length;
+    .filter((t) => (row.title + row.content).includes(t)).length;
 }
 const filtered = computed(() => {
   const result = rows.value.filter(
@@ -91,14 +98,14 @@ const filtered = computed(() => {
       (status.value === "全部" || stage(r) === status.value),
   );
   if (sort.value === "热度最高")
-    result.sort((a, b) => b.views - a.views || a.id - b.id);
+    result.sort((a, b) => (b.views ?? 0) - (a.views ?? 0) || a.id - b.id);
   else if (sort.value === "时间最近")
     result.sort(
       (a, b) =>
         Math.abs(new Date(a.starts).getTime() - Date.now()) -
         Math.abs(new Date(b.starts).getTime() - Date.now()),
     );
-  else result.sort((a, b) => score(b) - score(a) || b.views - a.views);
+  else result.sort((a, b) => score(b) - score(a) || (b.views ?? 0) - (a.views ?? 0));
   return result;
 });
 // 仅重建列表播放入场动画，轮播与统计保持原位。
@@ -113,7 +120,7 @@ const listKey = computed(() =>
       <h1>下一次灵感，在这里发生。</h1>
       <p>你好，{{ user?.nick }}。开启你的参会之旅 ↗</p>
     </section>
-    <EventCarousel :slides="rows.slice(0, 3)" @open="(r: any) => open(r.id)" />
+    <EventCarousel :slides="rows.slice(0, 3)" @open="(r) => open(r.id)" />
     <div v-reveal class="discover-stats">
       <div>
         <strong>{{ String(rows.length).padStart(2, "0") }}</strong

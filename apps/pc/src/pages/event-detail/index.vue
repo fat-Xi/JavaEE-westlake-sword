@@ -6,6 +6,7 @@ import { useStoredUrlQuery } from "shared";
 import { ref, computed, nextTick, watch } from "vue";
 import { EVENT_QUERY_KEY } from "api/query-key";
 import { eventService, states } from "../../api";
+import type { event as Event } from "api/types";
 import { REFRESH_INTERVAL } from "../../constants/refresh-interval";
 import EventCarousel from "../../components/EventCarousel.vue";
 import CommunityPage from "./components/CommunityPage.vue";
@@ -20,48 +21,66 @@ const planRevision = ref(0);
 // 数据层：活动与报名态先行拉取，其余受限内容待审核通过后按需启用。
 const { data: eventData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.DETAIL, props.eventId] as const,
-  queryFn: () => eventService.EventDetail(props.eventId!),
+  queryFn: () => {
+    if (props.eventId == null) throw Error("缺少活动ID");
+    return eventService.EventDetail(props.eventId);
+  },
   enabled: () => !!props.eventId,
 });
-const event = computed<any>(() => eventData.value ?? null);
+const event = computed(() => eventData.value ?? null);
 const { data: joinsData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.JOINS] as const,
   queryFn: () => eventService.Joins(),
 });
-const join = computed<any>(
-  () => joinsData.value?.find((j: any) => j.event_id === props.eventId),
+const join = computed(() =>
+  joinsData.value?.find((j) => j.event_id === props.eventId),
 );
 const approved = computed(() => join.value?.status === "APPROVED");
 const { data: talksData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.TALKS, props.eventId] as const,
-  queryFn: () => eventService.EventTalks(props.eventId!),
+  queryFn: () => {
+    if (props.eventId == null) throw Error("缺少活动ID");
+    return eventService.EventTalks(props.eventId);
+  },
   enabled: () => approved.value,
 });
-const talks = computed<any[]>(() => talksData.value ?? []);
+const talks = computed(() => talksData.value ?? []);
 const { data: plansData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.PLANS, props.eventId] as const,
-  queryFn: () => eventService.EventPlans(props.eventId!),
+  queryFn: () => {
+    if (props.eventId == null) throw Error("缺少活动ID");
+    return eventService.EventPlans(props.eventId);
+  },
   enabled: () => approved.value,
 });
-const plans = computed<any[]>(() => plansData.value ?? []);
+const plans = computed(() => plansData.value ?? []);
 const { data: postsData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.POSTS, props.eventId] as const,
-  queryFn: () => eventService.EventPosts(props.eventId!),
+  queryFn: () => {
+    if (props.eventId == null) throw Error("缺少活动ID");
+    return eventService.EventPosts(props.eventId);
+  },
   enabled: () => approved.value,
 });
-const posts = computed<any[]>(() => postsData.value ?? []);
+const posts = computed(() => postsData.value ?? []);
 const { data: filesData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.FILES, props.eventId] as const,
-  queryFn: () => eventService.EventFiles(props.eventId!),
+  queryFn: () => {
+    if (props.eventId == null) throw Error("缺少活动ID");
+    return eventService.EventFiles(props.eventId);
+  },
   enabled: () => approved.value,
 });
-const files = computed<any[]>(() => filesData.value ?? []);
+const files = computed(() => filesData.value ?? []);
 const { data: questionsData, isFetching: isQuestionsFetching } = useQuery({
   queryKey: [EVENT_QUERY_KEY.QUESTIONS, props.eventId] as const,
-  queryFn: () => eventService.EventQuestions(props.eventId!),
+  queryFn: () => {
+    if (props.eventId == null) throw Error("缺少活动ID");
+    return eventService.EventQuestions(props.eventId);
+  },
   enabled: () => approved.value,
 });
-const questions = computed<any[]>(() => questionsData.value ?? []);
+const questions = computed(() => questionsData.value ?? []);
 // 详情页标签与展商内容筛选为页面内状态，由 walk 的 useStoredUrlQuery 管理并同步到地址栏。
 // post/talk/attendance/channel 为跨页定位/触发标记，同样由 urlQuery 统一管理。
 const { urlQuery } = useStoredUrlQuery<{
@@ -103,11 +122,11 @@ const meetingFeatures = computed(() => {
   }
 });
 // 保留浏览器原生滚动，避免滚轮拦截和定时锁定造成停顿。
-const mediaOpen = ref<any>(null),
-  postOpen = ref<any>(null);
+const mediaOpen = ref<number | null>(null),
+  postOpen = ref<number | null>(null);
 const questionTalk = ref(0);
 const questionFilter = ref("全部提问");
-const questionTalkFilter = ref("ALL");
+const questionTalkFilter = ref<string | number>("ALL");
 const questionState = ref("ALL");
 const questionSort = ref("hot");
 const visibleQuestions = computed(() => {
@@ -129,9 +148,9 @@ const visibleQuestions = computed(() => {
     : rows;
 });
 const ticketOpen = ref(false),
-  contentArea = ref<any>(null);
-const statusLabel = (s: any) => (states as Record<string, string>)[s];
-function meetingPosters(row: any) {
+  contentArea = ref<HTMLElement | null>(null);
+const statusLabel = (s: string) => states[s];
+function meetingPosters(row: Event.Event) {
   try {
     const images = JSON.parse(row.posters || "[]");
     if (Array.isArray(images) && images.length) return images;
@@ -190,17 +209,19 @@ watch(tab, async () => {
   await nextTick();
   contentArea.value?.scrollIntoView({ behavior: "smooth", block: "start" });
 });
-function showContent(slide: any) {
+function showContent(slide: { target?: string }) {
   tab.value = slide.target || "intro";
   contentArea.value?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 const { mutate: askQuestion, isPending: isQuestionPending } = useMutation({
-  mutationFn: () =>
-    eventService.CreateQuestion({
-      eventId: props.eventId!,
+  mutationFn: () => {
+    if (props.eventId == null) throw Error("缺少活动ID");
+    return eventService.CreateQuestion({
+      eventId: props.eventId,
       body: question.value.trim(),
       talkId: questionTalk.value || null,
-    }),
+    });
+  },
   onSuccess: () => {
     question.value = "";
     questionFilter.value = "我的提问";
@@ -209,7 +230,7 @@ const { mutate: askQuestion, isPending: isQuestionPending } = useMutation({
     queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.QUESTIONS, props.eventId] });
     ElMessage.success("问题已提交，审核通过后展示");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function submitQuestion() {
   if (!question.value.trim() || stage(event.value) === "已结束") return;
@@ -221,13 +242,17 @@ function reloadQuestions() {
 // 直播开关与回放地址定期刷新，观众无需手动刷新页面。
 const { data: mediaData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.MEDIA, props.eventId] as const,
-  queryFn: () => eventService.EventMedia(props.eventId!),
+  queryFn: () => {
+    if (props.eventId == null) throw Error("缺少活动ID");
+    return eventService.EventMedia(props.eventId);
+  },
   enabled: () => !!props.eventId && approved.value,
   staleTime: REFRESH_INTERVAL,
   refetchInterval: REFRESH_INTERVAL,
 });
-const media = computed<any[]>(() => mediaData.value ?? []);
-const stage = (row: any) => {
+const media = computed(() => mediaData.value ?? []);
+const stage = (row: { starts: string; ends: string } | null | undefined) => {
+  if (!row) return "未开始";
   const now = Date.now();
   return now < new Date(row.starts).getTime()
     ? "未开始"
@@ -236,15 +261,17 @@ const stage = (row: any) => {
       : "正在进行";
 };
 const { mutate: joinEvent, isPending: isJoinPending } = useMutation({
-  mutationFn: () =>
-    eventService.JoinEvent(props.eventId!, {
+  mutationFn: () => {
+    if (props.eventId == null) throw Error("缺少活动ID");
+    return eventService.JoinEvent(props.eventId, {
       channel: urlQuery.value.channel === "share" ? "share" : "direct",
-    }),
+    });
+  },
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.JOINS] });
     ElMessage.success("操作成功");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 const { mutate: togglePlan, isPending: isPlanPending } = useMutation({
   mutationFn: ({ talkId, method }: { talkId: number; method: "POST" | "DELETE" }) =>
@@ -254,7 +281,7 @@ const { mutate: togglePlan, isPending: isPlanPending } = useMutation({
     planRevision.value++;
     ElMessage.success("操作成功");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 // 活动与报名态就绪后，执行一次性的 tab 校正与深链定位。
 let initialized = false;
@@ -310,7 +337,7 @@ watch([talksData, postsData, questionsData], async () => {
           class="primary"
           :disabled="
             isJoinPending ||
-            ['PENDING', 'APPROVED'].includes(join?.status) ||
+            ['PENDING', 'APPROVED'].includes(join?.status ?? '') ||
             stage(event) === '已结束'
           "
           @click="joinEvent()"

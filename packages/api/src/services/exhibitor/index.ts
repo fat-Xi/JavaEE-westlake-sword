@@ -4,7 +4,7 @@ import { BaseService } from "../../utils";
 
 export default class ExhibitorService<T> extends BaseService<T> {
   /** 展商会议列表。 */
-  Meetings(options?: T): Promise<Exhibitor.ExhibitorRows> {
+  Meetings(options?: T): Promise<Exhibitor.MeetingView[]> {
     return this.request(
       { url: this.genBaseURL("/exhibitor/meetings"), method: "GET" },
       options
@@ -12,7 +12,7 @@ export default class ExhibitorService<T> extends BaseService<T> {
   }
 
   /** 新增/更新展商会议（提交审核）。 */
-  SaveMeeting(req: Exhibitor.MeetingSaveRequest, options?: T): Promise<Exhibitor.ExhibitorRows> {
+  SaveMeeting(req: Exhibitor.MeetingSaveRequest, options?: T): Promise<Exhibitor.SaveMeetingResult> {
     return this.request(
       { url: this.genBaseURL("/exhibitor/meetings"), method: "POST", data: req },
       options
@@ -80,7 +80,7 @@ export default class ExhibitorService<T> extends BaseService<T> {
   }
 
   /** 展商助手问答。 */
-  Ai(req: Ai.ExhibitorAiRequest, options?: T): Promise<Ai.AiRows> {
+  Ai(req: Ai.ExhibitorAiRequest, options?: T): Promise<Ai.ExhibitorAiReply> {
     return this.request(
       { url: this.genBaseURL("/exhibitor/ai"), method: "POST", data: req },
       options

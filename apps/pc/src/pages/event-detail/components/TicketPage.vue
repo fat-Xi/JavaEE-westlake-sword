@@ -1,22 +1,29 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
-import QRCode from "qrcode";
+import VueQrcode from "@chenfengyuan/vue-qrcode";
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import { EVENT_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
 import { eventService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
+import type { event as Event } from "api/types";
 const props = defineProps({ meetingId: Number });
 // 报名列表首拉（不轮询），供会议下拉选择。
 const { data: joinsData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.MY_JOINS] as const,
   queryFn: async () =>
-    (await eventService.Joins()).filter((j: any) => j.status === "APPROVED"),
+    (await eventService.Joins()).filter((j) => j.status === "APPROVED"),
   staleTime: Infinity,
 });
-const events = computed<any[]>(() => joinsData.value ?? []);
+const events = computed<Event.JoinRow[]>(() => joinsData.value ?? []);
 const eventId = ref(0);
+const legacyChecked = computed(() => {
+  const e = events.value.find((item) => item.event_id === eventId.value);
+  const t = e?.legacy_checked;
+  return t ? dayjs(t).format("YYYY-MM-DD HH:mm") : null;
+});
 const qr = ref("");
+const qrDownloadUrl = ref("");
 const token = ref("");
 // 选中会议的签到议程：15s 轮询，eventId 变化自动重拉。
 const { data: attendanceData } = useQuery({
@@ -26,7 +33,7 @@ const { data: attendanceData } = useQuery({
   staleTime: REFRESH_INTERVAL,
   refetchInterval: REFRESH_INTERVAL,
 });
-const rows = computed<any[]>(() => attendanceData.value ?? []);
+const rows = computed<Event.AttendanceRow[]>(() => attendanceData.value ?? []);
 // 报名列表就绪后确定默认会议。
 watch(
   events,
@@ -55,7 +62,7 @@ watch(
     autoTicket = true;
     if (
       list.some(
-        (r: any) =>
+        (r) =>
           !r.checked &&
           r.enabled &&
           new Date(r.starts) <= new Date() &&
@@ -68,18 +75,17 @@ watch(
 );
 const { mutate: fetchTicket, isPending: isTicketPending } = useMutation({
   mutationFn: () => eventService.Ticket(eventId.value),
-  onSuccess: async (t: any) => {
+  onSuccess: (t) => {
     token.value = t.token;
-    qr.value = await (QRCode as any).toDataURL(t.token, {
-      width: 480,
-      margin: 4,
-      errorCorrectionLevel: "H",
-    });
+    qr.value = t.token;
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function ticket() {
   fetchTicket();
+}
+function onQrReady(canvas: HTMLCanvasElement) {
+  qrDownloadUrl.value = canvas.toDataURL();
 }
 </script>
 <template>
@@ -98,14 +104,8 @@ function ticket() {
     <p v-if="!events.length" class="empty">
       暂无审核通过的报名，暂不能使用签到服务。
     </p>
-    <p
-      v-if="events.find((e) => e.event_id === eventId)?.legacy_checked"
-      class="status-ok"
-    >
-      ✓ 历史会议已签到 ·
-      {{
-        events.find((e) => e.event_id === eventId).legacy_checked ? dayjs(events.find((e) => e.event_id === eventId).legacy_checked).format("YYYY-MM-DD HH:mm") : "-"
-      }}。这是旧版会议签到，不代表各议程已签到。
+    <p v-if="legacyChecked" class="status-ok">
+      ✓ 历史会议已签到 · {{ legacyChecked }}。这是旧版会议签到，不代表各议程已签到。
     </p>
     <div v-for="row in rows" :key="row.id" class="section-block">
       <h2>{{ row.title }}</h2>
@@ -140,11 +140,16 @@ function ticket() {
     </div>
     <p v-if="eventId && !rows.length">管理员尚未发布该会议的签到活动。</p>
     <div v-if="qr" class="section-block">
-      <img :src="qr" class="qr-image" alt="个人签到凭证" />
+      <VueQrcode
+        :value="qr"
+        :options="{ width: 480, margin: 4, errorCorrectionLevel: 'H' }"
+        class="qr-image"
+        @ready="onQrReady"
+      />
       <p>
         这是个人身份凭证，工作人员选择对应议程后核销。请勿与管理员的签到入口二维码混淆。
       </p>
-      <a :href="qr" download="个人签到码.png">下载个人签到码图片</a>
+      <a :href="qrDownloadUrl" download="个人签到码.png">下载个人签到码图片</a>
       <details>
         <summary>备用票据</summary>
         <code>{{ token }}</code>

@@ -1,7 +1,11 @@
 import { useLRURecord } from "../../../composables/use-lru-record";
+import type { exhibitor as Exhibitor } from "api/types";
+
+/** 展商会议编辑器草稿：会议视图的可编辑形态，仅 id 在新建时为空。 */
+export type MeetingDraft = Omit<Exhibitor.MeetingView, "id"> & { id: number | null };
 
 /** 展商会议编辑器的初始草稿结构 */
-export function blankMeeting() {
+export function blankMeeting(): MeetingDraft {
   return {
     id: null,
     status: "预览",
@@ -23,21 +27,26 @@ export function blankMeeting() {
     ],
     talks: [],
     materials: [],
+    eventId: null,
+    reason: null,
     checks: [],
     polls: [],
+    pollDesigns: [],
     questions: [],
+    comments: [],
+    signatures: [],
     log: [],
   };
 }
 
-/** 会议草稿深拷贝（与原单例 clone 行为一致） */
-export function cloneMeeting(x: any) {
-  return JSON.parse(JSON.stringify(x));
+/** 会议对象深拷贝 */
+export function cloneMeeting<T>(x: T): T {
+  return JSON.parse(JSON.stringify(x)) as T;
 }
 
 /** 会议编辑器草稿：跨 editor / detail（预览）两页共享同一份响应式草稿 */
 export function useEditorDraft() {
-  const { LRURecordRef, storeLRURecord, deleteLRURecord } = useLRURecord<any>(
+  const { LRURecordRef, storeLRURecord, deleteLRURecord } = useLRURecord<MeetingDraft>(
     "exhibitorEditor",
     "draft",
     blankMeeting(),

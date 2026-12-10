@@ -5,20 +5,24 @@ import { EVENT_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
 import { eventService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
+import type { event as Event } from "api/types";
 const emit = defineEmits(["loaded"]);
 const props = defineProps({ eventId: Number });
 const queryClient = useQueryClient();
 const { data: surveysData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.SURVEYS, props.eventId] as const,
-  queryFn: () => eventService.EventSurveys(props.eventId!),
+  queryFn: () => {
+    if (props.eventId == null) throw Error("缺少活动ID");
+    return eventService.EventSurveys(props.eventId);
+  },
   enabled: () => !!props.eventId,
   staleTime: REFRESH_INTERVAL,
   refetchInterval: REFRESH_INTERVAL,
 });
-const surveys = computed<any[]>(() => surveysData.value ?? []);
-const answers = ref<any>({});
+const surveys = computed<Event.SurveyRow[]>(() => surveysData.value ?? []);
+const answers = ref<Record<number, number[][]>>({});
 const error = ref("");
-function state(v: any) {
+function state(v: Event.SurveyRow) {
   const now = Date.now();
   return now >= new Date(v.ends).getTime()
     ? "已结束"
@@ -33,21 +37,28 @@ watch(surveys, (list) => {
   for (const v of list)
     if (!answers.value[v.id]) answers.value[v.id] = v.questions.map(() => []);
 });
-function pick(v: any, i: any, j: any, checked: any) {
-  const q = v.questions[i],
-    a = answers.value[v.id][i];
-  if (q.type === "SINGLE") answers.value[v.id][i] = [j];
+function checkedOf(e: Event): boolean {
+  const t = e.target;
+  return t instanceof HTMLInputElement && t.checked;
+}
+function pick(v: Event.SurveyRow, i: number, j: number, checked: boolean) {
+  const q = v.questions[i];
+  const slot = answers.value[v.id];
+  if (!q || !slot) return;
+  const a = slot[i];
+  if (!a) return;
+  if (q.type === "SINGLE") slot[i] = [j];
   else if (checked) {
     if (a.length >= q.max) {
       error.value = `第${i + 1}题至多选择${q.max}项`;
       return;
     }
     a.push(j);
-  } else answers.value[v.id][i] = a.filter((x: any) => x !== j);
+  } else slot[i] = a.filter((x) => x !== j);
   error.value = "";
 }
 const { mutate: submitSurvey, isPending: isSubmitting } = useMutation({
-  mutationFn: ({ v, a }: { v: any; a: any }) =>
+  mutationFn: ({ v, a }: { v: Event.SurveyRow; a: number[][] }) =>
     eventService.VoteSurvey(v.id, { answers: a }),
   onSuccess: () => {
     queryClient.invalidateQueries({
@@ -55,14 +66,16 @@ const { mutate: submitSurvey, isPending: isSubmitting } = useMutation({
     });
     ElMessage.success("问卷提交成功");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function submit(v: any) {
+function submit(v: Event.SurveyRow) {
   error.value = "";
   const a = answers.value[v.id];
+  if (!a) return;
   for (let i = 0; i < v.questions.length; i++) {
-    const q = v.questions[i],
-      n = a[i].length;
+    const q = v.questions[i];
+    if (!q) continue;
+    const n = a[i]?.length ?? 0;
     if ((q.required && n === 0) || (n > 0 && (n < q.min || n > q.max))) {
       error.value = `第${i + 1}题${q.required ? "必填，" : ""}作答时需选择${q.min}至${q.max}项`;
       return;
@@ -96,7 +109,7 @@ function submit(v: any) {
             :name="`survey-${v.id}-${i}`"
             :checked="
               v.submitted
-                ? q.choice.includes(j)
+                ? q.choice?.includes(j)
                 : answers[v.id]?.[i]?.includes(j)
             "
             :disabled="
@@ -104,13 +117,13 @@ function submit(v: any) {
               v.submitted ||
               state(v) !== '进行中' ||
               (q.type === 'MULTI' &&
-                answers[v.id]?.[i]?.length >= q.max &&
+                (answers[v.id]?.[i]?.length ?? 0) >= q.max &&
                 !answers[v.id]?.[i]?.includes(j))
             "
-            @change="pick(v, i, j, ($event.target as HTMLInputElement).checked)"
+            @change="pick(v, i, j, checkedOf($event))"
           /><span>{{ String.fromCharCode(65 + Number(j)) }}. {{ option }}</span
           ><template v-if="v.submitted || state(v) === '已结束'"
-            ><strong>{{ q.totals[j] }} 票</strong></template
+            ><strong>{{ q.totals?.[j] ?? 0 }} 票</strong></template
           ></label
         >
       </article>

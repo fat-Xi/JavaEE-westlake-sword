@@ -32,7 +32,7 @@ const { mutate: registerUser, isPending: isRegistering } = useMutation({
     mode.value = "login";
     ElMessage.success("注册成功，请登录个人主页等待管理员审核身份。");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 const { mutate: loginUser, isPending: isLoggingIn } = useMutation({
   mutationFn: () => authService.Login(form.value),
@@ -46,7 +46,7 @@ const { mutate: loginUser, isPending: isLoggingIn } = useMutation({
       router.push(homeRoute());
     }
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function login() {
   if (mode.value === "register") registerUser();

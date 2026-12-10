@@ -129,3 +129,5 @@ export function createSpeechPlayer() {
     },
   };
 }
+
+export type SpeechPlayer = ReturnType<typeof createSpeechPlayer>;

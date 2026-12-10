@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { EVENT_QUERY_KEY, USER_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
 import { eventService, userService, states } from "../../../api";
+import type { event as Event, user as User } from "api/types";
 import ThumbIcon from "./ThumbIcon.vue";
 const props = defineProps<{
   meetingId?: number;
@@ -14,13 +15,16 @@ const props = defineProps<{
 const { user } = useSession();
 const queryClient = useQueryClient();
 const focusPost = ref<number | null>(props.post ?? null);
-const feed = ref<any>(null);
-const flashId = ref<any>(null);
-let flashTimer: any;
+const feed = ref<HTMLElement | null>(null);
+const flashId = ref<number | null>(null);
+let flashTimer: ReturnType<typeof setTimeout> | undefined;
 let disposed = false;
 const { data: postsData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.POSTS, props.meetingId] as const,
-  queryFn: () => eventService.EventPosts(props.meetingId!),
+  queryFn: () => {
+    if (props.meetingId == null) throw Error("缺少会议ID");
+    return eventService.EventPosts(props.meetingId);
+  },
 });
 const { data: mineData } = useQuery({
   queryKey: [USER_QUERY_KEY.POSTS_MINE] as const,
@@ -28,20 +32,23 @@ const { data: mineData } = useQuery({
 });
 const { data: talksData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.TALKS, props.meetingId] as const,
-  queryFn: () => eventService.EventTalks(props.meetingId!),
+  queryFn: () => {
+    if (props.meetingId == null) throw Error("缺少会议ID");
+    return eventService.EventTalks(props.meetingId);
+  },
 });
-const posts = computed<any[]>(() => postsData.value ?? []);
-const mine = computed<any[]>(() => mineData.value ?? []);
-const talks = computed<any[]>(() => talksData.value ?? []);
+const posts = computed<Event.EventPostRow[]>(() => postsData.value ?? []);
+const mine = computed<User.PostMineRow[]>(() => mineData.value ?? []);
+const talks = computed<Event.Talk[]>(() => talksData.value ?? []);
 const body = ref(""),
-  tags = ref<any[]>([]),
+  tags = ref<string[]>([]),
   rating = ref(""),
   anonymous = ref(false),
   font = ref("sans"),
-  replyTarget = ref<any>(null),
+  replyTarget = ref<number | null>(null),
   replyBody = ref("");
 const reportOpen = ref(false);
-const reportTarget = ref<any>(null);
+const reportTarget = ref<number | null>(null);
 const reportReason = ref("");
 const reportError = ref("");
 const wall = computed(() => props.type === "WALL");
@@ -49,8 +56,11 @@ const publicRows = computed(() =>
   posts.value.filter((p) => p.kind === props.type),
 );
 const commentsById = computed(
-  () => new Map(publicRows.value.map((p) => [p.id, p])),
+  () => new Map(publicRows.value.map((p) => [p.id, p] as const)),
 );
+function parentOf(replyToId: number | null | undefined) {
+  return replyToId == null ? undefined : commentsById.value.get(replyToId);
+}
 const feedRows = computed(() => {
   if (wall.value) return publicRows.value;
   const roots = new Map();
@@ -70,7 +80,7 @@ const feedRows = computed(() => {
 const reactions = [
   { value: "LIKE", label: "点赞", count: "likes" },
   { value: "DISLIKE", label: "点踩", count: "dislikes" },
-];
+] as const;
 const privateRows = computed(() =>
   mine.value.filter(
     (p) =>
@@ -91,11 +101,11 @@ async function locatePost() {
   if (!target) return;
   // 等栏目入场动画结束再测量，避免 transform 使坐标发生偏移。
   const animations = [];
-  for (let node = feed.value; node; node = node.parentElement) {
+  for (let node: HTMLElement | null = feed.value; node; node = node.parentElement) {
     animations.push(
       ...node
         .getAnimations()
-        .filter((a: any) => a.effect?.getTiming().iterations !== Infinity),
+        .filter((a) => a.effect?.getTiming().iterations !== Infinity),
     );
   }
   await Promise.allSettled(animations.map((a) => a.finished));
@@ -113,9 +123,10 @@ async function locatePost() {
   // 同时定位外层页面，给顶部固定导航和会议栏目留出空间。
   const nav = document.querySelector(".meeting-nav");
   const navStyle = nav && getComputedStyle(nav);
-  const offset = nav
-    ? (parseFloat(navStyle?.top ?? "0") || 0) + (nav as HTMLElement).offsetHeight + 16
-    : 100;
+  const offset =
+    nav instanceof HTMLElement
+      ? (parseFloat(navStyle?.top ?? "0") || 0) + nav.offsetHeight + 16
+      : 100;
   window.scrollTo({
     top: window.scrollY + feed.value.getBoundingClientRect().top - offset,
     behavior: "instant",
@@ -137,20 +148,20 @@ onBeforeUnmount(() => {
   clearTimeout(flashTimer);
 });
 
-function toggleTag(tag: any) {
+function toggleTag(tag: string) {
   tags.value = tags.value.includes(tag)
     ? tags.value.filter((t) => t !== tag)
     : [...tags.value, tag];
 }
 const { mutate: removePost, isPending: isRemoving } = useMutation({
-  mutationFn: (p: any) => userService.DeleteCommunity(p.id),
+  mutationFn: (p: Event.EventPostRow) => userService.DeleteCommunity(p.id),
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.POSTS, props.meetingId] });
     queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.POSTS_MINE] });
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-async function remove(p: any) {
+async function remove(p: Event.EventPostRow) {
   try {
     await ElMessageBox.confirm(
       wall.value ? "删除这条签名？" : "删除这条评论及它下面的所有回复？",
@@ -162,15 +173,17 @@ async function remove(p: any) {
   removePost(p);
 }
 const { mutate: publishPost, isPending: isSending } = useMutation({
-  mutationFn: () =>
-    userService.CreateCommunity({
-      eventId: props.meetingId!,
-      kind: props.type!,
+  mutationFn: () => {
+    if (props.meetingId == null || props.type == null) throw Error("缺少会议或内容类型");
+    return userService.CreateCommunity({
+      eventId: props.meetingId,
+      kind: props.type,
       body: body.value.trim(),
       tags: [...tags.value, rating.value].filter(Boolean).join(" · "),
       anonymous: anonymous.value,
       font: font.value,
-    }),
+    });
+  },
   onSuccess: () => {
     body.value = "";
     tags.value = [];
@@ -181,72 +194,77 @@ const { mutate: publishPost, isPending: isSending } = useMutation({
       wall.value ? "签名已提交，审核通过后公开。" : "评论已发布",
     );
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function send() {
   if (!body.value.trim()) return;
   publishPost();
 }
 const { mutate: reactPost, isPending: isReacting } = useMutation({
-  mutationFn: ({ p, value }: { p: any; value: any }) =>
+  mutationFn: ({ p, value }: { p: Event.EventPostRow; value: string }) =>
     userService.CommunityReaction(p.id, {
       value: p.reaction === value ? "NONE" : value,
     }),
   onSuccess: () =>
     queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.POSTS, props.meetingId] }),
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function react(p: any, value: any) {
+function react(p: Event.EventPostRow, value: string) {
   reactPost({ p, value });
 }
 function closeReply() {
   replyTarget.value = null;
   replyBody.value = "";
 }
-async function openReply(p: any) {
+async function openReply(p: Event.EventPostRow) {
   if (replyTarget.value !== p.id) replyBody.value = "";
   replyTarget.value = p.id;
   await nextTick();
-  feed.value?.querySelector(".comment-reply textarea")?.focus();
+  feed.value?.querySelector<HTMLTextAreaElement>(".comment-reply textarea")?.focus();
 }
 const { mutate: replyPost, isPending: isReplying } = useMutation({
-  mutationFn: (p: any) =>
-    userService.CreateCommunity({
-      eventId: props.meetingId!,
+  mutationFn: (p: Event.EventPostRow) => {
+    if (props.meetingId == null) throw Error("缺少会议ID");
+    return userService.CreateCommunity({
+      eventId: props.meetingId,
       kind: "COMMENT",
       body: replyBody.value.trim(),
       replyTo: p.id,
-    }),
+    });
+  },
   onSuccess: () => {
     closeReply();
     queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.POSTS, props.meetingId] });
     queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.POSTS_MINE] });
     ElMessage.success("回复已发布");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function sendReply(p: any) {
+function sendReply(p: Event.EventPostRow) {
   const content = replyBody.value.trim();
   if (!content || isReplying.value) return;
   replyPost(p);
 }
-function openReport(p: any) {
+function openReport(p: Event.EventPostRow) {
   reportTarget.value = p.id;
   reportReason.value = "";
   reportError.value = "";
   reportOpen.value = true;
 }
 const { mutate: submitReport, isPending: isReporting } = useMutation({
-  mutationFn: () =>
-    userService.ReportCommunity(reportTarget.value, {
+  mutationFn: () => {
+    const id = reportTarget.value;
+    if (id == null) throw new Error("未选择举报对象");
+    return userService.ReportCommunity(id, {
       reason: reportReason.value.trim(),
-    }),
+    });
+  },
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.POSTS, props.meetingId] });
     reportOpen.value = false;
     ElMessage.success("举报已提交，管理员将在审核后处理。");
   },
-  onError: (e: any) => {
+  onError: (e: Error) => {
     reportError.value = e.message;
   },
 });
@@ -292,7 +310,7 @@ watch(
           class="comment-card"
           :class="{
             'record-flash': flashId === p.id,
-            'comment-reply-card': !wall && commentsById.has(p.reply_to_id),
+            'comment-reply-card': !wall && parentOf(p.reply_to_id) != null,
           }"
         >
           <img
@@ -314,11 +332,10 @@ watch(
               v-if="p.reply_to_id || p.title === '评论回复'"
               class="reply-context"
             >
-              <template v-if="commentsById.has(p.reply_to_id)">
+              <template v-if="parentOf(p.reply_to_id)">
                 回复
                 {{
-                  commentsById.get(p.reply_to_id).nick ||
-                  commentsById.get(p.reply_to_id).name
+                  parentOf(p.reply_to_id)?.nick || parentOf(p.reply_to_id)?.name
                 }}
               </template>
               <template v-else>原评论已不可见</template>
@@ -405,7 +422,7 @@ watch(
           <p :class="'font-' + p.font">{{ p.body }}</p>
           <small>
             {{ p.reply_to_id || p.title === "评论回复" ? "回复 · " : ""
-            }}{{ (states as any)[p.status] }} ·
+            }}{{ states[p.status] }} ·
             {{ p.reason || "审核后展示" }}
           </small>
         </article>

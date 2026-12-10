@@ -6,6 +6,7 @@ import { computed, ref, watch } from "vue";
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import { badgeClass, fmt, normalizeAdminData, REVIEW_LABELS } from "../utils";
+import type { AdminItemView } from "../utils";
 
 const questionStates = [
   ["ALL", "全部处理状态"],
@@ -36,17 +37,17 @@ const qaStateFilter = ref("ALL");
 const reviewChoices = computed(() => {
   const ids = new Set(
     data.value.items
-      .filter((i: any) => i.kind === "qa")
-      .map((i: any) => i.event),
+      .filter((i) => i.kind === "qa")
+      .map((i) => i.event),
   );
-  return data.value.meetings.filter((m: any) => ids.has(m.id));
+  return data.value.meetings.filter((m) => ids.has(m.id));
 });
 
 const questionTalks = computed(() =>
-  data.value.talks.filter((talk: any) => String(talk.event) === meetingId.value),
+  data.value.talks.filter((talk) => String(talk.event) === meetingId.value),
 );
 
-function matchesQuestionFilter(item: any) {
+function matchesQuestionFilter(item: AdminItemView) {
   if (item.source !== "question")
     return qaTalkFilter.value === "ALL" && qaStateFilter.value === "ALL";
   if (qaTalkFilter.value !== "ALL" && String(item.talk || 0) !== qaTalkFilter.value)
@@ -63,7 +64,7 @@ function matchesQuestionFilter(item: any) {
 
 const reviewRows = computed(() =>
   data.value.items.filter(
-    (i: any) =>
+    (i) =>
       i.kind === "qa" &&
       String(i.event) === meetingId.value &&
       (tab.value === "全部" || i.status === tab.value) &&
@@ -78,26 +79,26 @@ function onMeetingChange() {
 
 // 数据刷新后清理失效的筛选状态，避免指向不存在的会议/议程。
 watch(data, () => {
-  if (!reviewChoices.value.some((m: any) => String(m.id) === meetingId.value)) meetingId.value = "";
+  if (!reviewChoices.value.some((m) => String(m.id) === meetingId.value)) meetingId.value = "";
   if (
     qaTalkFilter.value !== "ALL" &&
     qaTalkFilter.value !== "0" &&
     !data.value.talks.some(
-      (talk: any) => String(talk.id) === qaTalkFilter.value && String(talk.event) === meetingId.value,
+      (talk) => String(talk.id) === qaTalkFilter.value && String(talk.event) === meetingId.value,
     )
   )
     qaTalkFilter.value = "ALL";
 });
 
 const { mutateAsync: reviewAsync } = useMutation({
-  mutationFn: (vars: { item: any; pass: boolean; reason: string }) => {
+  mutationFn: (vars: { item: AdminItemView; pass: boolean; reason: string }) => {
     if (vars.item.source === "interaction")
       return adminService.ReviewInteraction(vars.item.sourceId, { pass: vars.pass, reason: vars.reason });
     if (vars.item.source === "question")
       return adminService.ReviewQuestion(vars.item.sourceId, { pass: vars.pass, reason: vars.reason });
     return adminService.ReviewPost(vars.item.sourceId, { pass: vars.pass, reason: vars.reason });
   },
-  onSuccess: async (_: void, vars: { item: any; pass: boolean; reason: string }) => {
+  onSuccess: async (_: void, vars: { item: AdminItemView; pass: boolean; reason: string }) => {
     await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
     ElMessage.success(vars.pass ? "审核通过，已发送通知" : "已驳回并通知申请人");
   },
@@ -105,7 +106,7 @@ const { mutateAsync: reviewAsync } = useMutation({
 });
 
 async function reviewItem(id: string | number, pass: boolean, reason = ""): Promise<boolean> {
-  const item = data.value.items.find((i: any) => i.id === id);
+  const item = data.value.items.find((i) => i.id === id);
   if (!item) {
     ElMessage.error("申请已改变，请刷新");
     return false;
@@ -151,7 +152,7 @@ const { mutate: manageQuestionMutation } = useMutation({
 });
 
 function manageQuestion(id: string | number, action: "featured" | "closed") {
-  const question = data.value.items.find((item: any) => item.id === id && item.source === "question");
+  const question = data.value.items.find((item) => item.id === id && item.source === "question");
   if (!question) return;
   manageQuestionMutation({ sourceId: question.sourceId, action, enabled: !question[action] });
 }
@@ -178,7 +179,7 @@ function manageQuestion(id: string | number, action: "featured" | "closed") {
         <select v-model="meetingId" class="select-meeting" aria-label="选择会议" @change="onMeetingChange">
           <option value="">请选择会议</option>
           <option v-for="m in reviewChoices" :key="m.id" :value="String(m.id)">
-            {{ m.title }} · {{ data.items.filter((i: any) => i.event === m.id && i.kind === "qa" && i.status === "待审核").length }} 条待审核
+            {{ m.title }} · {{ data.items.filter((i) => i.event === m.id && i.kind === "qa" && i.status === "待审核").length }} 条待审核
           </option>
         </select>
         <div v-if="meetingId" class="tabs">
@@ -239,7 +240,7 @@ function manageQuestion(id: string | number, action: "featured" | "closed") {
               <span class="badge" :class="badgeClass(i.status)">{{ i.status }}</span>
             </div>
             <p v-if="i.talk" class="muted">
-              议程：{{ data.talks.find((t: any) => t.id === i.talk)?.title }}
+              议程：{{ data.talks.find((t) => t.id === i.talk)?.title }}
             </p>
             <p v-if="i.question" class="note">原问题：{{ i.question }}</p>
             <h3>{{ i.body }}</h3>

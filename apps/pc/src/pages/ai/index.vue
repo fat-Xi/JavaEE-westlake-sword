@@ -9,31 +9,43 @@ import {
   nextTick,
 } from "vue";
 import { aiService } from "../../api";
+import type { ai as Ai } from "api/types";
 import AiVoiceInput from "./components/AiVoiceInput.vue";
-import { createSpeechPlayer, readSpeech } from "../../voice/playback";
+import {
+  createSpeechPlayer,
+  readSpeech,
+  type SpeechPlayer,
+} from "../../voice/playback";
 const { user } = useSession();
+type HistoryItem = Ai.AskReply & {
+  question: string;
+  scope: string;
+  scopeId: number | null;
+  shown: string;
+  typing: boolean;
+};
 const platformScope = "全平台参会服务";
-const chat = ref<any>(null),
-  pendingQuestion = ref<any>(null);
+const chat = ref<HTMLElement | null>(null);
+const pendingQuestion = ref<{ text: string; scope: string } | null>(null);
 async function scrollChat() {
   await nextTick();
   if (chat.value) chat.value.scrollTop = chat.value.scrollHeight;
 }
-const events = ref<any[]>([]),
+const events = ref<Ai.AiEvent[]>([]),
   selected = ref(0),
   initialized = ref(false),
   question = ref(""),
-  history = ref<any[]>([]);
+  history = ref<HistoryItem[]>([]);
 const loading = ref(true),
   asking = ref(false),
   error = ref("");
-const voice = ref<any>({}),
-  voiceInput = ref<any>(null),
-  voiceFeedback = ref<any>(null),
-  synthesizing = ref(""),
-  playing = ref<any>(null),
-  liveSpeech = ref<any>(null),
-  speechError = ref<any>(null);
+const voice = ref<{ synthesize?: boolean; transcribe?: boolean }>({});
+const voiceInput = ref<InstanceType<typeof AiVoiceInput> | null>(null);
+const voiceFeedback = ref<{ message: string; error?: boolean } | null>(null);
+const synthesizing = ref("");
+const playing = ref<{ id: string; paused: boolean } | null>(null);
+const liveSpeech = ref<{ id: string; paused: boolean } | null>(null);
+const speechError = ref<{ id: string; message: string } | null>(null);
 const playback = computed(() => liveSpeech.value ?? playing.value);
 const voiceBusy = computed(
   () => !!voiceFeedback.value && !voiceFeedback.value.error,
@@ -50,8 +62,10 @@ const inputNotice = computed(() => {
     ? "识别文字超过 500 字，请删减后发送。"
     : "";
 });
-const audioUrls = new Map();
-let speechRequest: any, player: any, livePlayer: any;
+const audioUrls = new Map<string, string>();
+let speechRequest: AbortController | null = null;
+let player: HTMLAudioElement | null = null;
+let livePlayer: SpeechPlayer | null = null;
 const defaults = [
   "推荐适合我的议程",
   "总结会议亮点",
@@ -62,17 +76,18 @@ const examples = ref([...defaults]);
 watch(selected, () => {
   examples.value = [...defaults];
 });
-const modes = {
+const modes: Record<string, string> = {
   model: "AI 回答",
   platform: "参会助手",
   faq: "资料检索结果",
   refused: "暂无法回答",
 };
-let controller: any,
-  requestId = 0,
-  disposed = false;
+let controller: AbortController | null = null;
+let requestId = 0;
+let disposed = false;
 
-let typingTimer: any, finishTyping: any;
+let typingTimer: ReturnType<typeof setTimeout> | undefined;
+let finishTyping: (() => void) | null = null;
 function stopTyping() {
   clearTimeout(typingTimer);
   finishTyping?.();
@@ -80,7 +95,7 @@ function stopTyping() {
 }
 
 // 对真实接口返回的答案逐字展示；离开页面时取消动画。
-function typeAnswer(reply: any) {
+function typeAnswer(reply: HistoryItem) {
   const letters = Array.from(reply.answer || "");
   if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
     reply.shown = reply.answer;
@@ -122,8 +137,8 @@ async function initialize() {
     events.value = meetings;
     voice.value = voiceStatus;
     initialized.value = true;
-  } catch (e: any) {
-    if (!disposed) error.value = e.message;
+  } catch (e) {
+    if (!disposed) error.value = e instanceof Error ? e.message : String(e);
   } finally {
     if (!disposed) loading.value = false;
   }
@@ -154,10 +169,15 @@ async function ask() {
       { signal: controller.signal },
     );
     if (current !== requestId || disposed) return;
-    history.value = [
-      ...history.value,
-      { ...reply, question: text, scope, scopeId, shown: "", typing: true },
-    ].slice(-10);
+    const item: HistoryItem = {
+      ...reply,
+      question: text,
+      scope,
+      scopeId,
+      shown: "",
+      typing: true,
+    };
+    history.value = [...history.value, item].slice(-10);
     const activeReply = playback.value?.id ?? synthesizing.value;
     if (
       activeReply &&
@@ -172,8 +192,7 @@ async function ask() {
     question.value = "";
     pendingQuestion.value = null;
     await scrollChat();
-    if (current === requestId && !disposed)
-      await typeAnswer(history.value[history.value.length - 1]);
+    if (current === requestId && !disposed) await typeAnswer(item);
     if (
       current === requestId &&
       !disposed &&
@@ -182,9 +201,10 @@ async function ask() {
       examples.value = reply.suggestions?.length
         ? reply.suggestions.slice(0, 3)
         : [...defaults];
-  } catch (e: any) {
-    if (current === requestId && !disposed && e.name !== "AbortError")
-      error.value = e.message;
+  } catch (e) {
+    const err = e instanceof Error ? e : new Error(String(e));
+    if (current === requestId && !disposed && err.name !== "AbortError")
+      error.value = err.message;
   } finally {
     if (current === requestId && !disposed) {
       asking.value = false;
@@ -227,8 +247,8 @@ async function toggleSpeech() {
   }
 }
 
-async function listen(id: any) {
-  if (synthesizing.value || voiceBusy.value) return;
+async function listen(id: string | null) {
+  if (!id || synthesizing.value || voiceBusy.value) return;
   speechError.value = null;
   stopPlayback();
   let url = audioUrls.get(id);
@@ -264,9 +284,10 @@ async function listen(id: any) {
         await streamPlayer.finish();
         return;
       }
-    } catch (e: any) {
-      if (speechRequest === current && e.name !== "AbortError") {
-        speechError.value = { id, message: e.message };
+    } catch (e) {
+      const err = e instanceof Error ? e : new Error(String(e));
+      if (speechRequest === current && err.name !== "AbortError") {
+        speechError.value = { id, message: err.message };
       }
       return;
     } finally {
@@ -331,7 +352,7 @@ onBeforeUnmount(() => {
             {{ reply.question }}
           </p>
           <article class="chat-bubble">
-            <small>{{ (modes as any)[reply.mode] }}</small>
+            <small>{{ modes[reply.mode] }}</small>
             <p class="ai-answer" :class="{ typing: reply.typing }">
               {{ reply.shown }}
             </p>
@@ -358,7 +379,7 @@ onBeforeUnmount(() => {
                 "
               >
                 <button
-                  v-if="playback?.id === reply.replyId"
+                  v-if="playback && playback.id === reply.replyId"
                   class="ai-reply-action"
                   type="button"
                   :aria-label="playback.paused ? '继续朗读' : '暂停朗读'"
@@ -420,7 +441,7 @@ onBeforeUnmount(() => {
                 </svg>
               </button>
               <small
-                v-if="speechError?.id === reply.replyId"
+                v-if="speechError && speechError.id === reply.replyId"
                 role="alert"
                 class="ai-error"
               >
@@ -496,7 +517,7 @@ onBeforeUnmount(() => {
               @keydown.ctrl.enter.prevent="ask"
             ></textarea>
             <div v-if="voiceBusy" class="ai-voice-status">
-              <span role="status">{{ voiceFeedback.message }}</span>
+              <span role="status">{{ voiceFeedback?.message }}</span>
               <button
                 class="ai-voice-cancel"
                 type="button"
@@ -510,7 +531,7 @@ onBeforeUnmount(() => {
               class="ai-voice-placeholder"
               role="alert"
             >
-              {{ voiceFeedback.message }}
+              {{ voiceFeedback?.message }}
             </span>
             <span v-else-if="inputNotice" class="ai-input-notice" role="alert">
               {{ inputNotice }}

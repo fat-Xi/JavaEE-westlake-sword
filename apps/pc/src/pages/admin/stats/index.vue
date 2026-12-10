@@ -108,8 +108,8 @@ function go(key: string) {
       <div class="metrics" style="grid-template-columns: 1fr 1fr; margin: 15px 0">
         <div class="metric"><small>签到场次</small><strong>{{ data.sessions.length }}</strong></div>
         <div class="metric"><small>已核销人次</small><strong>{{ signTotal }}</strong></div>
-        <div class="metric"><small>公开评论</small><strong>{{ data.items.filter((i: any) => i.kind === "comments" && i.status === "已通过").length }}</strong></div>
-        <div class="metric"><small>公开签名</small><strong>{{ data.items.filter((i: any) => i.kind === "wall" && i.status === "已通过").length }}</strong></div>
+        <div class="metric"><small>公开评论</small><strong>{{ data.items.filter((i) => i.kind === "comments" && i.status === "已通过").length }}</strong></div>
+        <div class="metric"><small>公开签名</small><strong>{{ data.items.filter((i) => i.kind === "wall" && i.status === "已通过").length }}</strong></div>
       </div>
       <small>核销按场次累计，跨议程不作去重人数。</small>
     </section>

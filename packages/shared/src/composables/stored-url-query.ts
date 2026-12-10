@@ -7,7 +7,7 @@ import { type LocationQueryRaw, useRoute, useRouter } from "vue-router";
 /** Stored URL Query 状态Store */
 const useUrlQueryStore = defineStore("urlQuery", () => {
   /** storeKey-响应式对象 关联表 */
-  const refObj = shallowRef<Record<string, Ref>>({});
+  const refObj = shallowRef<Record<string, Ref<unknown>>>({});
   return { refObj };
 });
 

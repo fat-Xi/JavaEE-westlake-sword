@@ -5,12 +5,10 @@ import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useMutation } from "@tanstack/vue-query";
 import dayjs from "dayjs";
+import type { forum as Forum } from "api/types";
 import { forumService } from "../../../api";
-const props = withDefaults(
-    defineProps<{ mode: string; data: any }>(),
-    { data: () => ({}) },
-  ),
-  emit = defineEmits(["changed"]);
+const props = defineProps<{ mode: string; data: Forum.ForumMine }>();
+const emit = defineEmits(["changed"]);
 const { user } = useSession();
 const router = useRouter();
 
@@ -43,7 +41,7 @@ const titles: Record<string, string> = {
   comments: "广场评论",
 };
 const posts = computed(() => {
-  let rows: any[] = props.data.posts || [];
+  let rows: Forum.ForumPost[] = props.data.posts || [];
   if (props.mode === "forumPosts")
     rows = rows.filter((p) => p.user_id === user.value?.id);
   if (props.mode === "forumLikes")
@@ -73,9 +71,9 @@ const { mutate: act, isPending: isActing } = useMutation({
     }
   },
   onSuccess: () => emit("changed"),
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function remove(p: any) {
+function remove(p: Forum.ForumPost) {
   ElMessageBox.confirm("删除这篇帖子？公开评论和互动记录也会移除。", "删除帖子")
     .then(() => act({ kind: "deletePost", id: p.id }))
     .catch(() => {});

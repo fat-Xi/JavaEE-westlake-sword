@@ -1,29 +1,30 @@
 <script setup lang="ts">
 import { useMutation } from "@tanstack/vue-query";
 import { eventService } from "../../../api";
+import type { event as Event } from "api/types";
 import ThumbIcon from "./ThumbIcon.vue";
 
 const props = defineProps<{
-  question: any;
+  question: Event.QuestionRow;
   closed?: boolean;
-  reload?: any;
+  reload?: () => void;
 }>();
 const reactions = [
   { route: "support", label: "赞同", count: "votes", active: "supported" },
   { route: "dislike", label: "点踩", count: "dislikes", active: "disliked" },
-];
+] as const;
 
 const { mutate: reactQuestion, isPending: isReacting } = useMutation({
-  mutationFn: (item: any) =>
+  mutationFn: (item: (typeof reactions)[number]) =>
     eventService.QuestionAction(
       props.question.id,
       item.route,
       props.question[item.active] ? "DELETE" : "POST",
     ),
-  onSuccess: () => props.reload(),
-  onError: (e: any) => ElMessage.error(e.message),
+  onSuccess: () => props.reload?.(),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function react(item: any) {
+function react(item: (typeof reactions)[number]) {
   reactQuestion(item);
 }
 </script>

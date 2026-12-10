@@ -7,8 +7,53 @@ import { useStoredUrlQuery } from "shared";
 import { FORUM_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
 import { forumService } from "../../api";
+import type { forum as Forum } from "api/types";
 import { useSession } from "../../composables/use-session";
 import "./base.css";
+
+interface TopicRow {
+  id: number;
+  name: string;
+  posts: number;
+  likes: number;
+  comments: number;
+}
+
+interface EventRow {
+  id: number;
+  title: string;
+}
+
+interface FeedPost {
+  id: number;
+  avatar: string;
+  nick: string;
+  author_role: string;
+  created: string;
+  featured: boolean;
+  pin_until: string | null;
+  topic: string;
+  title: string;
+  body: string;
+  event_id: number | null;
+  event_title: string | null;
+  images: string[];
+  views: number;
+  likes: number;
+  comments: number;
+  status: string;
+  user_id: number;
+  editing: boolean;
+}
+
+interface PostDraft {
+  id?: number;
+  title: string;
+  body: string;
+  images: string[];
+  topicId: number | null;
+  eventId: string | number;
+}
 
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -36,7 +81,7 @@ const { data: topicsData } = useQuery({
   queryKey: [FORUM_QUERY_KEY.TOPICS] as const,
   queryFn: () => forumService.Topics(),
 });
-const topics = computed(() => topicsData.value ?? []);
+const topics = computed<TopicRow[]>(() => topicsData.value ?? []);
 
 const { data: feedData } = useQuery({
   queryKey: [FORUM_QUERY_KEY.FEED, page, sort, scope, topic, query] as const,
@@ -49,16 +94,18 @@ const { data: feedData } = useQuery({
       q: query.value
     }),
 });
-const feed = computed(() => feedData.value ?? { rows: [], total: 0 });
+const feed = computed<{ rows: FeedPost[]; total: number }>(
+  () => feedData.value ?? { rows: [], total: 0 },
+);
 const totalPages = computed(() => Math.max(1, Math.ceil(feed.value.total / 12)));
 const hotTopics = computed(() =>
   topics.value
-    .filter((t: any) => Number(t.posts) + Number(t.likes) + Number(t.comments) > 0)
+    .filter((t) => Number(t.posts) + Number(t.likes) + Number(t.comments) > 0)
     .slice(0, 8),
 );
 
 // 编辑器状态。
-const editing = ref<any>({ title: "", body: "", images: [], topicId: null, eventId: "" });
+const editing = ref<PostDraft>({ title: "", body: "", images: [], topicId: null, eventId: "" });
 const editorOpen = ref(false);
 
 const { data: eventsData, refetch: refetchEvents } = useQuery({
@@ -66,18 +113,18 @@ const { data: eventsData, refetch: refetchEvents } = useQuery({
   queryFn: () => forumService.Events(),
   enabled: false,
 });
-const events = computed(() => eventsData.value ?? []);
+const events = computed<EventRow[]>(() => eventsData.value ?? []);
 
 function go(v: string) {
   if (v === "admin") router.push({ name: "topic-admin" });
   else router.push({ name: "topic" });
 }
 
-function openPost(id: any) {
+function openPost(id: number) {
   router.push({ name: "topic-post", params: { id: String(id) } });
 }
 
-function openComment(postId: any, commentId: any) {
+function openComment(postId: number, commentId: number) {
   router.push({
     name: "topic-post",
     params: { id: String(postId) },
@@ -90,7 +137,7 @@ function searchFeed() {
   page.value = 1;
 }
 
-function filterTopic(id: any) {
+function filterTopic(id: number) {
   topic.value = id;
   page.value = 1;
 }
@@ -104,14 +151,15 @@ function toggleScope() {
   page.value = 1;
 }
 
-async function edit(id?: any) {
+async function edit(id?: number) {
   try {
     if (id) {
-      const data = await queryClient.fetchQuery({
+      const data = await queryClient.fetchQuery<Forum.ForumMine>({
         queryKey: [FORUM_QUERY_KEY.MINE] as const,
         queryFn: () => forumService.Mine(),
       });
-      const p = data.posts.find((x: any) => x.id === id);
+      const p = data.posts.find((x) => x.id === id);
+      if (!p) return;
       editing.value = {
         id,
         title: p.title,
@@ -125,23 +173,25 @@ async function edit(id?: any) {
         title: "",
         body: "",
         images: [],
-        topicId: topics.value[0]?.id,
+        topicId: topics.value[0]?.id ?? null,
         eventId: "",
       };
     }
     await refetchEvents();
     editorOpen.value = true;
-  } catch (e: any) {
+  } catch (e: unknown) {
     ElMessage.error(e instanceof Error ? e.message : String(e));
   }
 }
 
-function removeImage(i: any) {
+function removeImage(i: number) {
   editing.value.images.splice(i, 1);
 }
 
-async function uploadImages(input: any) {
-  const files = [...input.files];
+async function uploadImages(e: Event) {
+  const input = e.target;
+  if (!(input instanceof HTMLInputElement)) return;
+  const files = input.files ? [...input.files] : [];
   try {
     if (files.length + editing.value.images.length > 6) throw Error("最多6张图片");
     for (const file of files) {
@@ -155,12 +205,14 @@ async function uploadImages(input: any) {
       const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
       canvas.width = Math.round(bitmap.width * scale);
       canvas.height = Math.round(bitmap.height * scale);
-      canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw Error("Canvas 2D 不可用");
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       bitmap.close();
       editing.value.images.push(canvas.toDataURL("image/jpeg", 0.85));
     }
-  } catch (e: any) {
-    ElMessage.error(e.message);
+  } catch (e: unknown) {
+    ElMessage.error(e instanceof Error ? e.message : String(e));
   } finally {
     input.value = "";
   }
@@ -180,33 +232,33 @@ const { mutate: submitPost, isPending: isSavingPost } = useMutation({
     await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.FEED] });
     ElMessage.success("已提交审核");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function savePost() {
   submitPost();
 }
 
 const { mutate: withdrawPost, isPending: isWithdrawing } = useMutation({
-  mutationFn: (id: any) => forumService.WithdrawPost(id),
+  mutationFn: (id: number) => forumService.WithdrawPost(id),
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.FEED] });
     ElMessage.success("已撤回，可修改后重新提交");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function withdraw(id: any) {
+function withdraw(id: number) {
   withdrawPost(id);
 }
 
 const { mutate: removePost, isPending: isDeleting } = useMutation({
-  mutationFn: (id: any) => forumService.DeletePost(id),
+  mutationFn: (id: number) => forumService.DeletePost(id),
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.FEED] });
     ElMessage.success("已删除");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function deletePost(id: any) {
+function deletePost(id: number) {
   ElMessageBox.confirm("删除帖子及其评论、收藏等关联展示？", "删除帖子")
     .then(() => removePost(id))
     .catch(() => {});

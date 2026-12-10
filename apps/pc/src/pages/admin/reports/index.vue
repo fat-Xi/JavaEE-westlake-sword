@@ -70,7 +70,7 @@ function removeReportedComment(reportId: string | number) {
 
 const reportRows = computed(() =>
   data.value.commentReports.filter(
-    (report: any) =>
+    (report) =>
       tab.value === "全部" || (tab.value === "待审核") === (report.status === "PENDING"),
   ),
 );

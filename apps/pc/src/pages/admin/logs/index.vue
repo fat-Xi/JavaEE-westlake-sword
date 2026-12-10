@@ -34,7 +34,7 @@ onMounted(() => {
 
 const logRows = computed(() =>
   data.value.logs.filter(
-    (l: any) =>
+    (l) =>
       (logCategory.value === "全部" || category(l) === logCategory.value) &&
       (logActor.value === "全部" || l.role === logActor.value) &&
       (!logDay.value || dayjs(l.time).format("YYYY-MM-DD") === logDay.value) &&

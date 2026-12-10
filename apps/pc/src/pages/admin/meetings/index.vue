@@ -29,10 +29,10 @@ onMounted(() => {
 });
 
 const meetingRows = computed(() =>
-  data.value.meetings.filter((m: any) => tab.value === "全部" || m.status === tab.value),
+  data.value.meetings.filter((m) => tab.value === "全部" || m.status === tab.value),
 );
 
-const currentMeeting = computed(() => data.value.meetings.find((m: any) => m.id === detailId.value));
+const currentMeeting = computed(() => data.value.meetings.find((m) => m.id === detailId.value));
 
 function openMeetingDetail(id: string | number) {
   detailId.value = id;
@@ -50,7 +50,7 @@ const { mutateAsync: reviewAsync } = useMutation({
 });
 
 async function reviewMeeting(id: string | number, pass: boolean, reason = "") {
-  const m = data.value.meetings.find((m: any) => m.id === id);
+  const m = data.value.meetings.find((m) => m.id === id);
   if (!m) {
     ElMessage.error("会议申请已改变，请刷新");
     return;
@@ -87,7 +87,7 @@ async function rejectMeeting(id: string | number) {
 
 // 数据刷新后清理失效的会议详情，避免停留在已删除的会议。
 watch(data, () => {
-  if (detailId.value && !data.value.meetings.some((m: any) => m.id === detailId.value))
+  if (detailId.value && !data.value.meetings.some((m) => m.id === detailId.value))
     detailId.value = null;
 });
 </script>
@@ -250,7 +250,7 @@ watch(data, () => {
           <p>{{ m.owner }} · {{ m.place }}</p>
           <p>{{ fmt(m.starts) }} — {{ fmt(m.ends) }}</p>
           <div class="row">
-            <small>{{ m.capacity }} 人 · {{ data.talks.filter((t: any) => t.event === m.id).length }} 个议程</small>
+            <small>{{ m.capacity }} 人 · {{ data.talks.filter((t) => t.event === m.id).length }} 个议程</small>
             <button @click="openMeetingDetail(m.id)">查看全部资料 ↗</button>
           </div>
         </div>

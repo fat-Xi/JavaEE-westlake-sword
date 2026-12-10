@@ -49,7 +49,7 @@ async function joinReview(id: string | number, pass: boolean) {
 }
 
 const joinRows = computed(() =>
-  data.value.joins.filter((j: any) => tab.value === "全部" || state(j.status) === tab.value),
+  data.value.joins.filter((j) => tab.value === "全部" || state(j.status) === tab.value),
 );
 </script>
 
@@ -78,7 +78,7 @@ const joinRows = computed(() =>
       <div>
         <strong>{{ j.name }}</strong>
         <span class="badge" :class="badgeClass(state(j.status))">{{ state(j.status) }}</span>
-        <p>{{ data.events.find((e: any) => e.id === j.event_id)?.title || "会议已移除" }}</p>
+        <p>{{ data.events.find((e) => e.id === j.event_id)?.title || "会议已移除" }}</p>
         <small>申请时间：{{ fmt(j.created) }}</small>
         <p v-if="j.reason" class="notice">{{ j.reason }}</p>
       </div>

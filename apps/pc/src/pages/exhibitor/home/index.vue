@@ -20,7 +20,7 @@ const { data: meetingsData } = useQuery({
   staleTime: EXHIBITOR_POLL_INTERVAL,
   refetchInterval: EXHIBITOR_POLL_INTERVAL,
 });
-const meetings = computed(() => (meetingsData.value ?? []) as any[]);
+const meetings = computed(() => meetingsData.value ?? []);
 
 const { data: profileData } = useQuery({
   queryKey: [AUTH_QUERY_KEY.PROFILE] as const,
@@ -33,16 +33,16 @@ function newMeeting() {
   editor.value = blankMeeting();
   router.push({ name: "exhibit-editor" });
 }
-function openMeeting(id: any) {
+function openMeeting(id: number) {
   router.push({ name: "exhibit-detail", query: { id: String(id) } });
 }
 
 const query = ref("");
 const filter = ref("全部");
-const newId = ref<any>(null);
+const newId = ref<number | null>(null);
 const filteredMeetings = computed(() =>
   meetings.value.filter(
-    (m: any) => (filter.value === "全部" || m.status === filter.value) && (m.title + m.place).includes(query.value),
+    (m) => (filter.value === "全部" || m.status === filter.value) && (m.title + m.place).includes(query.value),
   ),
 );
 
@@ -67,8 +67,8 @@ onMounted(() => {
   </section>
   <div class="metrics">
     <div><strong>{{ meetings.length }}</strong>场会议</div>
-    <div><strong>{{ meetings.filter((m: any) => m.status === '进行中').length }}</strong>场进行中</div>
-    <div><strong>{{ meetings.filter((m: any) => m.status === '待审核').length }}</strong>场待审核</div>
+    <div><strong>{{ meetings.filter((m) => m.status === '进行中').length }}</strong>场进行中</div>
+    <div><strong>{{ meetings.filter((m) => m.status === '待审核').length }}</strong>场待审核</div>
   </div>
   <div class="row">
     <h2>我发布的会议</h2>

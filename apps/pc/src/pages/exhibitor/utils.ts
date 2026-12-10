@@ -1,10 +1,12 @@
 import { REFRESH_INTERVAL } from "../../constants/refresh-interval";
+import type { auth as Auth, exhibitor as Exhibitor } from "api/types";
+import type { AllowAnyStringKey } from "shared";
 
 /** 会议列表轮询间隔（毫秒）：展商首页/详情/互动页统一使用。 */
 export const EXHIBITOR_POLL_INTERVAL = REFRESH_INTERVAL;
 
 /** 个人资料展示字段兜底（GET /profile 原始对象 → 视图所需字段） */
-export function profileDisplay(p: any): { nick: string; realName: string; avatar: string } {
+export function profileDisplay(p: Auth.Profile | undefined): { nick: string; realName: string; avatar: string } {
   return { nick: p?.nick || "", realName: p?.realName || "", avatar: p?.avatar || "" };
 }
 
@@ -21,16 +23,16 @@ const BADGE_CLASS = {
 
 /** 会议状态 → 徽标样式类 */
 export function badgeClass(status: string): string {
-  return BADGE_CLASS[status as keyof typeof BADGE_CLASS] ?? "";
+  return (BADGE_CLASS as AllowAnyStringKey<typeof BADGE_CLASS>)[status] ?? "";
 }
 
 /** 会议内待回答的问题数（用于互动红点） */
-export function unread(m: any): number {
-  return (m.questions || []).filter((q: any) => q.status === "待回答").length;
+export function unread(m: Pick<Exhibitor.MeetingView, "questions"> | null | undefined): number {
+  return (m?.questions || []).filter((q: Exhibitor.MeetingQuestion) => q.status === "待回答").length;
 }
 
 /** 会议类型：优先取字段值，缺失时按标题关键词推断 */
-export function meetingType(m: any): string {
+export function meetingType(m: Pick<Exhibitor.MeetingView, "meetingType" | "title">): string {
   return (
     m.meetingType ||
     (m.title.includes("AI")
@@ -46,6 +48,6 @@ export function meetingType(m: any): string {
 }
 
 /** 提取会议海报列表：优先 posters，其次单张 poster */
-export function posterImages(m: any): string[] {
+export function posterImages(m: Pick<Exhibitor.MeetingView, "posters" | "poster">): string[] {
   return m.posters?.length ? m.posters : m.poster ? [m.poster] : [];
 }

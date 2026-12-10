@@ -5,8 +5,26 @@ import { useRouter } from "vue-router";
 
 import { FORUM_QUERY_KEY } from "api/query-key";
 import { forumService } from "../../../api";
+import type { forum as Forum } from "api/types";
 import { useSession } from "../../../composables/use-session";
 import "../base.css";
+
+interface ReviewVars {
+  id: number;
+  pass: boolean;
+  reason: string;
+}
+
+interface ReportVars {
+  id: number;
+  remove: boolean;
+  reason: string;
+}
+
+interface TopicVars {
+  name: string;
+  active: boolean;
+}
 
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -26,12 +44,18 @@ const { data: adminData } = useQuery({
   queryKey: [FORUM_QUERY_KEY.ADMIN] as const,
   queryFn: () => forumService.Admin(),
 });
-const admin = computed(
-  () => adminData.value ?? { stats: {}, pending: [], reports: [], topics: [] },
+const admin = computed<Forum.ForumAdmin>(
+  () =>
+    adminData.value ?? {
+      stats: { posts: 0, authors: 0, comments: 0, likes: 0, saves: 0, reports: 0 },
+      pending: [],
+      reports: [],
+      topics: [],
+    },
 );
 
 const pendingList = computed(() =>
-  (admin.value.pending ?? []).map((p: any) => {
+  (admin.value.pending ?? []).map((p) => {
     const d = p.draft || {
       title: p.title,
       body: p.body,
@@ -55,20 +79,20 @@ function go(v: string) {
   else router.push({ name: "topic" });
 }
 
-function openPost(id: any) {
+function openPost(id: number) {
   router.push({ name: "topic-post", params: { id: String(id) } });
 }
 
 const { mutate: reviewPost, isPending: isReviewing } = useMutation({
-  mutationFn: (vars: any) =>
+  mutationFn: (vars: ReviewVars) =>
     forumService.ReviewPost(vars.id, { pass: vars.pass, reason: vars.reason }),
   onSuccess: async () => {
     await refresh();
     ElMessage.success("审核完成，已通知作者");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-async function review(id: any, pass: boolean) {
+async function review(id: number, pass: boolean) {
   let reason = "";
   if (!pass) {
     try {
@@ -82,14 +106,14 @@ async function review(id: any, pass: boolean) {
 }
 
 const { mutate: settleReport, isPending: isSettlingReport } = useMutation({
-  mutationFn: (vars: any) =>
+  mutationFn: (vars: ReportVars) =>
     forumService.ResolveReport(vars.id, { remove: vars.remove, reason: vars.reason }),
   onSuccess: async () => {
     await refresh();
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-async function handleReport(id: any, remove: boolean) {
+async function handleReport(id: number, remove: boolean) {
   let reason = "";
   try {
     reason = (await ElMessageBox.prompt("填写处理说明，将通知相关用户", "处理举报")).value;
@@ -101,24 +125,24 @@ async function handleReport(id: any, remove: boolean) {
 }
 
 const { mutate: createTopic, isPending: isCreatingTopic } = useMutation({
-  mutationFn: (name: any) => forumService.SaveTopic({ name, active: true }),
+  mutationFn: (name: string) => forumService.SaveTopic({ name, active: true }),
   onSuccess: async () => {
     newTopicName.value = "";
     await refresh();
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function addTopic() {
   createTopic(newTopicName.value);
 }
 
 const { mutate: setTopicState, isPending: isSettingTopicState } = useMutation({
-  mutationFn: (vars: any) =>
+  mutationFn: (vars: TopicVars) =>
     forumService.SaveTopic({ name: vars.name, active: vars.active }),
   onSuccess: async () => {
     await refresh();
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function topicState(name: string, active: boolean) {
   setTopicState({ name, active });

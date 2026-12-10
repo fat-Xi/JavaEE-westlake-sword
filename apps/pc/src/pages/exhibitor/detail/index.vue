@@ -6,6 +6,7 @@ import { computed, nextTick, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useStoredUrlQuery } from "shared";
 import { AUTH_QUERY_KEY, EXHIBITOR_QUERY_KEY } from "api/query-key";
+import type { exhibitor as Exhibitor } from "api/types";
 
 import { authService, exhibitorService } from "../../../api";
 import { cloneMeeting, useEditorDraft } from "../composables/use-editor-draft";
@@ -23,7 +24,7 @@ const { data: meetingsData } = useQuery({
   staleTime: EXHIBITOR_POLL_INTERVAL,
   refetchInterval: EXHIBITOR_POLL_INTERVAL,
 });
-const meetings = computed(() => (meetingsData.value ?? []) as any[]);
+const meetings = computed(() => meetingsData.value ?? []);
 
 const { data: profileData } = useQuery({
   queryKey: [AUTH_QUERY_KEY.PROFILE] as const,
@@ -38,7 +39,7 @@ const { urlQuery } = useStoredUrlQuery<{ id: number; preview: boolean }>({
 });
 const selected = computed(() => (urlQuery.value.id > 0 ? urlQuery.value.id : null));
 const previewing = computed(() => urlQuery.value.preview);
-const activeMeeting = computed(() => meetings.value.find((m: any) => m.id === selected.value) || null);
+const activeMeeting = computed(() => meetings.value.find((m) => m.id === selected.value) || null);
 
 const tabs = [
   "活动详情",
@@ -51,26 +52,27 @@ const tabs = [
   "签名墙",
 ];
 
-function esc(v: any) {
+function esc(v: unknown) {
   const map: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
   return String(v ?? "").replace(/[&<>"']/g, (c: string) => map[c] ?? "");
 }
-function signatureText(row: any) {
-  const font = ["sans", "serif", "hand", "bold", "round", "brush"].includes(row.font) ? row.font : "sans";
+type SignatureRow = { body: string; font?: string };
+function signatureText(row: SignatureRow) {
+  const font = row.font && ["sans", "serif", "hand", "bold", "round", "brush"].includes(row.font) ? row.font : "sans";
   return `<p class="font-${font}">${esc(row.body)}</p>`;
 }
-function signatureNotes(rows: any) {
+function signatureNotes(rows: SignatureRow[]) {
   return rows.slice(0, 8).map(signatureText).join("") || "<p>期待第一份祝福</p>";
 }
-function agendaStatus(t: any) {
+function agendaStatus(t: Exhibitor.MeetingTalk) {
   const now = new Date();
   return new Date(t.ends) <= now ? "已结束" : new Date(t.starts) > now ? "未开始" : "正在进行";
 }
-function liveMedia(m: any, t: any) {
+function liveMedia(m: { id: number | null }, t: Exhibitor.MeetingTalk) {
   const ended = new Date(t.ends) <= new Date();
   const live = new Date(t.starts) <= new Date() && !ended;
   let url = ended ? t.replay_url : live && t.live_on ? t.live_url : "";
-  if (url && /^\/api\/talks\/\d+\/replay$/.test(url)) url = `/api/exhibitor/meetings/${m.id}/replays/${t.id}`;
+  if (url && m.id != null && /^\/api\/talks\/\d+\/replay$/.test(url)) url = `/api/exhibitor/meetings/${m.id}/replays/${t.id}`;
   const kind =
     url && /^(https?:\/\/|\/api\/)/.test(url)
       ? /\.(mp4|webm)(\?.*)?$/i.test(url) || url.startsWith("/api/")
@@ -90,22 +92,28 @@ function openInteraction(tab: number) {
   });
 }
 function editMeeting() {
-  editor.value = cloneMeeting(activeMeeting.value);
+  const m = activeMeeting.value;
+  if (!m) return;
+  editor.value = cloneMeeting(m);
   router.push({ name: "exhibit-editor" });
 }
 const { mutate: withdrawMeeting, isPending: isWithdrawing } = useMutation({
-  mutationFn: (m: any) => exhibitorService.WithdrawMeeting(m.id),
-  onSuccess: async (_: any, m: any) => {
+  mutationFn: (m: Exhibitor.MeetingView) => exhibitorService.WithdrawMeeting(m.id),
+  onSuccess: async (_, m: Exhibitor.MeetingView) => {
     await queryClient.invalidateQueries({ queryKey: [EXHIBITOR_QUERY_KEY.MEETINGS] });
     editor.value = m;
     router.push({ name: "exhibit-editor" });
     ElMessage.success("已撤销审核，可修改后重新提交");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function requestWithdraw() {
   ElMessageBox.confirm("撤销审核并进入修改？未重新提交前不会公开展示。", "撤销审核")
-    .then(() => withdrawMeeting(cloneMeeting(activeMeeting.value)))
+    .then(() => {
+      const m = activeMeeting.value;
+      if (!m) return;
+      withdrawMeeting(cloneMeeting(m));
+    })
     .catch(() => {});
 }
 
@@ -113,52 +121,58 @@ const displayMeeting = computed(() => (previewing.value ? editor.value : activeM
 
 const detailTab = ref(0);
 const materialFilter = ref("展商介绍");
-const mapShown = reactive<any>({});
+const mapShown = reactive<Record<number, boolean>>({});
 const slideIndex = ref(0);
 const slidePaused = ref(false);
 
-const normalPolls = computed(() => (activeMeeting.value ? activeMeeting.value.polls.filter((p: any) => !p.surveyId) : []));
-const approvedNormalPolls = computed(() => normalPolls.value.filter((p: any) => p.status === "已通过"));
-const surveyPolls = computed(() => (activeMeeting.value ? activeMeeting.value.polls.filter((p: any) => p.surveyId) : []));
+const normalPolls = computed(() => (activeMeeting.value ? activeMeeting.value.polls.filter((p) => !p.surveyId) : []));
+const approvedNormalPolls = computed(() => normalPolls.value.filter((p) => p.status === "已通过"));
+const surveyPolls = computed(() => (activeMeeting.value ? activeMeeting.value.polls.filter((p) => p.surveyId) : []));
 
-function pollValue(p: any, i: any) {
+function pollValue(p: Exhibitor.MeetingPoll, i: number) {
   return p.results?.[i] || 0;
 }
-function pollTotal(p: any) {
-  return p.options.reduce((a: number, _: any, i: number) => a + (p.results?.[i] || 0), 0);
+function pollTotal(p: Exhibitor.MeetingPoll) {
+  return p.options.reduce((a: number, _: unknown, i: number) => a + (p.results?.[i] || 0), 0);
 }
-function pollPercent(p: any, i: any) {
+function pollPercent(p: Exhibitor.MeetingPoll, i: number) {
   const total = pollTotal(p);
   return total ? Math.round((pollValue(p, i) / total) * 100) : 0;
 }
-function selectDetail(n: any) {
+function selectDetail(n: number) {
   detailTab.value = n;
   nextTick(() => {
     document.querySelector(".detail-body")?.scrollIntoView({ block: "start", behavior: "smooth" });
   });
 }
-function toggleMap(i: any) {
+function toggleMap(i: number) {
   mapShown[i] = !mapShown[i];
 }
 const { mutate: toggleAgendaPlan } = useMutation({
-  mutationFn: (t: any) =>
-    exhibitorService.TogglePlan(selected.value!, t.id, !t.saved),
-  onSuccess: (_: any, t: any) => {
+  mutationFn: (t: Exhibitor.MeetingTalk) => {
+    if (selected.value == null) throw Error("请先选择会议");
+    if (t.id == null) throw Error("议程不存在");
+    return exhibitorService.TogglePlan(selected.value, t.id, !t.saved);
+  },
+  onSuccess: (_, t: Exhibitor.MeetingTalk) => {
     t.saved = !t.saved;
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function toggleAgenda(i: any) {
+function toggleAgenda(i: number) {
   if (previewing.value) {
     ElMessage.warning("提交并审核通过后可添加日程");
     return;
   }
-  const t = activeMeeting.value.talks[i];
+  const m = activeMeeting.value;
+  if (!m) return;
+  const t = m.talks[i];
+  if (!t) return;
   toggleAgendaPlan(t);
 }
 const slides = computed(() => (displayMeeting.value ? liveSlides(displayMeeting.value) : []));
 
-function liveSlides(m: any): { image?: string; target: number; title: string }[] {
+function liveSlides(m: Pick<Exhibitor.MeetingView, "title" | "posters" | "poster">): { image?: string; target: number; title: string }[] {
   const images = posterImages(m);
   return [
     ...(images.length ? images : [""]).map((p) => ({ image: p, target: 0, title: m.title })),
@@ -266,10 +280,10 @@ function demoAttachment() {
             <h3>{{ t.title }}</h3>
             <p>{{ t.room }} · 嘉宾：{{ t.speaker }} · {{ t.tags }}</p>
             <div class="actions">
-              <button @click="toggleAgenda(i)">{{ t.saved ? '✓ 已加入日程' : '＋ 加入日程' }}</button>
-              <button @click="toggleMap(i)">{{ mapShown[i] ? '收起地图 ↑' : '地图导航 ↗' }}</button>
+              <button @click="toggleAgenda(Number(i))">{{ t.saved ? '✓ 已加入日程' : '＋ 加入日程' }}</button>
+              <button @click="toggleMap(Number(i))">{{ mapShown[Number(i)] ? '收起地图 ↑' : '地图导航 ↗' }}</button>
             </div>
-            <div class="agenda-map" v-show="mapShown[i]"></div>
+            <div class="agenda-map" v-show="mapShown[Number(i)]"></div>
           </div>
         </article>
       </template>
@@ -292,7 +306,7 @@ function demoAttachment() {
         <nav class="filters">
           <button v-for="s in ['展商介绍', '会议资讯', '成果展示']" :key="s" :class="{ active: materialFilter === s }" @click="materialFilter = s">{{ s }}</button>
         </nav>
-        <template v-for="(x, i) in (displayMeeting.materials || []).filter((m: any) => m.type === materialFilter)" :key="i">
+        <template v-for="(x, i) in (displayMeeting.materials || []).filter((m: Exhibitor.MeetingMaterial) => m.type === materialFilter)" :key="i">
           <article class="review-item">
             <h3>{{ x.title }}</h3>
             <p>{{ x.product }}</p>
@@ -308,7 +322,7 @@ function demoAttachment() {
             </details>
           </article>
         </template>
-        <div v-if="!(displayMeeting.materials || []).some((m: any) => m.type === materialFilter)" class="empty">暂无这类资料。</div>
+        <div v-if="!(displayMeeting.materials || []).some((m: Exhibitor.MeetingMaterial) => m.type === materialFilter)" class="empty">暂无这类资料。</div>
       </template>
 
       <template v-else-if="detailTab === 4">
@@ -339,8 +353,8 @@ function demoAttachment() {
               <small>{{ profile.nick }} · {{ p.ends ? dayjs(p.ends).format("YYYY-MM-DD HH:mm") : "-" }} 截止 · {{ pollTotal(p) }} 人参与</small>
               <h3 style="margin-top: 25px">{{ p.question }}</h3>
               <div v-for="(o, i) in p.options" :key="i" class="result-option">
-                <div class="row"><span>{{ o }}</span><strong>{{ pollValue(p, i) }} 票 · {{ pollPercent(p, i) }}%</strong></div>
-                <progress :max="pollTotal(p) || 1" :value="pollValue(p, i)"></progress>
+                <div class="row"><span>{{ o }}</span><strong>{{ pollValue(p, Number(i)) }} 票 · {{ pollPercent(p, Number(i)) }}%</strong></div>
+                <progress :max="pollTotal(p) || 1" :value="pollValue(p, Number(i))"></progress>
               </div>
               <p class="muted">展商查看统计结果，不参与投票。</p>
             </template>
@@ -368,7 +382,7 @@ function demoAttachment() {
             <div>
               <strong>{{ r.nick }}</strong>
               <small>　{{ r.created ? dayjs(r.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
-              <p v-if="detailTab === 7" :class="'font-' + (['sans', 'serif', 'hand', 'bold', 'round', 'brush'].includes(r.font) ? r.font : 'sans')">{{ r.body }}</p>
+              <p v-if="detailTab === 7" :class="'font-' + (r.font && ['sans', 'serif', 'hand', 'bold', 'round', 'brush'].includes(r.font) ? r.font : 'sans')">{{ r.body }}</p>
               <p v-else>{{ r.body }}</p>
               <span v-if="r.product" class="badge">{{ r.product }}</span>
             </div>

@@ -33,8 +33,7 @@ const { mutate: logout, isPending: isLoggingOut } = useMutation({
     resetSession();
     router.replace({ name: "login" });
   },
-  onError: (error: any) =>
-    ElMessage.error(error instanceof Error ? error.message : String(error)),
+  onError: (error: Error) => ElMessage.error(error.message),
 });
 
 // 参会者导航：按角色与审核状态派生。
@@ -137,7 +136,7 @@ function go(key: string) {
             :src="user.avatar || '/avatar.svg'"
             alt="个人头像"
           />{{ user.nick
-          }}{{ user.role === "USER" ? "" : " · " + roles[user.role as keyof typeof roles] }}</button
+          }}{{ user.role === "USER" ? "" : " · " + roles[user.role] }}</button
         ><button :disabled="isLoggingOut" @click="logout()">退出</button>
       </div>
       <span v-else class="muted">连接会议，让协作更简单</span>

@@ -7,17 +7,18 @@ import { Html5Qrcode } from "html5-qrcode";
 import { EVENT_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
 import { eventService } from "../../api";
+import type { event as EventApi } from "api/types";
 import { REFRESH_INTERVAL } from "../../constants/refresh-interval";
 const queryClient = useQueryClient();
-const photoInput = ref<any>(null),
+const photoInput = ref<HTMLInputElement | null>(null),
   token = ref("");
 const scanning = ref(false),
   starting = ref(false),
   sessionId = ref(0);
-const cameras = ref<any[]>([]),
+const cameras = ref<Awaited<ReturnType<typeof Html5Qrcode.getCameras>>>([]),
   cameraId = ref(""),
   error = ref(""),
-  result = ref<any>(null);
+  result = ref<(EventApi.ScanResult & { title?: string }) | null>(null);
 // 签到场次列表按固定间隔轮询，自动发现新发布或已关闭的场次。
 const { data: sessionsData, isPending: sessionsPending } = useQuery({
   queryKey: [EVENT_QUERY_KEY.CHECKIN_SESSIONS] as const,
@@ -25,9 +26,9 @@ const { data: sessionsData, isPending: sessionsPending } = useQuery({
     const events = await eventService.Events();
     const all = await Promise.all(
       events
-        .filter((e: any) => e.status === "OPEN")
-        .map(async (e: any) =>
-          (await eventService.Attendance(e.id)).map((row: any) => ({
+        .filter((e) => e.status === "OPEN")
+        .map(async (e) =>
+          (await eventService.Attendance(e.id)).map((row) => ({
             ...row,
             meeting: e.title,
           })),
@@ -71,9 +72,9 @@ const { data: resultsData } = useQuery({
 });
 const rows = computed(() => resultsData.value?.rows ?? []);
 const eligible = computed(() => resultsData.value?.eligible ?? 0);
-let reader: any = null,
-  handling = false,
-  disposed = false;
+let reader: Html5Qrcode | null = null;
+let handling = false;
+let disposed = false;
 async function stop() {
   if (reader?.isScanning) await reader.stop();
   scanning.value = false;
@@ -84,7 +85,7 @@ async function change() {
   result.value = null;
   error.value = "";
 }
-function ticket(text: any) {
+function ticket(text: string) {
   const value = text.trim();
   if (/^https?:\/\//i.test(value))
     throw new Error(
@@ -102,35 +103,36 @@ const { mutate: submitScan, isPending: isSubmittingScan } = useMutation({
       sessionId: sessionId.value,
       token: ticketValue,
     }),
-  onSuccess: async (data: any) => {
+  onSuccess: async (data) => {
     result.value = { ...data, title: current.value?.title };
     await queryClient.invalidateQueries({
       queryKey: [EVENT_QUERY_KEY.CHECKIN_RESULTS, sessionId.value],
     });
     token.value = "";
   },
-  onError: (e: any) => {
+  onError: (e: Error) => {
     result.value = null;
-    error.value = e.message || String(e);
+    error.value = e.message;
   },
 });
-function submit(text: any) {
+function submit(text: string) {
   error.value = "";
   try {
     if (!canScan.value)
       throw new Error("当前场次未开放签到，请核对下方时间或联系管理员。");
     token.value = ticket(text);
     submitScan(token.value);
-  } catch (e: any) {
+  } catch (e) {
     result.value = null;
-    error.value = e.message || String(e);
+    error.value = e instanceof Error ? e.message : String(e);
   }
 }
 function scan() {
   submit(token.value);
 }
-function cameraError(e: any) {
-  const name = e?.name || String(e);
+function cameraError(e: unknown) {
+  const err = e instanceof Error ? e : null;
+  const name = err?.name || String(e);
   if (/NotAllowed|Permission|denied/i.test(name))
     return "摄像头权限被拒绝。请在浏览器地址栏的站点权限中允许摄像头，再重试；也可直接识别二维码图片。";
   if (/NotFound|DevicesNotFound/i.test(name))
@@ -139,7 +141,7 @@ function cameraError(e: any) {
     return "摄像头可能被其他软件占用，请关闭占用摄像头的软件后重试。";
   return (
     "摄像头启动失败：" +
-    (e?.message || String(e)) +
+    (err?.message || String(e)) +
     "。可以改用二维码图片识别。"
   );
 }
@@ -157,11 +159,12 @@ async function camera() {
     cameras.value = await Html5Qrcode.getCameras();
     if (!cameras.value.length)
       throw new DOMException("No camera", "NotFoundError");
-    if (!cameras.value.some((c) => c.id === cameraId.value))
-      cameraId.value = (
-        cameras.value.find((c) => /back|rear|后置/i.test(c.label)) ||
-        cameras.value[0]
-      ).id;
+    if (!cameras.value.some((c) => c.id === cameraId.value)) {
+      const camera =
+        cameras.value.find((c) => /back|rear|后置/i.test(c.label)) ??
+        cameras.value[0];
+      if (camera) cameraId.value = camera.id;
+    }
     if (disposed) return;
     reader ||= new Html5Qrcode("qr-reader");
     await reader.start(
@@ -170,7 +173,7 @@ async function camera() {
         : cameraId.value,
       {
         fps: 8,
-        qrbox: (width: any, height: any) => {
+        qrbox: (width: number, height: number) => {
           const size = Math.min(
             240,
             Math.floor(Math.min(width, height) * 0.7),
@@ -178,7 +181,7 @@ async function camera() {
           return { width: size, height: size };
         },
       },
-      async (text: any) => {
+      async (text: string) => {
         if (handling || disposed) return;
         handling = true;
         try {
@@ -197,14 +200,16 @@ async function camera() {
     }
     scanning.value = true;
   } catch (e) {
-    error.value = (e as any)?.message?.includes("HTTPS") ? (e as any).message : cameraError(e);
+    error.value = e instanceof Error && e.message.includes("HTTPS") ? e.message : cameraError(e);
     await stop().catch(() => {});
   } finally {
     starting.value = false;
   }
 }
-async function image(event: any) {
-  const file = event.target.files[0];
+async function image(event: Event) {
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement)) return;
+  const file = input.files?.[0];
   if (!file) return;
   error.value = "";
   try {
@@ -215,11 +220,11 @@ async function image(event: any) {
       throw new Error("请选择25MB以内的照片或二维码图片（HEIC请转为JPEG）");
     if (!canScan.value) throw new Error("请先选择正在签到的场次");
     await stop();
-    reader ||= new Html5Qrcode("qr-reader");
+    const readerRef = (reader ||= new Html5Qrcode("qr-reader"));
     let text;
     try {
       text = await decodePhoto(file, (photo) =>
-        reader.scanFile(photo, false),
+        readerRef.scanFile(photo, false),
       );
     } catch {
       throw new Error(
@@ -227,10 +232,10 @@ async function image(event: any) {
       );
     }
     submit(text);
-  } catch (e: any) {
-    error.value = e.message || String(e);
+  } catch (e) {
+    error.value = e instanceof Error ? e.message : String(e);
   } finally {
-    event.target.value = "";
+    input.value = "";
   }
 }
 async function refresh() {

@@ -6,6 +6,8 @@ import { computed, onMounted, reactive } from "vue";
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import { badgeClass, date, fmt, normalizeAdminData, stage } from "../utils";
+import type { AdminSessionView, AdminTalkView } from "../utils";
+import type { admin as Admin } from "api/types";
 
 const queryClient = useQueryClient();
 const { data: deskData } = useQuery({
@@ -19,7 +21,18 @@ const { data: deskData } = useQuery({
 });
 const data = computed(() => normalizeAdminData(deskData.value));
 
-const modal = reactive({ kind: "", talk: null as any, starts: "", ends: "", result: null as any });
+const modal = reactive<{
+  kind: string;
+  talk: AdminTalkView | null;
+  starts: string;
+  ends: string;
+  result: {
+    rows: Admin.AttendanceResultsResponse["rows"];
+    eligible: number;
+    s: AdminSessionView;
+    t: AdminTalkView;
+  } | null;
+}>({ kind: "", talk: null, starts: "", ends: "", result: null });
 
 onMounted(() => {
   adminService.Visit({ page: "admin/check" }).catch(() => {});
@@ -27,12 +40,12 @@ onMounted(() => {
 
 const checkinTalks = computed(() =>
   data.value.talks.filter(
-    (t: any) => data.value.meetings.find((m: any) => m.id === t.event)?.status === "已通过",
+    (t) => data.value.meetings.find((m) => m.id === t.event)?.status === "已通过",
   ),
 );
 
 const checkRequests = computed(() =>
-  data.value.items.filter((r: any) => r.kind === "check" && r.status === "待审核"),
+  data.value.items.filter((r) => r.kind === "check" && r.status === "待审核"),
 );
 
 const modalOpen = computed({
@@ -44,12 +57,13 @@ const modalOpen = computed({
 
 const modalTitle = computed(() => {
   if (modal.kind === "publishCheck") return "发布议程签到";
-  if (modal.kind === "checkResult") return `签到结果 · ${modal.result.t.title}`;
+  if (modal.kind === "checkResult") return `签到结果 · ${modal.result?.t.title ?? ""}`;
   return "";
 });
 
 function publishCheck(id: string | number) {
-  const t = data.value.talks.find((t: any) => t.id === id);
+  const t = data.value.talks.find((t) => t.id === id);
+  if (!t) return;
   if (stage(t) !== "进行中") {
     ElMessage.warning("仅可为进行中的议程发布签到");
     return;
@@ -77,6 +91,7 @@ const { mutate: saveCheckMutation, isPending: isSavingCheck } = useMutation({
 });
 
 function saveCheck() {
+  if (!modal.talk) return;
   saveCheckMutation({
     talkId: modal.talk.id,
     starts: modal.starts,
@@ -85,18 +100,25 @@ function saveCheck() {
 }
 
 async function checkResult(id: string | number) {
+  const s = data.value.sessions.find((s) => s.id === id);
+  const t = s ? data.value.talks.find((t) => t.id === s.talk) : undefined;
+  if (!s || !t) return;
   try {
     const r = await queryClient.fetchQuery({
       queryKey: [ADMIN_QUERY_KEY.ATTENDANCE_RESULTS, id],
       queryFn: () => adminService.QueryAttendanceResults(Number(id)),
     });
-    const s = data.value.sessions.find((s: any) => s.id === id);
-    const t = data.value.talks.find((t: any) => t.id === s.talk);
     modal.result = { rows: r.rows, eligible: r.eligible, s, t };
     modal.kind = "checkResult";
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : String(e));
   }
+}
+
+/** 依据议程 id 定位其签到场次并打开结果弹窗（找不到则忽略） */
+function openCheckResult(talkId: number) {
+  const s = data.value.sessions.find((s) => s.talk === talkId);
+  if (s) checkResult(s.id);
 }
 
 const { mutateAsync: reviewAsync } = useMutation({
@@ -110,7 +132,7 @@ const { mutateAsync: reviewAsync } = useMutation({
 });
 
 async function reviewItem(id: string | number, pass: boolean, reason = ""): Promise<boolean> {
-  const item = data.value.items.find((i: any) => i.id === id);
+  const item = data.value.items.find((i) => i.id === id);
   if (!item) {
     ElMessage.error("申请已改变，请刷新");
     return false;
@@ -169,7 +191,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
         <tbody>
           <tr v-for="t in checkinTalks" :key="t.id">
             <td>
-              <small>{{ data.meetings.find((m: any) => m.id === t.event).title }}</small>
+              <small>{{ data.meetings.find((m) => m.id === t.event)?.title }}</small>
               <br /><strong>{{ t.title }}</strong>
             </td>
             <td>
@@ -178,8 +200,8 @@ async function rejectItem(id: string | number): Promise<boolean> {
             <td><span class="badge" :class="badgeClass(stage(t))">{{ stage(t) }}</span></td>
             <td>
               <button
-                v-if="data.sessions.find((s: any) => s.talk === t.id)"
-                @click="checkResult(data.sessions.find((s: any) => s.talk === t.id).id)"
+                v-if="data.sessions.find((s) => s.talk === t.id)"
+                @click="openCheckResult(t.id)"
               >
                 查看签到结果
               </button>

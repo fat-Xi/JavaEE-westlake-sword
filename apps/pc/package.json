@@ -12,6 +12,7 @@
   "dependencies": {
     "api": "workspace:*",
     "shared": "workspace:*",
+    "@chenfengyuan/vue-qrcode": "catalog:frontend",
     "@tanstack/vue-query": "catalog:frontend",
     "@vueuse/core": "catalog:frontend",
     "axios": "catalog:frontend",

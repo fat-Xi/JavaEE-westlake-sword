@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from "vue";
+import { computed, reactive, ref, watch } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useRouter } from "vue-router";
 import { useStoredUrlQuery } from "shared";
 import { EXHIBITOR_QUERY_KEY } from "api/query-key";
-import QRCode from "qrcode";
+import VueQrcode from "@chenfengyuan/vue-qrcode";
 
 import dayjs from "dayjs";
 import { exhibitorService } from "../../../api";
+import type { exhibitor as Exhibitor } from "api/types";
 import { EXHIBITOR_POLL_INTERVAL, badgeClass, unread } from "../utils";
 
 const router = useRouter();
@@ -19,14 +20,14 @@ const { data: meetingsData } = useQuery({
   staleTime: EXHIBITOR_POLL_INTERVAL,
   refetchInterval: EXHIBITOR_POLL_INTERVAL,
 });
-const meetings = computed(() => (meetingsData.value ?? []) as any[]);
+const meetings = computed(() => meetingsData.value ?? []);
 
 // 当前会议 id 与标签选中态由 walk 的 useStoredUrlQuery 统一管理（类型化 + 默认值 + 地址栏双向同步）；表单草稿为页面级局部状态。
 const { urlQuery } = useStoredUrlQuery<{ id: number; tab: number }>({
   defaultValue: { id: 0, tab: 0 },
 });
 const selected = computed(() => (urlQuery.value.id > 0 ? urlQuery.value.id : null));
-const activeMeeting = computed(() => meetings.value.find((m: any) => m.id === selected.value) || null);
+const activeMeeting = computed(() => meetings.value.find((m) => m.id === selected.value) || null);
 
 const interactionTab = computed({
   get: () => urlQuery.value.tab,
@@ -35,24 +36,48 @@ const interactionTab = computed({
   },
 });
 const checkForm = reactive({ talk: 0, starts: "", ends: "" });
-const surveyDraft = ref<any>(null);
-const checkDialog = reactive<any>({ open: false, check: null });
+type SurveyQuestion = {
+  title: string;
+  type: "SINGLE" | "MULTI";
+  required: boolean;
+  min: number;
+  max: number;
+  options: string[];
+};
+type SurveyDraft = {
+  meeting: number;
+  title: string;
+  starts: string;
+  ends: string;
+  releaseMode: string;
+  questions: SurveyQuestion[];
+};
+const surveyDraft = ref<SurveyDraft | null>(null);
+const checkDialog = reactive<{ open: boolean; check: Exhibitor.MeetingCheck | null }>({
+  open: false,
+  check: null,
+});
+const qrUrl = ref("");
+const qrDownloadUrl = ref("");
 
 const checkOptions = computed(() =>
   activeMeeting.value
-    ? activeMeeting.value.talks.map((t: any, i: number) => ({ t, i })).filter(({ t }: any) => new Date(t.ends) > new Date())
+    ? activeMeeting.value.talks.map((t, i) => ({ t, i })).filter(({ t }) => new Date(t.ends) > new Date())
     : [],
 );
 
 function initCheckForm() {
   const opts = checkOptions.value;
-  if (!opts.length) return;
-  checkForm.talk = opts[0].i;
-  checkForm.starts = opts[0].t.starts ? dayjs(opts[0].t.starts).format("YYYY-MM-DDTHH:mm") : "";
-  checkForm.ends = opts[0].t.ends ? dayjs(opts[0].t.ends).format("YYYY-MM-DDTHH:mm") : "";
+  const first = opts[0];
+  if (!first) return;
+  checkForm.talk = first.i;
+  checkForm.starts = first.t.starts ? dayjs(first.t.starts).format("YYYY-MM-DDTHH:mm") : "";
+  checkForm.ends = first.t.ends ? dayjs(first.t.ends).format("YYYY-MM-DDTHH:mm") : "";
 }
 function checkTimes() {
-  const t = activeMeeting.value.talks[checkForm.talk];
+  const m = activeMeeting.value;
+  if (!m) return;
+  const t = m.talks[checkForm.talk];
   if (!t) return;
   checkForm.starts = t.starts ? dayjs(t.starts).format("YYYY-MM-DDTHH:mm") : "";
   checkForm.ends = t.ends ? dayjs(t.ends).format("YYYY-MM-DDTHH:mm") : "";
@@ -60,58 +85,67 @@ function checkTimes() {
 const { mutate: submitCheck, isPending: isSubmittingCheck } = useMutation({
   mutationFn: () => {
     const m = activeMeeting.value;
-    const f: any = { talk: Number(checkForm.talk), starts: checkForm.starts, ends: checkForm.ends };
-    f.talkId = m.talks[f.talk].id;
+    if (!m) throw new Error("请先选择会议");
+    const talk = m.talks[Number(checkForm.talk)];
+    if (!talk || talk.id == null) throw new Error("议程不存在");
+    const f: Exhibitor.InteractionCheckRequest = {
+      talk: Number(checkForm.talk),
+      starts: checkForm.starts,
+      ends: checkForm.ends,
+      talkId: talk.id,
+    };
     return exhibitorService.CreateInteraction(m.id, "CHECK", f);
   },
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [EXHIBITOR_QUERY_KEY.MEETINGS] });
     ElMessage.success("签到已提交审核");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function showCheck(c: any) {
+function showCheck(c: Exhibitor.MeetingCheck) {
   checkDialog.check = c;
+  const m = activeMeeting.value;
+  if (!m) return;
+  qrUrl.value = `${location.origin}/?event=${m.eventId}&attendance=${c.id}&code=${c.code}`;
   checkDialog.open = true;
-  nextTick(async () => {
-    const m = activeMeeting.value;
-    const url = `${location.origin}/?event=${m.eventId}&attendance=${c.id}&code=${c.code}`;
-    const canvas = document.getElementById("attendance-qr") as HTMLCanvasElement | null;
-    if (canvas) {
-      await QRCode.toCanvas(canvas, url, { width: 220 });
-      const link = document.getElementById("qr-download") as HTMLAnchorElement | null;
-      if (link) link.href = canvas.toDataURL();
-    }
-  });
+}
+function onQrReady(canvas: HTMLCanvasElement) {
+  qrDownloadUrl.value = canvas.toDataURL();
 }
 
-function emptyQuestion() {
+function emptyQuestion(): SurveyQuestion {
   return { title: "", type: "SINGLE", required: true, min: 1, max: 1, options: ["", ""] };
 }
 function addQuestion() {
+  if (!surveyDraft.value) return;
   if (surveyDraft.value.questions.length >= 30) {
     ElMessage.warning("最多30题");
     return;
   }
   surveyDraft.value.questions.push(emptyQuestion());
 }
-function removeQuestion(i: any) {
+function removeQuestion(i: number) {
+  if (!surveyDraft.value) return;
   if (surveyDraft.value.questions.length <= 1) {
     ElMessage.warning("至少保留一道题");
     return;
   }
   surveyDraft.value.questions.splice(i, 1);
 }
-function addOption(i: any) {
+function addOption(i: number) {
+  if (!surveyDraft.value) return;
   const q = surveyDraft.value.questions[i];
+  if (!q) return;
   if (q.options.length >= 26) {
     ElMessage.warning("最多26个选项");
     return;
   }
   q.options.push("");
 }
-function removeOption(i: any, j: any) {
+function removeOption(i: number, j: number) {
+  if (!surveyDraft.value) return;
   const q = surveyDraft.value.questions[i];
+  if (!q) return;
   if (q.options.length <= 2) {
     ElMessage.warning("至少两个选项");
     return;
@@ -120,14 +154,18 @@ function removeOption(i: any, j: any) {
   q.max = Math.min(q.max, q.options.length);
   q.min = Math.min(q.min, q.max);
 }
-function updateQuestionType(i: any) {
+function updateQuestionType(i: number) {
+  if (!surveyDraft.value) return;
   const q = surveyDraft.value.questions[i];
+  if (!q) return;
   if (q.type === "SINGLE") q.min = q.max = 1;
 }
 const { mutate: submitSurveyMutation, isPending: isSubmittingSurvey } = useMutation({
   mutationFn: () => {
     const m = activeMeeting.value;
+    if (!m) throw new Error("请先选择会议");
     const d = surveyDraft.value;
+    if (!d) throw new Error("问卷草稿未初始化");
     d.starts = m.starts;
     d.releaseMode = "AUTO";
     return exhibitorService.CreateInteraction(m.id, "POLL", d);
@@ -137,11 +175,12 @@ const { mutate: submitSurveyMutation, isPending: isSubmittingSurvey } = useMutat
     await queryClient.invalidateQueries({ queryKey: [EXHIBITOR_QUERY_KEY.MEETINGS] });
     ElMessage.success("整份问卷已提交审核");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function submitSurvey() {
   const m = activeMeeting.value;
   const d = surveyDraft.value;
+  if (!m || !d) return;
   if (new Date(d.starts) < new Date(m.starts) || new Date(d.ends) > new Date(m.ends) || new Date(d.ends) <= new Date()) {
     ElMessage.warning("投票时间须在会议时间内");
     return;
@@ -149,8 +188,9 @@ function submitSurvey() {
   submitSurveyMutation();
 }
 const { mutate: releasePoll, isPending: isReleasingPoll } = useMutation({
-  mutationFn: ({ id, survey }: { id: any; survey: any }) => {
+  mutationFn: ({ id, survey }: { id: number; survey: boolean }) => {
     const m = activeMeeting.value;
+    if (!m) throw new Error("请先选择会议");
     return survey
       ? exhibitorService.ReleaseSurvey(m.id, id)
       : exhibitorService.ReleasePoll(m.id, id);
@@ -159,39 +199,44 @@ const { mutate: releasePoll, isPending: isReleasingPoll } = useMutation({
     await queryClient.invalidateQueries({ queryKey: [EXHIBITOR_QUERY_KEY.MEETINGS] });
     ElMessage.success("投票已开放");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 const { mutate: submitAnswerMutation, isPending: isSubmittingAnswer } = useMutation({
-  mutationFn: ({ qid, answer }: { qid: any; answer: string }) => {
+  mutationFn: ({ qid, answer }: { qid: number; answer: string }) => {
     const m = activeMeeting.value;
+    if (!m) throw new Error("请先选择会议");
     return exhibitorService.CreateInteraction(m.id, "ANSWER", { questionId: qid, answer });
   },
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [EXHIBITOR_QUERY_KEY.MEETINGS] });
     ElMessage.success("回答已提交审核，通过前不会公开");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function submitAnswer(qid: any) {
+function submitAnswer(qid: number) {
   const m = activeMeeting.value;
-  const answer = (m.questions.find((q: any) => q.id === qid)?.answer || "").trim();
+  if (!m) return;
+  const answer = (m.questions.find((q) => q.id === qid)?.answer || "").trim();
   if (!answer) return;
   submitAnswerMutation({ qid, answer });
 }
 const { mutate: withdrawInteractionMutation, isPending: isWithdrawingInteraction } = useMutation({
-  mutationFn: ({ kind, id }: { kind: string; id: any }) => {
+  mutationFn: ({ kind, id }: { kind: "checks" | "polls" | "questions"; id: number }) => {
     const m = activeMeeting.value;
-    const row = m[kind].find((x: any) => x.id === id);
-    const reviewId = kind === "questions" ? row.reviewId : id;
+    if (!m) throw new Error("请先选择会议");
+    const reviewId = kind === "questions"
+      ? m.questions.find((q) => q.id === id)?.reviewId
+      : id;
+    if (reviewId == null) throw new Error("未找到审核记录");
     return exhibitorService.WithdrawInteraction(reviewId);
   },
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [EXHIBITOR_QUERY_KEY.MEETINGS] });
     ElMessage.success("已撤销审核");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function withdrawInteraction(kind: string, id: any) {
+function withdrawInteraction(kind: "checks" | "polls" | "questions", id: number) {
   ElMessageBox.confirm("撤销这条内容的审核？", "撤销审核")
     .then(() => withdrawInteractionMutation({ kind, id }))
     .catch(() => {});
@@ -270,7 +315,7 @@ watch([interactionTab, () => activeMeeting.value?.id], () => {
       </section>
     </div>
 
-    <div v-else-if="interactionTab === 1" class="interactive-layout">
+    <div v-else-if="interactionTab === 1 && surveyDraft" class="interactive-layout">
       <section class="panel">
         <h2>发布投票问卷</h2>
         <p class="muted">整份问卷提交管理员审核，通过后立即开放。</p>
@@ -371,8 +416,8 @@ watch([interactionTab, () => activeMeeting.value?.id], () => {
       <p>{{ checkDialog.check.starts ? dayjs(checkDialog.check.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ checkDialog.check.ends ? dayjs(checkDialog.check.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
       <div class="row">
         <div>
-          <canvas id="attendance-qr"></canvas>
-          <p><a id="qr-download" download="签到入口.png">下载签到入口码</a></p>
+          <VueQrcode :value="qrUrl" :options="{ width: 220 }" @ready="onQrReady" />
+          <p><a :href="qrDownloadUrl" download="签到入口.png">下载签到入口码</a></p>
         </div>
         <div>
           <h1>{{ checkDialog.check.count || 0 }}<small> / {{ activeMeeting.capacity }} 人</small></h1>

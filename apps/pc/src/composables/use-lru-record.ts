@@ -9,7 +9,7 @@ const MAX_MAP_SIZE = 10;
 /** 单个 storeName 下的 LRU 存储状态 */
 type LRURecordStore = {
   /** 键-响应式对象 键值对 */
-  refObjs: Map<number | string, Ref>;
+  refObjs: Map<number | string, Ref<unknown>>;
   /** 键-依赖该键的组件 ID 集合 */
   dependencies: Map<number | string, Set<number>>;
 };
@@ -86,7 +86,7 @@ export const useLRURecord = <T extends Record<string, unknown>>(
   // 不存在则构造
   if (isNil(LRURecordRef)) {
     // 深拷贝初值
-    const initialRefValue = cloneDeep(initialValue) as Record<string, unknown>;
+    const initialRefValue = cloneDeep(initialValue);
     // 合并 localStorage 中已存储的数据
     const stored = getRecord(key);
     if (!isNil(stored)) Object.assign(initialRefValue, stored);

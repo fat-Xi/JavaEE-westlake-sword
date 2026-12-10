@@ -7,6 +7,7 @@ import { AUTH_QUERY_KEY, USER_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
 import { authService, eventService, forumService, userService, roles, states } from "../../api";
 import { useAuthStore } from "shared";
+import type { auth as Auth, forum as Forum } from "api/types";
 import ForumRecords from "./components/ForumRecords.vue";
 import ProfileFields from "../../components/ProfileFields.vue";
 const { user } = useSession();
@@ -37,8 +38,8 @@ function open(id: number, tab = "intro", post: number | null = null) {
 async function refresh() {
   try {
     useAuthStore().setUser(await authService.Me());
-  } catch (e: any) {
-    ElMessage.error(e.message);
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : String(e));
   }
 }
 const tab = ref("profile");
@@ -53,7 +54,7 @@ const { data: profileData } = useQuery({
   queryFn: () => authService.QueryProfile(),
   staleTime: Infinity,
 });
-const profile = ref<any>(null);
+const profile = ref<Auth.ProfileDetail | null>(null);
 watch(
   profileData,
   (v) => {
@@ -65,20 +66,30 @@ const { data: notesData } = useQuery({
   queryKey: [USER_QUERY_KEY.NOTES] as const,
   queryFn: () => userService.Notes(),
 });
-const notes = computed<any[]>(() => notesData.value ?? []);
+const notes = computed(() => notesData.value ?? []);
 const { mutate: markAllRead, isPending: isMarkingRead } = useMutation({
   mutationFn: () => userService.NotesRead(),
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.NOTES] });
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 const { data: forumData } = useQuery({
   queryKey: [USER_QUERY_KEY.FORUM] as const,
   queryFn: () => forumService.Mine(),
   enabled: computed(() => isUserOrExhibitor.value && isApproved.value),
 });
-const forum = computed(() => forumData.value ?? {});
+const forum = computed<Forum.ForumMine>(() =>
+  forumData.value ?? {
+    posts: [],
+    summary: { likes: 0, followers: 0, posts: 0 },
+    comments: [],
+    follows: [],
+    followers: [],
+    blocks: [],
+    hidden: [],
+  },
+);
 const { data: myData } = useQuery({
   queryKey: [USER_QUERY_KEY.MY_DATA] as const,
   queryFn: async () => {
@@ -92,24 +103,41 @@ const { data: myData } = useQuery({
   },
   enabled: computed(() => user.value?.role === "USER" && isApproved.value),
 });
-const joins = computed<any[]>(() => myData.value?.joins ?? []);
-const subs = computed<any[]>(() => myData.value?.subs ?? []);
-const plans = computed<any[]>(() => myData.value?.plans ?? []);
-const posts = computed<any[]>(() => myData.value?.posts ?? []);
-const records = computed(() => {
+const joins = computed(() => myData.value?.joins ?? []);
+const subs = computed(() => myData.value?.subs ?? []);
+const plans = computed(() => myData.value?.plans ?? []);
+const posts = computed(() => myData.value?.posts ?? []);
+type RecordItem = {
+  id: number;
+  source?: "meeting" | "forum";
+  event_id?: number;
+  post_id?: number;
+  kind?: string;
+  font?: string;
+  reason?: string;
+  body?: string;
+  created?: string;
+  status: string;
+  event_status?: string;
+  event_title?: string;
+  author_nick?: string;
+  author_avatar?: string | null;
+  author_role?: string;
+};
+const records = computed<RecordItem[]>(() => {
   if (tab.value === "wall") return posts.value.filter((p) => p.kind === "WALL");
   const meeting = posts.value
     .filter((p) => p.kind === "COMMENT")
     .map((p) => ({
       ...p,
-      source: "meeting",
+      source: "meeting" as const,
       author_nick: user.value?.nick,
       author_avatar: user.value?.avatar,
       author_role: user.value?.role,
     }));
-  const square = (forum.value.comments || []).map((c: any) => ({
+  const square = (forum.value.comments || []).map((c) => ({
     ...c,
-    source: "forum",
+    source: "forum" as const,
     event_title: c.title,
     status: "APPROVED",
     event_status: "OPEN",
@@ -117,36 +145,36 @@ const records = computed(() => {
   return [
     ...(commentSource.value === "forum" ? [] : meeting),
     ...(commentSource.value === "meeting" ? [] : square),
-  ].sort((a: any, b: any) => new Date(b.created).getTime() - new Date(a.created).getTime());
+  ].sort((a, b) => new Date(b.created).getTime() - new Date(a.created).getTime());
 });
-function removeRecord(record: any) {
+function removeRecord(record: RecordItem) {
   if (record.source === "forum") {
     ElMessageBox.confirm("删除这条广场评论？", "删除评论")
       .then(() => act({ kind: "forum", id: record.id }))
       .catch(() => {});
   } else remove(record);
 }
-function openRecord(record: any) {
-  if (record.source === "forum") showForum(record.post_id, record.id);
+function openRecord(record: RecordItem) {
+  if (record.source === "forum") showForum(record.post_id ?? null, record.id);
   else
     open(
-      record.event_id,
+      record.event_id ?? 0,
       tab.value === "comments" ? "comments" : "wall",
       record.id,
     );
 }
 const password = ref({ oldPassword: "", password: "" });
 const { mutate: saveProfile, isPending: isSaving } = useMutation({
-  mutationFn: () => authService.UpdateProfile(profile.value),
+  mutationFn: (p: Auth.Profile) => authService.UpdateProfile(p),
   onSuccess: async () => {
     await refresh();
     queryClient.invalidateQueries({ queryKey: [AUTH_QUERY_KEY.PROFILE] });
     ElMessage.success("个人资料已保存");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 function save() {
-  saveProfile();
+  if (profile.value) saveProfile(profile.value);
 }
 type ActVars = { kind: "forum" | "community"; id: number };
 const { mutate: act, isPending: isActing } = useMutation({
@@ -154,14 +182,14 @@ const { mutate: act, isPending: isActing } = useMutation({
     kind === "forum"
       ? forumService.DeleteComment(id)
       : userService.DeleteCommunity(id),
-  onSuccess: (_: any, { kind }: ActVars) => {
+  onSuccess: (_, { kind }: ActVars) => {
     queryClient.invalidateQueries({
       queryKey: [kind === "forum" ? USER_QUERY_KEY.FORUM : USER_QUERY_KEY.MY_DATA],
     });
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function remove(record: any) {
+function remove(record: RecordItem) {
   ElMessageBox.confirm(
     record.kind === "COMMENT"
       ? "删除这条评论及它下面的所有回复？"
@@ -173,14 +201,14 @@ function remove(record: any) {
 }
 // 仅待审核内容可撤销；服务端再次核验归属及当前状态。
 const { mutate: withdrawRecord, isPending: isWithdrawing } = useMutation({
-  mutationFn: (record: any) => userService.WithdrawCommunity(record.id),
+  mutationFn: (record: RecordItem) => userService.WithdrawCommunity(record.id),
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.MY_DATA] });
     ElMessage.success("已撤销审核");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
-function withdraw(record: any) {
+function withdraw(record: RecordItem) {
   ElMessageBox.confirm(
     "撤销后该内容将退出审核并移除，需要时可重新发布。确定撤销？",
     "撤销",
@@ -192,17 +220,17 @@ function withdraw(record: any) {
 const { mutate: cancelJoin } = useMutation({
   mutationFn: (id: number) => eventService.DeleteJoin(id),
   onSuccess: () => queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.MY_DATA] }),
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 const { mutate: cancelSub } = useMutation({
   mutationFn: (id: number) => eventService.DeleteSub(id),
   onSuccess: () => queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.MY_DATA] }),
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 const { mutate: removePlan } = useMutation({
   mutationFn: (id: number) => eventService.TogglePlan(id, "DELETE"),
   onSuccess: () => queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.MY_DATA] }),
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 const { mutate: changePassword, isPending: isChangingPassword } = useMutation({
   mutationFn: () => authService.ChangePassword(password.value),
@@ -210,7 +238,7 @@ const { mutate: changePassword, isPending: isChangingPassword } = useMutation({
     window.dispatchEvent(new Event("session-ended"));
     ElMessage.success("密码已修改，请重新登录");
   },
-  onError: (e: any) => ElMessage.error(e.message),
+  onError: (e: Error) => ElMessage.error(e.message),
 });
 async function refreshAll() {
   await queryClient.invalidateQueries({ queryKey: [AUTH_QUERY_KEY.PROFILE] });
@@ -248,8 +276,8 @@ async function refreshRecords() {
           alt="个人头像"
         />
         <div>
-          <h1>{{ (roles as any)[user.role] }}个人主页</h1>
-          <p>{{ user.nick }} · {{ (states as any)[user.status] }}</p>
+          <h1>{{ roles[user.role] }}个人主页</h1>
+          <p>{{ user.nick }} · {{ states[user.status] }}</p>
         </div>
       </div>
       <!-- 审核提示直接绑定用户状态，避免异步加载清空全局消息后消失。 -->
@@ -324,7 +352,7 @@ async function refreshRecords() {
           </p>
           <p v-else>
             账号：{{ user.name }} · 身份：{{
-              (roles as any)[user.role]
+              roles[user.role]
             }}。账号不可修改，身份及审核状态由管理员维护。
           </p>
           <form @submit.prevent="save">
@@ -384,7 +412,7 @@ async function refreshRecords() {
           >
             <div>
               <h3>{{ row.title }}</h3>
-              <p>{{ (states as any)[row.status] }} {{ row.reason }}</p>
+              <p>{{ states[row.status] }} {{ row.reason }}</p>
             </div>
             <div class="actions">
               <button @click="open(row.event_id)">查看会议</button
@@ -502,12 +530,12 @@ async function refreshRecords() {
                 record.source === "forum" ? "广场评论" : "会议评论"
               }}</small>
               <span class="review-label" :class="record.status.toLowerCase()">{{
-                (states as any)[record.status]
+                states[record.status]
               }}</span>
               <p
                 class="pre"
                 :class="
-                  record.kind === 'WALL' ? 'font-' + record.font : undefined
+                  record.kind === 'WALL' ? 'font-' + (record.font ?? '') : undefined
                 "
               >
                 {{ record.body }}

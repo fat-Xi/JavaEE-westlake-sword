@@ -26,6 +26,7 @@
   "devDependencies": {
     "@types/lodash-es": "catalog:types",
     "@vue/tsconfig": "catalog:infra",
+    "type-fest": "catalog:types",
     "@vueuse/core": "catalog:frontend",
     "axios": "catalog:frontend",
     "dayjs": "catalog:frontend",

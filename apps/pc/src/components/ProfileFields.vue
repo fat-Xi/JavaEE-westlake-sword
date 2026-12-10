@@ -1,8 +1,12 @@
 <script setup lang="ts">
 // 注册和个人主页共用字段，图片在浏览器缩小后保存为位图。
-const props = defineProps<{ model: any }>();
+import type { auth as Auth } from "api/types";
+
+const props = defineProps<{ model: Auth.Profile & { role?: string } }>();
 async function avatar(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0];
+  const input = event.target;
+  if (!(input instanceof HTMLInputElement)) return;
+  const file = input.files?.[0];
   if (!file) return;
   if (
     !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
@@ -16,19 +20,19 @@ async function avatar(event: Event) {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 160;
     const size = Math.min(bitmap.width, bitmap.height);
-    canvas
-      .getContext("2d")!
-      .drawImage(
-        bitmap,
-        (bitmap.width - size) / 2,
-        (bitmap.height - size) / 2,
-        size,
-        size,
-        0,
-        0,
-        160,
-        160,
-      );
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw Error("Canvas 2D 不可用");
+    ctx.drawImage(
+      bitmap,
+      (bitmap.width - size) / 2,
+      (bitmap.height - size) / 2,
+      size,
+      size,
+      0,
+      0,
+      160,
+      160,
+    );
     props.model.avatar = canvas.toDataURL("image/png");
     bitmap.close();
   } catch {

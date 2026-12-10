@@ -1,5 +1,6 @@
 /** admin 工作台共享的纯工具函数与静态常量（无状态、无副作用） */
 import dayjs from "dayjs";
+import type { admin as Admin, exhibitor as Exhibitor } from "api/types";
 
 export const ROLES: Record<string, string> = {
   ADMIN: "管理员",
@@ -84,7 +85,7 @@ export function duration(n: number | string): string {
 }
 
 /** 增长率，基期不足时返回说明文案 */
-export function growth(value: number | string, previous: number | string, since: string, kind: string): string {
+export function growth(value: number | string, previous: number | string, since: string | null, kind: string): string {
   if (!since) return "暂无完整基期";
   const start = new Date();
   start.setHours(0, 0, 0, 0);
@@ -100,55 +101,145 @@ export function growth(value: number | string, previous: number | string, since:
 }
 
 /** 提取会议海报列表：优先 posters，其次单张 poster */
-export function posterImages(m: any): string[] {
+export function posterImages(m: AdminMeetingView | null | undefined): string[] {
   if (!m) return [];
-  return m.posters?.length ? m.posters : m.poster ? [m.poster] : [];
+  const posters = m.posters;
+  if (Array.isArray(posters) && posters.length) return posters;
+  return m.poster ? [m.poster] : [];
 }
 
 /** 安全解析 JSON，失败时回退 fallback（对齐 walk-next 容错风格） */
-export function parseJSON(raw: string | null | undefined, fallback: any = {}): any {
+export function parseJSON<T>(raw: string | null | undefined, fallback: T): T {
   if (!raw) return fallback;
   try {
-    return JSON.parse(raw);
+    return JSON.parse(raw) as T;
   } catch {
     return fallback;
   }
 }
 
+/** 账户审核视图行：角色/状态已映射为中文，nick 兜底为账号名，real 对应真实姓名。 */
+export type AdminUserView = Omit<Admin.AdminUserRow, "nick"> & { nick: string; real: string };
+
+/** 会议审核视图行：审批流会议（payload 解析）与管理员直建会议（events 行）合并后的扁平结构。 */
+export interface AdminMeetingView {
+  id: number;
+  requestId?: number;
+  owner: string;
+  status: string;
+  reason?: string;
+  type: string;
+  coverTitle: string;
+  body: string;
+  views: number;
+  title: string;
+  place?: string;
+  content?: string;
+  capacity?: string | number;
+  cover?: string | null;
+  poster?: string | null;
+  posters?: string[] | string | null;
+  cover_title?: string;
+  meeting_type?: string;
+  starts?: string;
+  ends?: string;
+  features?: Exhibitor.MeetingFeature[];
+  talks?: Exhibitor.MeetingTalk[];
+  materials?: Exhibitor.MeetingMaterial[];
+  [key: string]: unknown;
+}
+
+/** 议程视图行：原始议程行 + 会议索引 event。 */
+export type AdminTalkView = Admin.AdminTalkRow & { event: number };
+
+/** 签到场次视图行：原始场次行 + 议程索引 talk。 */
+export type AdminSessionView = Admin.AdminSessionRow & { talk: number };
+
+/** 操作日志视图行：角色已映射为中文。 */
+export interface AdminLogView {
+  id: number;
+  role: string;
+  time: string;
+  actor: string;
+  action: string;
+  target: string;
+  result: string;
+}
+
+/** 待审核内容视图行：提问/发帖/展商互动三类原始行统一加工后的扁平结构。 */
+export interface AdminItemView {
+  id: string;
+  source: string;
+  sourceId: number;
+  event: number | null;
+  kind: string;
+  role: string;
+  status: string;
+  author?: string;
+  body?: string;
+  title?: string;
+  question?: string;
+  answer?: string;
+  talk?: number | null;
+  reason?: string;
+  options?: string[];
+  starts?: string;
+  ends?: string;
+  featured?: boolean;
+  closed?: boolean;
+  votes?: number;
+  [key: string]: unknown;
+}
+
+/** 展商互动 payload（JSON 字符串）中实际读取的字段。 */
+interface InteractionPayload {
+  answer?: string;
+  title?: string;
+  talkTitle?: string;
+  questionText?: string;
+  question?: string;
+  talkId?: number;
+  options?: string[];
+  starts?: string;
+  ends?: string;
+}
+
 /** GET /admin/desk + GET /admin/analytics 加工后的扁平数据结构 */
 export interface AdminData {
-  users: any[];
-  meetings: any[];
-  items: any[];
-  commentReports: any[];
-  talks: any[];
-  sessions: any[];
-  logs: any[];
+  users: AdminUserView[];
+  meetings: AdminMeetingView[];
+  items: AdminItemView[];
+  commentReports: Admin.AdminCommentReportRow[];
+  talks: AdminTalkView[];
+  sessions: AdminSessionView[];
+  logs: AdminLogView[];
   traffic: number[];
   siteViews: number;
-  joins: any[];
-  events: any[];
-  analytics: any;
+  joins: Admin.AdminJoinRow[];
+  events: Admin.AdminEventRow[];
+  analytics: Admin.AnalyticsResponse | null;
   trackingSince: string;
   forumPending: number;
 }
 
 /** 原始接口响应 → 视图所需数据结构（纯函数，无副作用） */
-export function normalizeAdminData(payload: { desk: any; analytics: any } | undefined): AdminData {
-  const desk = payload?.desk ?? {};
+export function normalizeAdminData(
+  payload: { desk: Admin.DeskResponse; analytics: Admin.AnalyticsResponse } | undefined,
+): AdminData {
+  const desk = payload?.desk;
   const analytics = payload?.analytics ?? null;
 
-  const users = (desk.users || []).map((u: any) => ({
+  const users: AdminUserView[] = (desk?.users ?? []).map((u) => ({
     ...u,
     nick: u.nick || u.name,
     real: u.real_name,
-    role: ROLES[u.role],
+    role: ROLES[u.role] || u.role,
     status: state(u.status),
   }));
 
-  const meetings: any[] = (desk.meetings || []).map((m: any) => {
-    const p = parseJSON(m.payload);
-    const e = (desk.events || []).find((ev: any) => ev.id === m.event_id);
+  const meetings: AdminMeetingView[] = (desk?.meetings ?? []).map((m) => {
+    const p = parseJSON<Partial<Exhibitor.MeetingView>>(m.payload, {});
+    const e = (desk?.events ?? []).find((ev) => ev.id === m.event_id);
     return {
       ...p,
       id: m.event_id || -m.id,
@@ -157,14 +248,15 @@ export function normalizeAdminData(payload: { desk: any; analytics: any } | unde
       status: m.status === "APPROVED" && e?.status === "CLOSED" ? "已关闭" : state(m.status),
       reason: m.reason,
       type: p.meetingType || "会议",
-      coverTitle: p.coverTitle || p.title,
-      body: p.content,
+      title: p.title || e?.title || "",
+      coverTitle: p.coverTitle || p.title || e?.title || "",
+      body: p.content || "",
       views: e?.views || 0,
     };
   });
 
   // 管理员直接创建的会议（不在审批流里，而是挂到 events 上的开放会议）。
-  for (const e of desk.events || [])
+  for (const e of desk?.events ?? [])
     if (!meetings.some((m) => m.id === e.id))
       meetings.push({
         ...e,
@@ -173,18 +265,18 @@ export function normalizeAdminData(payload: { desk: any; analytics: any } | unde
         coverTitle: e.cover_title || e.title,
         owner: "管理员",
         status: e.status === "OPEN" ? "已通过" : "已关闭",
-        talks: [] as any[],
+        talks: [],
         features: [],
         materials: [],
       });
 
-  const talks = (desk.talks || []).map((t: any) => ({ ...t, event: t.event_id }));
-  const sessions = (desk.sessions || []).map((s: any) => ({ ...s, talk: s.talk_id }));
+  const talks: AdminTalkView[] = (desk?.talks ?? []).map((t) => ({ ...t, event: t.event_id }));
+  const sessions: AdminSessionView[] = (desk?.sessions ?? []).map((s) => ({ ...s, talk: s.talk_id }));
 
-  const items = [
-    ...(desk.questions || [])
-      .filter((r: any) => r.status !== "WITHDRAWN")
-      .map((r: any) => ({
+  const items: AdminItemView[] = [
+    ...(desk?.questions ?? [])
+      .filter((r) => r.status !== "WITHDRAWN")
+      .map((r) => ({
         ...r,
         id: "q" + r.id,
         source: "question",
@@ -195,9 +287,9 @@ export function normalizeAdminData(payload: { desk: any; analytics: any } | unde
         status: state(r.status),
         talk: r.talk_id,
       })),
-    ...(desk.posts || [])
-      .filter((r: any) => r.status !== "WITHDRAWN")
-      .map((r: any) => ({
+    ...(desk?.posts ?? [])
+      .filter((r) => r.status !== "WITHDRAWN")
+      .map((r) => ({
         ...r,
         id: "p" + r.id,
         source: "post",
@@ -207,8 +299,8 @@ export function normalizeAdminData(payload: { desk: any; analytics: any } | unde
         role: "参会者",
         status: state(r.status),
       })),
-    ...(desk.interactions || []).map((r: any) => {
-      const p = parseJSON(r.payload);
+    ...(desk?.interactions ?? []).map((r) => {
+      const p = parseJSON<InteractionPayload>(r.payload, {});
       return {
         ...p,
         id: "i" + r.id,
@@ -227,9 +319,9 @@ export function normalizeAdminData(payload: { desk: any; analytics: any } | unde
     }),
   ];
 
-  const logs = (desk.logs || []).map((l: any) => ({
+  const logs: AdminLogView[] = (desk?.logs ?? []).map((l) => ({
     id: l.id,
-    role: ROLES[l.actor_role] || "历史账户",
+    role: ROLES[l.actor_role ?? ""] || "历史账户",
     time: l.created,
     actor: l.actor || "历史账户",
     action: l.action,
@@ -241,24 +333,24 @@ export function normalizeAdminData(payload: { desk: any; analytics: any } | unde
     const key = dayjs()
       .subtract(6 - i, "day")
       .format("YYYY-MM-DD");
-    return (desk.traffic || []).find((r: any) => r.day === key)?.views || 0;
+    return (desk?.traffic ?? []).find((r) => r.day === key)?.views || 0;
   });
 
   return {
     users,
     meetings,
     items,
-    commentReports: desk.commentReports ?? [],
+    commentReports: desk?.commentReports ?? [],
     talks,
     sessions,
     logs,
     traffic,
-    siteViews: desk.siteViews ?? 0,
-    joins: desk.joins ?? [],
-    events: desk.events ?? [],
+    siteViews: desk?.siteViews ?? 0,
+    joins: desk?.joins ?? [],
+    events: desk?.events ?? [],
     analytics,
-    trackingSince: desk.trackingSince ?? "",
-    forumPending: desk.forumPending ?? 0,
+    trackingSince: desk?.trackingSince ?? "",
+    forumPending: desk?.forumPending ?? 0,
   };
 }
 

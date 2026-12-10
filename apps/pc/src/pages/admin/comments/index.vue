@@ -25,15 +25,15 @@ const tab = ref("全部");
 const reviewChoices = computed(() => {
   const ids = new Set(
     data.value.items
-      .filter((i: any) => i.kind === "comments")
-      .map((i: any) => i.event),
+      .filter((i) => i.kind === "comments")
+      .map((i) => i.event),
   );
-  return data.value.meetings.filter((m: any) => ids.has(m.id));
+  return data.value.meetings.filter((m) => ids.has(m.id));
 });
 
 const reviewRows = computed(() =>
   data.value.items.filter(
-    (i: any) =>
+    (i) =>
       i.kind === "comments" &&
       String(i.event) === meetingId.value &&
       (tab.value === "全部" || i.status === tab.value),
@@ -55,7 +55,7 @@ const { mutateAsync: reviewAsync } = useMutation({
 });
 
 async function reviewItem(id: string | number, pass: boolean, reason = ""): Promise<boolean> {
-  const item = data.value.items.find((i: any) => i.id === id);
+  const item = data.value.items.find((i) => i.id === id);
   if (!item) {
     ElMessage.error("申请已改变，请刷新");
     return false;
@@ -130,7 +130,7 @@ function removePublishedComment(id: number) {
         <select v-model="meetingId" class="select-meeting" aria-label="选择会议" @change="onMeetingChange">
           <option value="">请选择会议</option>
           <option v-for="m in reviewChoices" :key="m.id" :value="String(m.id)">
-            {{ m.title }} · {{ data.items.filter((i: any) => i.event === m.id && i.kind === "comments" && i.status === "待审核").length }} 条待审核
+            {{ m.title }} · {{ data.items.filter((i) => i.event === m.id && i.kind === "comments" && i.status === "待审核").length }} 条待审核
           </option>
         </select>
         <div v-if="meetingId" class="tabs">
@@ -162,7 +162,7 @@ function removePublishedComment(id: number) {
               <span class="badge" :class="badgeClass(i.status)">{{ i.status }}</span>
             </div>
             <p v-if="i.talk" class="muted">
-              议程：{{ data.talks.find((t: any) => t.id === i.talk)?.title }}
+              议程：{{ data.talks.find((t) => t.id === i.talk)?.title }}
             </p>
             <h3>{{ i.body }}</h3>
 

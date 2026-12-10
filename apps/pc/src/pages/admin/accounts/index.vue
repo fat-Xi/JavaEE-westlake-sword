@@ -7,6 +7,7 @@ import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import { useSession } from "../../../composables/use-session";
 import { badgeClass, normalizeAdminData } from "../utils";
+import type { AdminUserView } from "../utils";
 
 const queryClient = useQueryClient();
 const { data: deskData } = useQuery({
@@ -25,7 +26,7 @@ const tab = ref("待审核");
 const roleFilter = ref("全部");
 const query = ref("");
 
-const userModal = reactive({ open: false, user: null as any });
+const userModal = reactive<{ open: boolean; user: AdminUserView | null }>({ open: false, user: null });
 
 onMounted(() => {
   adminService.Visit({ page: "admin/accounts" }).catch(() => {});
@@ -82,7 +83,7 @@ const { mutate: removeUserMutation } = useMutation({
 });
 
 function removeUser(id: string | number) {
-  const u = data.value.users.find((u: any) => u.id === id);
+  const u = data.value.users.find((u) => u.id === id);
   if (!u || id === user.value?.id || u.role === "管理员") return;
   ElMessageBox.prompt(
     `撤销 ${u.nick} 的访问资格，保留历史业务数据。输入账号 ${u.name} 确认。`,
@@ -99,16 +100,16 @@ function removeUser(id: string | number) {
 }
 
 function pendingAccounts(): number {
-  return data.value.users.filter((u: any) => u.status === "待审核").length;
+  return data.value.users.filter((u) => u.status === "待审核").length;
 }
 
 function roleCount(role: string): number {
-  return data.value.users.filter((u: any) => u.role === role).length;
+  return data.value.users.filter((u) => u.role === role).length;
 }
 
 const accountRows = computed(() =>
   data.value.users.filter(
-    (u: any) =>
+    (u) =>
       (tab.value === "全部" || u.status === tab.value) &&
       (roleFilter.value === "全部" || u.role === roleFilter.value) &&
       `${u.name}${u.nick}`.includes(query.value),
@@ -116,7 +117,7 @@ const accountRows = computed(() =>
 );
 
 function userDetail(id: string | number) {
-  userModal.user = data.value.users.find((u: any) => u.id === id);
+  userModal.user = data.value.users.find((u) => u.id === id) ?? null;
   userModal.open = true;
 }
 </script>

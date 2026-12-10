@@ -15,7 +15,8 @@ const { data: profileData } = useQuery({
 const profile = computed(() => profileDisplay(profileData.value));
 
 const aiShortcuts = ["我的会议审核进度", "会议发布需要哪些资料", "有哪些问题待回答", "整理我的签到和投票结果"];
-const aiHistory = ref<any[]>([]);
+type AiHistoryItem = { q: string; shown: string };
+const aiHistory = ref<AiHistoryItem[]>([]);
 const aiQuestion = ref("");
 
 let disposed = false;
@@ -30,11 +31,13 @@ function scrollChat() {
   });
 }
 
-const typing = reactive<{ letters: string[]; i: number; target: any }>({ letters: [], i: 0, target: null });
+const typing = reactive<{ letters: string[]; i: number; target: AiHistoryItem | null }>({ letters: [], i: 0, target: null });
 const { pause: stopTyping, resume: startTyping } = useIntervalFn(
   () => {
+    const t = typing.target;
+    if (!t) return;
     typing.i += 1;
-    typing.target.shown = typing.letters.slice(0, typing.i).join("");
+    t.shown = typing.letters.slice(0, typing.i).join("");
     scrollChat();
     if (typing.i >= typing.letters.length) {
       stopTyping();
@@ -49,15 +52,15 @@ const { pause: stopTyping, resume: startTyping } = useIntervalFn(
 
 const { mutate: askExhibitorAi, isPending: isAiPending } = useMutation({
   mutationFn: (q: string) => exhibitorService.Ai({ question: q }),
-  onSuccess: (result: any) => {
+  onSuccess: (result) => {
     if (disposed) return;
     const r = aiHistory.value[aiHistory.value.length - 1];
     typing.letters = Array.from(result.answer);
     typing.i = 0;
-    typing.target = r;
+    typing.target = r ?? null;
     startTyping();
   },
-  onError: (err: any) => {
+  onError: (err: Error) => {
     if (disposed) return;
     ElMessage.error(err.message);
     aiQuestion.value = "";
