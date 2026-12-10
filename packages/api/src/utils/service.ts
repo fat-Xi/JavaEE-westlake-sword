@@ -2,9 +2,9 @@ interface RequestFnParams {
   url: string;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** 用对象表示的 body */
-  data?: Partial<Record<string, any>>;
+  data?: object;
   /** 用对象表示的 query 参数 */
-  params?: Partial<Record<string, any>>;
+  params?: object;
 }
 
 export interface ServiceOptions<T> {

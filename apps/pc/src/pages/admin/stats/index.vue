@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useQuery } from "@tanstack/vue-query";
+import { useMutation, useQuery } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
 import { computed, onMounted } from "vue";
 import { useRouter } from "vue-router";
@@ -20,8 +20,12 @@ const { data: deskData } = useQuery({
 const data = computed(() => normalizeAdminData(deskData.value));
 const router = useRouter();
 
+const { mutate: trackVisit } = useMutation({
+  mutationFn: (page: string) => adminService.Visit({ page }),
+  onError: () => {},
+});
 onMounted(() => {
-  adminService.Visit({ page: "admin/stats" }).catch(() => {});
+  trackVisit("admin/stats");
 });
 
 const approvedMeetings = computed(() => data.value.meetings.filter((m) => m.status === "已通过"));

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
 import { computed, onMounted, ref } from "vue";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { badgeClass, fmt, normalizeAdminData, REPORT_LABELS as reportLabels } from "../utils";
+import { badgeClass, normalizeAdminData, REPORT_LABELS as reportLabels } from "../utils";
 
 const queryClient = useQueryClient();
 const { data: deskData } = useQuery({
@@ -21,8 +22,12 @@ const data = computed(() => normalizeAdminData(deskData.value));
 
 const tab = ref("待审核");
 
+const { mutate: trackVisit } = useMutation({
+  mutationFn: (page: string) => adminService.Visit({ page }),
+  onError: () => {},
+});
 onMounted(() => {
-  adminService.Visit({ page: "admin/reports" }).catch(() => {});
+  trackVisit("admin/reports");
 });
 
 const { mutate: keepCommentMutation } = useMutation({
@@ -101,7 +106,7 @@ const reportRows = computed(() =>
         <span class="badge" :class="badgeClass(reportLabels[report.status])">{{ reportLabels[report.status] }}</span>
       </div>
       <p class="muted">
-        评论作者 {{ report.author }} · 举报人 {{ report.reporter }} · {{ fmt(report.created) }}
+        评论作者 {{ report.author }} · 举报人 {{ report.reporter }} · {{ dayjs(report.created).format("YYYY/MM/DD HH:mm:ss") }}
       </p>
       <h3>{{ report.body }}</h3>
       <p class="note">举报理由：{{ report.reason }}</p>
@@ -110,7 +115,7 @@ const reportRows = computed(() =>
         <button @click="keepReportedComment(report.id)">保留评论</button>
         <button class="reject" @click="removeReportedComment(report.id)">删除评论</button>
       </div>
-      <p v-else class="muted">处理时间 {{ fmt(report.reviewed_at) }}</p>
+      <p v-else class="muted">处理时间 {{ report.reviewed_at ? dayjs(report.reviewed_at).format("YYYY/MM/DD HH:mm:ss") : "—" }}</p>
     </article>
     <p v-if="!reportRows.length" class="muted">暂无对应的举报记录。</p>
   </section>

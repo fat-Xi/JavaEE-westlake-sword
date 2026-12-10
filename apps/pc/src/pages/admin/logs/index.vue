@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { useQuery } from "@tanstack/vue-query";
+import { useMutation, useQuery } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
 import { computed, onMounted, ref, watch } from "vue";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { category, fmt, normalizeAdminData } from "../utils";
+import { category, normalizeAdminData } from "../utils";
 
 const { data: deskData } = useQuery({
   queryKey: [ADMIN_QUERY_KEY.DESK],
@@ -28,8 +28,12 @@ const logDay = ref("");
 const query = ref("");
 const logPage = ref(1);
 
+const { mutate: trackVisit } = useMutation({
+  mutationFn: (page: string) => adminService.Visit({ page }),
+  onError: () => {},
+});
 onMounted(() => {
-  adminService.Visit({ page: "admin/logs" }).catch(() => {});
+  trackVisit("admin/logs");
 });
 
 const logRows = computed(() =>
@@ -77,7 +81,7 @@ watch(data, () => {
         <strong>{{ r.action }}</strong>
         <span class="badge">{{ category(r) }}</span>
       </div>
-      <p>{{ r.actor }} · {{ r.role }} · {{ fmt(r.time) }} · 日志#{{ r.id }}</p>
+      <p>{{ r.actor }} · {{ r.role }} · {{ dayjs(r.time).format("YYYY/MM/DD HH:mm:ss") }} · 日志#{{ r.id }}</p>
       <p class="muted">{{ r.target || "无附加业务信息" }}</p>
     </article>
     <div v-if="!logPageRows.length" class="empty">

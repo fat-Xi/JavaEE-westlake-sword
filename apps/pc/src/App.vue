@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useMutation } from "@tanstack/vue-query";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
 import { watch, onMounted, onBeforeUnmount } from "vue";
 import { useRouter } from "vue-router";
@@ -18,6 +19,10 @@ watch(
 );
 
 // 访问埋点：ADMIN / EXHIBITOR 全屏工作台不上报。
+const { mutate: trackVisit } = useMutation({
+  mutationFn: (page: string) => adminService.Visit({ page }),
+  onError: () => {},
+});
 watch(
   () => [user.value?.id, router.currentRoute.value.fullPath],
   () => {
@@ -25,7 +30,7 @@ watch(
     if (!u || ["ADMIN", "EXHIBITOR"].includes(u.role)) return;
     const name = router.currentRoute.value.name;
     const page = name === "event-detail" ? "detail" : String(name ?? "");
-    if (page) adminService.Visit({ page }).catch(() => {});
+    if (page) trackVisit(page);
   },
   { immediate: true },
 );

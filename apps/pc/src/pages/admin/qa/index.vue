@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
 import { computed, ref, watch } from "vue";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { badgeClass, fmt, normalizeAdminData, REVIEW_LABELS } from "../utils";
+import { badgeClass, normalizeAdminData, REVIEW_LABELS } from "../utils";
 import type { AdminItemView } from "../utils";
 
 const questionStates = [
@@ -265,7 +266,7 @@ function manageQuestion(id: string | number, action: "featured" | "closed") {
                   {{ String.fromCharCode(65 + Number(n)) }} · {{ o }}
                 </div>
               </div>
-              <p class="muted">{{ fmt(i.starts) }} — {{ fmt(i.ends) }}</p>
+              <p class="muted">{{ dayjs(i.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(i.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
             </template>
 
             <p v-if="i.reason" class="notice">

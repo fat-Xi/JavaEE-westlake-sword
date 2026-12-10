@@ -6,7 +6,7 @@ import { computed, onMounted, ref, watch } from "vue";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { badgeClass, fmt, normalizeAdminData, posterImages } from "../utils";
+import { badgeClass, normalizeAdminData, posterImages } from "../utils";
 
 const queryClient = useQueryClient();
 const { data: deskData } = useQuery({
@@ -24,8 +24,12 @@ const tab = ref("待审核");
 const detailId = ref<string | number | null>(null);
 const detailTab = ref(0);
 
+const { mutate: trackVisit } = useMutation({
+  mutationFn: (page: string) => adminService.Visit({ page }),
+  onError: () => {},
+});
 onMounted(() => {
-  adminService.Visit({ page: "admin/meetings" }).catch(() => {});
+  trackVisit("admin/meetings");
 });
 
 const meetingRows = computed(() =>
@@ -129,8 +133,8 @@ watch(data, () => {
             ['会议类型', currentMeeting.meetingType || '自动识别'],
             ['封面标题', currentMeeting.coverTitle],
             ['地点', currentMeeting.place],
-            ['开始时间', fmt(currentMeeting.starts)],
-            ['结束时间', fmt(currentMeeting.ends)],
+            ['开始时间', dayjs(currentMeeting.starts).format('YYYY/MM/DD HH:mm:ss')],
+            ['结束时间', dayjs(currentMeeting.ends).format('YYYY/MM/DD HH:mm:ss')],
             ['预计人数', currentMeeting.capacity + ' 人'],
           ]"
           :key="k"
@@ -169,7 +173,7 @@ watch(data, () => {
           <div>
             <h3>{{ t.title }}</h3>
             <p>{{ t.room }} · {{ t.speaker }} · {{ t.tags }}</p>
-            <small>{{ fmt(t.starts) }} — {{ fmt(t.ends) }}</small>
+            <small>{{ dayjs(t.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(t.ends).format("YYYY/MM/DD HH:mm:ss") }}</small>
           </div>
         </div>
         <div v-if="!(currentMeeting.talks || []).length" class="empty">
@@ -248,7 +252,7 @@ watch(data, () => {
           <span class="badge" :class="badgeClass(m.status)">{{ m.status }}</span>
           <h3>{{ m.title }}</h3>
           <p>{{ m.owner }} · {{ m.place }}</p>
-          <p>{{ fmt(m.starts) }} — {{ fmt(m.ends) }}</p>
+          <p>{{ dayjs(m.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(m.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
           <div class="row">
             <small>{{ m.capacity }} 人 · {{ data.talks.filter((t) => t.event === m.id).length }} 个议程</small>
             <button @click="openMeetingDetail(m.id)">查看全部资料 ↗</button>

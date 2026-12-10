@@ -39,13 +39,6 @@ export function state(s: string): string {
   return STATUS_LABELS[s] || s;
 }
 
-/** 时间戳格式化，缺失/非法时兜底为“—”。 */
-export function fmt(s: string | number | Date | null | undefined): string {
-  if (!s) return "—";
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? String(s) : dayjs(s).format("YYYY/MM/DD HH:mm:ss");
-}
-
 /** 会议所处阶段：已结束 / 未开始 / 进行中 */
 export function stage(m: { ends: string | number | Date; starts: string | number | Date }): string {
   return new Date(m.ends) < new Date()

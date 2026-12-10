@@ -28,8 +28,12 @@ const query = ref("");
 
 const userModal = reactive<{ open: boolean; user: AdminUserView | null }>({ open: false, user: null });
 
+const { mutate: trackVisit } = useMutation({
+  mutationFn: (page: string) => adminService.Visit({ page }),
+  onError: () => {},
+});
 onMounted(() => {
-  adminService.Visit({ page: "admin/accounts" }).catch(() => {});
+  trackVisit("admin/accounts");
 });
 
 const { mutateAsync: reviewAsync } = useMutation({

@@ -31,12 +31,12 @@ export async function readSpeech(
   signal: AbortSignal,
   onAudio: (samples: Uint8Array) => void,
 ): Promise<Blob> {
-  const stream: ReadableStream<Uint8Array> = await api(
+  const stream = (await api(
     "/ai/voice/synthesize/stream",
     "POST",
     { replyId },
     { signal, responseType: "stream" },
-  );
+  )) as ReadableStream<Uint8Array>;
   const reader = stream.getReader();
   const decoder = new TextDecoder();
   const chunks: Uint8Array<ArrayBuffer>[] = [];

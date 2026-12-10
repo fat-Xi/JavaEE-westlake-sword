@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
 import { computed, onMounted, ref } from "vue";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { badgeClass, fmt, normalizeAdminData, state } from "../utils";
+import { badgeClass, normalizeAdminData, state } from "../utils";
 
 const queryClient = useQueryClient();
 const { data: deskData } = useQuery({
@@ -21,8 +22,12 @@ const data = computed(() => normalizeAdminData(deskData.value));
 
 const tab = ref("待审核");
 
+const { mutate: trackVisit } = useMutation({
+  mutationFn: (page: string) => adminService.Visit({ page }),
+  onError: () => {},
+});
 onMounted(() => {
-  adminService.Visit({ page: "admin/joins" }).catch(() => {});
+  trackVisit("admin/joins");
 });
 
 const { mutate: joinReviewMutation } = useMutation({
@@ -79,7 +84,7 @@ const joinRows = computed(() =>
         <strong>{{ j.name }}</strong>
         <span class="badge" :class="badgeClass(state(j.status))">{{ state(j.status) }}</span>
         <p>{{ data.events.find((e) => e.id === j.event_id)?.title || "会议已移除" }}</p>
-        <small>申请时间：{{ fmt(j.created) }}</small>
+        <small>申请时间：{{ dayjs(j.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
         <p v-if="j.reason" class="notice">{{ j.reason }}</p>
       </div>
       <div v-if="j.status === 'PENDING'" class="actions">

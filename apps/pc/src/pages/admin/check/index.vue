@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
+import dayjs from "dayjs";
 import { computed, onMounted, reactive } from "vue";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { badgeClass, date, fmt, normalizeAdminData, stage } from "../utils";
+import { badgeClass, date, normalizeAdminData, stage } from "../utils";
 import type { AdminSessionView, AdminTalkView } from "../utils";
 import type { admin as Admin } from "api/types";
 
@@ -34,8 +35,12 @@ const modal = reactive<{
   } | null;
 }>({ kind: "", talk: null, starts: "", ends: "", result: null });
 
+const { mutate: trackVisit } = useMutation({
+  mutationFn: (page: string) => adminService.Visit({ page }),
+  onError: () => {},
+});
 onMounted(() => {
-  adminService.Visit({ page: "admin/check" }).catch(() => {});
+  trackVisit("admin/check");
 });
 
 const checkinTalks = computed(() =>
@@ -195,7 +200,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
               <br /><strong>{{ t.title }}</strong>
             </td>
             <td>
-              {{ fmt(t.starts) }} — {{ fmt(t.ends) }}<br /><small>{{ t.room }}</small>
+              {{ dayjs(t.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(t.ends).format("YYYY/MM/DD HH:mm:ss") }}<br /><small>{{ t.room }}</small>
             </td>
             <td><span class="badge" :class="badgeClass(stage(t))">{{ stage(t) }}</span></td>
             <td>
@@ -223,7 +228,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
     <h2>展商签到申请</h2>
     <div v-for="r in checkRequests" :key="r.id" class="item">
       <h3>{{ r.body }}</h3>
-      <p>{{ fmt(r.starts) }} — {{ fmt(r.ends) }} · {{ r.author }}</p>
+      <p>{{ dayjs(r.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(r.ends).format("YYYY/MM/DD HH:mm:ss") }} · {{ r.author }}</p>
       <button class="reject" @click="rejectItem(r.id)">驳回</button>
       <button class="accept" @click="reviewItem(r.id, true)">审核通过并发布</button>
     </div>
@@ -236,7 +241,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
   <el-dialog v-model="modalOpen" :title="modalTitle" width="min(700px, 92vw)">
     <template v-if="modal.kind === 'publishCheck' && modal.talk">
       <h3>{{ modal.talk.title }}</h3>
-      <p class="muted">{{ modal.talk.room }} · {{ fmt(modal.talk.starts) }} — {{ fmt(modal.talk.ends) }}</p>
+      <p class="muted">{{ modal.talk.room }} · {{ dayjs(modal.talk.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(modal.talk.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
       <form @submit.prevent="saveCheck">
         <div class="form-grid">
           <label>
@@ -257,7 +262,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
     </template>
 
     <template v-else-if="modal.kind === 'checkResult' && modal.result">
-      <p>{{ fmt(modal.result.s.starts) }} — {{ fmt(modal.result.s.ends) }}</p>
+      <p>{{ dayjs(modal.result.s.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(modal.result.s.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
       <div class="metrics" style="grid-template-columns: 1fr 1fr">
         <div class="metric"><small>实际核销</small><strong>{{ modal.result.rows.length }}</strong></div>
         <div class="metric"><small>已通过报名</small><strong>{{ modal.result.eligible }}</strong></div>
@@ -267,7 +272,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
           <tr><th>参会者</th><th>核销时间</th><th>工作人员</th></tr>
           <tr v-for="(x, i) in modal.result.rows" :key="i">
             <td>{{ x.nick }}</td>
-            <td>{{ fmt(x.checked) }}</td>
+            <td>{{ dayjs(x.checked).format("YYYY/MM/DD HH:mm:ss") }}</td>
             <td>{{ x.staff }}</td>
           </tr>
         </table>

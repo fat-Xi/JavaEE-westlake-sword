@@ -134,14 +134,14 @@ export const request: ServiceOptions<AxiosRequestConfig>["request"] = async (
 /**
  * 存量组件的统一请求入口（兼容原 api.js 签名）。
  * 默认返回后端业务数据（对象/数组），responseType 为 "blob"/"stream" 时
- * 分别返回 Blob/ReadableStream，因此返回类型为动态的 any。
+ * 分别返回 Blob/ReadableStream，返回类型随 responseType 动态变化，调用方需自行收窄。
  */
 export async function api(
   path: string,
   method = "GET",
   data?: unknown,
   options: ApiOptions = {}
-): Promise<any> {
+): Promise<unknown> {
   const { signal, responseType } = options;
   if (responseType === "stream") {
     return streamRequest(path, method, data, signal);
