@@ -8,6 +8,8 @@ import { HTTP_STATUS, RequestError } from "shared";
 
 /** 兼容层请求选项：signal 用于取消，responseType 区分二进制/流式响应。 */
 export type ApiOptions = {
+  contentType?: string;
+  keepalive?: boolean;
   signal?: AbortSignal;
   responseType?: "blob" | "stream";
 };
@@ -146,7 +148,17 @@ export async function api(
   if (responseType === "stream") {
     return streamRequest(path, method, data, signal);
   }
+  if (options.keepalive) {
+    const response = await fetch("/api" + path, {
+      method, signal, keepalive: true, credentials: "same-origin",
+      headers: { "X-App-Request": "1", "Content-Type": "application/json" },
+      body: JSON.stringify(data),
+    });
+    if (!response.ok) throw new RequestError("结束直播失败", response.status);
+    return;
+  }
   const response = await axiosInstance.request({
+    headers: options.contentType ? { "Content-Type": options.contentType } : undefined,
     url: "/api" + path,
     method,
     data,

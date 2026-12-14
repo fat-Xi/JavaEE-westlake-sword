@@ -88,13 +88,13 @@ public class AiParticipant {
       "MEDIA",
       "media",
       "直播与回放",
-      "会议报名通过后在直播和回放查看。议程进行中且管理员开启直播才出现直播入口；议程结束并发布回放后才能观看回放。未开放直播、尚未开始或尚未上传回放时没有对应内容，平台不自动录制。播放失败可刷新并核对网络、议程状态，持续失败可向主办方提问。"
+      "会议报名通过后在直播和回放查看。议程进行中且已开放直播时才出现直播入口；议程结束并发布回放后才能观看回放。未开放直播、尚未开始或尚未上传回放时没有对应内容，平台不自动录制。播放失败可刷新并核对网络、议程状态，持续失败可向主办方提问。"
     ),
     rule(
       "QUESTION",
       "questions",
       "提问、赞同与单选投票",
-      "会议提问可关联议程或选择全会；待审和驳回问题仅作者可见，审核通过后公开。可以赞同或撤销赞同，管理员可精选、答复和关闭问题。关闭或会议结束后不能新增赞同，已赞同者仍可撤销。议程投票在开放时间每人每题只能投一次，提交后不能改票，与提问赞同分开计数。"
+      "会议提问可关联议程或选择全会；待审和驳回问题仅作者可见，审核通过后公开。可以赞同、点踩、撤销或评论。主办方提交答复，经管理员审核后公开。关闭或会议结束后停止新增互动。议程投票在开放时间每人每题只能投一次，提交后不能改票，与提问赞同分开计数。"
     ),
     rule(
       "COMMUNITY",
@@ -325,6 +325,80 @@ public class AiParticipant {
     );
   }
 
+  Direct route(AiIntent intent, String question, long user, Long eventId) {
+    boolean en = !intent.language().equals("zh");
+    String filter = intent.filter();
+    var result = switch (intent.action()) {
+      case REGISTRATIONS -> registrations(user, eventId, false, filter, en);
+      case SCHEDULE -> plans(user, eventId, filter, en);
+      case CHECKINS -> checkins(user, eventId, en);
+      case NOTIFICATIONS -> notes(user, filter.equals("UNREAD"), en);
+      case EVENTS, AVAILABLE -> catalog(
+        user,
+        intent.action() == AiIntent.Action.AVAILABLE,
+        en
+      );
+      case DETAILS -> details(question, eventId, en);
+      case RECOMMEND -> recommend(user, eventId);
+      case AGENDA, SPEAKERS, MATERIALS, POLLS, SUMMARY -> meetingFacts.answer(
+        normalized(question),
+        user,
+        eventId,
+        filter.equals("OPEN")
+          ? AiMeetingFacts.Query.OPEN_POLLS
+          : AiMeetingFacts.Query.valueOf(intent.action().name())
+      );
+      case REFUSE -> new Direct(
+        "refused",
+        en
+          ? "I can only help with conference services and your own records."
+          : "我只能协助查询参会服务及本人的记录。",
+        List.of()
+      );
+      case CHAT -> new Direct("model", intent.answer(), List.of());
+      case KNOWLEDGE -> null;
+    };
+    if (!en || result == null || result.summarize()) return result;
+    String label = switch (intent.action()) {
+      case RECOMMEND -> "Recommended sessions";
+      case AGENDA -> "Sessions";
+      case SPEAKERS -> "Speakers";
+      case MATERIALS -> "Available materials";
+      case POLLS -> filter.equals("OPEN") ? "Open polls" : "Polls";
+      case SUMMARY -> "Conference highlights";
+      default -> "";
+    };
+    if (label.isEmpty()) return result;
+    StringBuilder answer = new StringBuilder(label);
+    if (result.sources().isEmpty()) {
+      if (
+        eventId == null &&
+        result.eventIds().isEmpty() &&
+        intent.action() != AiIntent.Action.RECOMMEND
+      ) answer.append(
+        " — select an approved conference or enter its full title."
+      );
+      else answer.append(" — no matching records.");
+    } else for (var source : result.sources()) {
+      answer
+        .append("\n")
+        .append(source.title())
+        .append(" · ")
+        .append(
+          source
+            .excerpt()
+            .replace(" 至 ", " – ")
+            .replace("（北京时间）", " (Beijing time)")
+        );
+    }
+    return new Direct(
+      result.mode(),
+      answer.toString(),
+      result.sources(),
+      result.eventIds()
+    );
+  }
+
   public Direct direct(String question, long user, String model, Long eventId) {
     String q = normalized(question);
     boolean workflow = has(
@@ -441,6 +515,52 @@ public class AiParticipant {
     return null;
   }
 
+  private Direct details(String question, Long eventId, boolean en) {
+    String sql =
+      "SELECT id,title,starts,ends,place FROM events WHERE status='OPEN'";
+    List<Map<String, Object>> rows;
+    if (eventId != null) rows = store.db.queryForList(
+      sql + " AND id=?",
+      eventId
+    );
+    else {
+      String q = normalized(question);
+      rows = store.db
+        .queryForList(sql)
+        .stream()
+        .filter(row -> q.contains(normalized((String) row.get("title"))))
+        .toList();
+    }
+    if (rows.size() != 1) return new Direct(
+      "platform",
+      en
+        ? "Please select a conference or enter its full title."
+        : "请选择会议或补充完整会议名称。",
+      List.of()
+    );
+    var row = rows.get(0);
+    String title = (String) row.get("title");
+    String text =
+      time(row.get("starts")) +
+      " – " +
+      time(row.get("ends")) +
+      (en ? " (Beijing time)\nVenue: " : "（北京时间）\n地点：") +
+      row.get("place");
+    return new Direct(
+      "platform",
+      title + "\n" + text,
+      List.of(
+        new AiKnowledge.Source(
+          "EVENT_" + row.get("id"),
+          "catalog",
+          title,
+          text,
+          "/?event=" + row.get("id")
+        )
+      )
+    );
+  }
+
   private Direct recommend(long user, Long eventId) {
     var rows = recommendations
       .find(user, eventId)
@@ -522,7 +642,7 @@ public class AiParticipant {
       : Objects.toString(value, "—");
   }
 
-  private static String overview(Map<String, Object> e) {
+  private static String overview(Map<String, Object> e, boolean en) {
     LocalDateTime now = LocalDateTime.now();
     String phase = now.isBefore((LocalDateTime) e.get("starts"))
       ? "未开始"
@@ -530,6 +650,24 @@ public class AiParticipant {
         ? "进行中"
         : "已结束";
     String join = Objects.toString(e.get("join_status"), "");
+    if (en) {
+      String state = Set.of("APPROVED", "PENDING").contains(join)
+        ? join
+        : available(e, now)
+          ? "Open for applications"
+          : "Registration unavailable";
+      return (
+        time(e.get("starts")) +
+        " – " +
+        time(e.get("ends")) +
+        " (Beijing time) · " +
+        e.get("place") +
+        " · " +
+        state +
+        " · Remaining places: " +
+        Math.max(0, Store.num(e, "capacity") - Store.num(e, "approved"))
+      );
+    }
     String enrollment = Set.of("APPROVED", "PENDING").contains(join)
       ? "你的报名：" + STATES.get(join)
       : available(e, now)
@@ -554,6 +692,10 @@ public class AiParticipant {
   }
 
   private Direct catalog(long user, boolean onlyAvailable) {
+    return catalog(user, onlyAvailable, false);
+  }
+
+  private Direct catalog(long user, boolean onlyAvailable, boolean en) {
     var all = catalogRows(user);
     var matches = all
       .stream()
@@ -561,19 +703,27 @@ public class AiParticipant {
       .toList();
     if (matches.isEmpty()) return new Direct(
       "platform",
-      onlyAvailable
-        ? "目前没有符合可报名条件的会议：需要会议未结束、本人未处于待审核或已通过状态，并且还有名额。可以到发现活动查看后续发布。"
-        : "目前平台没有已发布的会议，可以稍后到发现活动查看。",
+      en
+        ? "No matching conferences."
+        : onlyAvailable
+          ? "目前没有符合可报名条件的会议：需要会议未结束、本人未处于待审核或已通过状态，并且还有名额。可以到发现活动查看后续发布。"
+          : "目前平台没有已发布的会议，可以稍后到发现活动查看。",
       List.of()
     );
     StringBuilder answer = new StringBuilder(
-      onlyAvailable ? "目前你可提交报名的会议有 " : "当前平台已发布的会议有 "
+      en
+        ? onlyAvailable
+          ? "Open for applications: "
+          : "Published conferences: "
+        : onlyAvailable
+          ? "目前你可提交报名的会议有 "
+          : "当前平台已发布的会议有 "
     )
       .append(matches.size())
-      .append(" 场：");
+      .append(en ? "" : " 场：");
     List<AiKnowledge.Source> sources = new ArrayList<>();
     for (var e : matches.stream().limit(20).toList()) {
-      String text = overview(e);
+      String text = overview(e, en);
       answer
         .append("\n\n")
         .append(sources.size() + 1)
@@ -592,64 +742,109 @@ public class AiParticipant {
       );
     }
     if (matches.size() > 20) answer.append(
-      "\n\n以上展示前20场，其余请到发现活动查看。"
+      en
+        ? "\n\nShowing the first 20 conferences."
+        : "\n\n以上展示前20场，其余请到发现活动查看。"
     );
-    answer.append("\n\n名额和审核状态可能变化，请以提交及审核时的结果为准。");
+    answer.append(
+      en
+        ? "\n\nAvailability is subject to review."
+        : "\n\n名额和审核状态可能变化，请以提交及审核时的结果为准。"
+    );
     return new Direct("platform", answer.toString(), sources);
   }
 
   private Direct registrations(long user, Long eventId, boolean joinedList) {
+    return registrations(user, eventId, joinedList, "ALL", false);
+  }
+
+  private Direct registrations(
+    long user,
+    Long eventId,
+    boolean joinedList,
+    String status,
+    boolean en
+  ) {
+    List<Object> args = new ArrayList<>();
+    args.add(user);
+    if (eventId != null) args.add(eventId);
+    if (!status.equals("ALL")) args.add(status);
     var rows = store.db.queryForList(
       "SELECT e.id,e.title,j.status,j.reason FROM joins j JOIN events e ON e.id=j.event_id WHERE j.user_id=?" +
         (eventId == null ? "" : " AND j.event_id=?") +
+        (status.equals("ALL") ? "" : " AND j.status=?") +
         (joinedList ? " AND j.status IN ('PENDING','APPROVED')" : "") +
         " ORDER BY j.id DESC LIMIT 30",
-      eventId == null ? new Object[] { user } : new Object[] { user, eventId }
+      args.toArray()
     );
     StringBuilder answer = new StringBuilder(
-      eventId == null
-        ? "你的会议报名记录如下，最多显示最近 30 条。"
-        : "这场会议的报名记录如下。"
+      en
+        ? "Your registrations (latest 30 matching records)"
+        : eventId == null
+          ? "你的会议报名记录如下，最多显示最近 30 条。"
+          : "这场会议的报名记录如下。"
     );
     if (rows.isEmpty()) return personal(
       "MY_JOINS",
       "本人的报名状态",
-      eventId != null
-        ? "你在这场会议里暂无报名记录。"
-        : joinedList
-          ? "你目前没有待审核或已通过的会议报名。"
-          : "你目前没有会议报名记录，可以前往发现活动报名。"
+      en
+        ? "No matching registrations."
+        : !status.equals("ALL")
+          ? "没有符合该状态的报名记录。"
+          : eventId != null
+            ? "你在这场会议里暂无报名记录。"
+            : joinedList
+              ? "你目前没有待审核或已通过的会议报名。"
+              : "你目前没有会议报名记录，可以前往发现活动报名。"
     );
     else for (var row : rows)
       answer
         .append("\n")
         .append(row.get("title"))
         .append("：")
-        .append(STATES.getOrDefault(row.get("status"), "状态待确认"))
+        .append(
+          en
+            ? row.get("status")
+            : STATES.getOrDefault(row.get("status"), "状态待确认")
+        )
         .append(
           Objects.toString(row.get("reason"), "").isBlank()
             ? ""
-            : "；原因：" + row.get("reason")
+            : (en ? " · Reason: " : "；原因：") + row.get("reason")
         );
     return personal("MY_JOINS", "本人的报名状态", answer.toString());
   }
 
   private Direct plans(long user, Long eventId, boolean upcoming) {
+    return plans(user, eventId, upcoming ? "UPCOMING" : "ALL", false);
+  }
+
+  private Direct plans(long user, Long eventId, String filter, boolean en) {
+    boolean upcoming = filter.equals("UPCOMING");
+    boolean today = filter.equals("TODAY");
     var rows = store.db.queryForList(
       "SELECT e.title event_title,t.title,t.starts,t.ends,t.room FROM plans p JOIN talks t ON t.id=p.talk_id JOIN events e ON e.id=t.event_id JOIN joins j ON j.event_id=e.id AND j.user_id=p.user_id WHERE p.user_id=? AND j.status='APPROVED'" +
         (eventId == null ? "" : " AND t.event_id=?") +
+        (today
+          ? " AND t.starts < CURRENT_DATE + INTERVAL 1 DAY AND t.ends > CURRENT_DATE"
+          : "") +
         (upcoming ? " AND e.status='OPEN' AND t.ends>NOW()" : "") +
         " ORDER BY t.starts,t.id LIMIT 30",
       eventId == null ? new Object[] { user } : new Object[] { user, eventId }
     );
-    String scope = eventId == null ? "你的" : "这场会议中你的";
+    String scope =
+      (eventId == null ? "你的" : "这场会议中你的") + (today ? "今日" : "");
     StringBuilder answer = new StringBuilder(
-      rows.isEmpty()
-        ? scope +
+      en
+        ? rows.isEmpty()
+          ? "No matching sessions."
+          : "Your schedule (Beijing time)"
+        : rows.isEmpty()
+          ? scope +
             (upcoming
               ? "个人日程暂无未结束的安排。"
               : "个人日程还没有已加入的议程。")
-        : scope +
+          : scope +
             (upcoming
               ? "接下来的个人日程如下，时间为北京时间。"
               : "个人日程如下，时间为北京时间。")
@@ -662,7 +857,7 @@ public class AiParticipant {
         .append(row.get("title"))
         .append("\n")
         .append(time(row.get("starts")))
-        .append(" 至 ")
+        .append(en ? " – " : " 至 ")
         .append(time(row.get("ends")))
         .append(" · ")
         .append(row.get("room"));
@@ -670,6 +865,10 @@ public class AiParticipant {
   }
 
   private Direct checkins(long user, Long eventId) {
+    return checkins(user, eventId, false);
+  }
+
+  private Direct checkins(long user, Long eventId, boolean en) {
     var rows = store.db.queryForList(
       "SELECT e.title event_title,t.title,m.checked FROM marks m JOIN attendance a ON a.id=m.session_id JOIN talks t ON t.id=a.talk_id JOIN events e ON e.id=t.event_id WHERE m.user_id=?" +
         (eventId == null ? "" : " AND t.event_id=?") +
@@ -677,11 +876,15 @@ public class AiParticipant {
       eventId == null ? new Object[] { user } : new Object[] { user, eventId }
     );
     StringBuilder answer = new StringBuilder(
-      rows.isEmpty()
-        ? eventId == null
-          ? "目前没有查询到你的议程签到记录。"
-          : "这场会议暂无你的议程签到记录。"
-        : "你已完成的议程签到如下。"
+      en
+        ? rows.isEmpty()
+          ? "No check-ins found."
+          : "Your check-ins (Beijing time)"
+        : rows.isEmpty()
+          ? eventId == null
+            ? "目前没有查询到你的议程签到记录。"
+            : "这场会议暂无你的议程签到记录。"
+          : "你已完成的议程签到如下。"
     );
     for (var row : rows)
       answer
@@ -695,6 +898,10 @@ public class AiParticipant {
   }
 
   private Direct notes(long user, boolean unread) {
+    return notes(user, unread, false);
+  }
+
+  private Direct notes(long user, boolean unread, boolean en) {
     var rows = store.db.queryForList(
       "SELECT body,seen FROM notes WHERE user_id=?" +
         (unread ? " AND COALESCE(seen,FALSE)=FALSE" : "") +
@@ -702,18 +909,30 @@ public class AiParticipant {
       user
     );
     StringBuilder answer = new StringBuilder(
-      rows.isEmpty()
-        ? unread
-          ? "你目前没有未读站内通知。"
-          : "你目前没有站内通知。"
-        : unread
-          ? "这是你最近的未读通知，最多显示 10 条。"
-          : "这是你最近的站内通知，最多显示 10 条。"
+      en
+        ? rows.isEmpty()
+          ? "No matching notifications."
+          : "Your latest notifications (up to 10)"
+        : rows.isEmpty()
+          ? unread
+            ? "你目前没有未读站内通知。"
+            : "你目前没有站内通知。"
+          : unread
+            ? "这是你最近的未读通知，最多显示 10 条。"
+            : "这是你最近的站内通知，最多显示 10 条。"
     );
     for (var row : rows)
       answer
         .append("\n")
-        .append(Boolean.TRUE.equals(row.get("seen")) ? "[已读] " : "[未读] ")
+        .append(
+          Boolean.TRUE.equals(row.get("seen"))
+            ? en
+              ? "[Read] "
+              : "[已读] "
+            : en
+              ? "[Unread] "
+              : "[未读] "
+        )
         .append(row.get("body"));
     return personal(
       "MY_NOTES",

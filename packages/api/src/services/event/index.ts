@@ -10,6 +10,10 @@ export default class EventService<T> extends BaseService<T> {
     );
   }
 
+  LiveEvents(options?: T): Promise<number[]> {
+    return this.request({ url: this.genBaseURL("/events/live"), method: "GET" }, options);
+  }
+
   /** 活动汇总（首页总览）。 */
   EventsSummary(options?: T): Promise<Event.EventSummary> {
     return this.request(

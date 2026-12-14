@@ -82,7 +82,7 @@ export async function readSpeech(
   }
 }
 
-export function createSpeechPlayer() {
+export function createSpeechPlayer(rate = 1) {
   const context = new AudioContext();
   let nextStart = 0;
   let lastSource: AudioBufferSourceNode | null = null;
@@ -97,10 +97,11 @@ export function createSpeechPlayer() {
         channel[i] = data.getInt16(i * 2, true) / 32768;
       const source = context.createBufferSource();
       source.buffer = buffer;
+      source.playbackRate.value = rate;
       source.connect(context.destination);
       const start = Math.max(nextStart, context.currentTime + 0.025);
       source.start(start);
-      nextStart = start + buffer.duration;
+      nextStart = start + buffer.duration / rate;
       lastSource = source;
       source.onended = () => {
         source.disconnect();

@@ -32,6 +32,13 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
+      path: "/live/:id(\\d+)",
+      name: "live-room",
+      component: () => import("../components/LiveRoom.vue"),
+      props: route => ({ talkId: Number(route.params.id), organizer: useSession().user.value?.role === "EXHIBITOR" }),
+      meta: { roles: ["ADMIN", "EXHIBITOR"], recreateComponentByPath: true },
+    },
+    {
       path: "/login",
       name: "login",
       component: LoginPage,
@@ -146,6 +153,8 @@ const router = createRouter({
 
 // 兼容历史分享链接：?event=/:id、?forumPost=/:id、?page=mine 等旧参数。
 function resolveLegacy(q: LocationQuery): RouteLocationRaw | null {
+  if (typeof q.live === "string" && /^\d+$/.test(q.live))
+    return { name: "live-room", params: { id: q.live } };
   if (typeof q.event === "string") {
     const id = Number(q.event);
     if (Number.isInteger(id) && id > 0) {

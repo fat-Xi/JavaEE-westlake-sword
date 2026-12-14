@@ -75,6 +75,27 @@ public class Upgrade implements CommandLineRunner {
     column("talks", "replay_url", "VARCHAR(500) NOT NULL DEFAULT ''");
     column("talks", "live_on", "BOOLEAN NOT NULL DEFAULT FALSE");
     column("talks", "had_live", "BOOLEAN NOT NULL DEFAULT FALSE");
+    column("live_messages", "live_session_id", "BIGINT NULL");
+    if (
+      store.count(
+        "SELECT COUNT(*) FROM information_schema.table_constraints WHERE constraint_schema=DATABASE() AND table_name='live_messages' AND constraint_name='fk_live_message_session'"
+      ) == 0
+    ) store.db.execute(
+      """
+      ALTER TABLE live_messages
+      ADD KEY live_message_session(live_session_id,id),
+      ADD CONSTRAINT fk_live_message_session FOREIGN KEY(live_session_id) REFERENCES live_sessions(id) ON DELETE CASCADE
+      """
+    );
+    // Older versions only recorded the start of the active publication handshake.
+    store.db.update(
+      """
+      INSERT INTO live_sessions(talk_id,started_at)
+      SELECT t.id,p.requested_at FROM talks t JOIN live_publications p ON p.talk_id=t.id
+      LEFT JOIN live_sessions r ON r.talk_id=t.id AND r.ended_at IS NULL
+      WHERE t.live_on AND r.id IS NULL
+      """
+    );
     column("files", "data", "LONGBLOB");
     column("request_files", "data", "LONGBLOB");
     column("requests", "news", "TEXT");
