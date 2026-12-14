@@ -80,6 +80,7 @@ public class WebConfig implements WebMvcConfigurer {
                   uri.startsWith("/api/exhibitor/") ||
                   uri.startsWith("/api/forum") ||
                   uri.startsWith("/api/requests") ||
+                  uri.matches("/api/talks/[0-9]+/(live/(status|publish|messages|records(?:/[0-9]+/messages)?|[a-zA-Z0-9.-]+\\.(m3u8|ts))|replay)") ||
                   (read &&
                     (uri.equals("/api/events") ||
                       uri.equals("/api/posts/mine"))) ||

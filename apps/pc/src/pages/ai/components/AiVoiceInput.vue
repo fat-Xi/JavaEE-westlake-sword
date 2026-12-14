@@ -30,6 +30,7 @@ const feedback = computed(() => {
       return null;
   }
 });
+const levels = ref<number[]>(Array(7).fill(0));
 const frames: ArrayBuffer[] = [];
 let socket: WebSocket | null = null;
 let stream: MediaStream | null = null;
@@ -184,6 +185,10 @@ async function start() {
         finishPending = true;
         if (ready.value) resultDeadline();
       } else {
+        const pcm = new Int16Array(data);
+        let peak = 0;
+        for (const sample of pcm) peak = Math.max(peak, Math.abs(sample));
+        levels.value = [...levels.value.slice(1), Math.min(1, peak / 12000)];
         frames.push(data);
       }
       sendAudio();
@@ -191,6 +196,7 @@ async function start() {
     context.createMediaStreamSource(microphone).connect(recorder);
     recorder.connect(context.destination);
     const startedAt = performance.now();
+    levels.value = Array(7).fill(0);
     elapsedSeconds.value = 0;
     status.value = "recording";
     if (ready.value) clearTimeout(deadline);
@@ -209,10 +215,7 @@ async function start() {
     if (microphoneOpened) {
       error.value =
         "麦克风已打开，但当前浏览器无法开始录音，请用 Edge 或 Chrome 重试。";
-    } else if (
-      name === "NotFoundError" ||
-      name === "OverconstrainedError"
-    ) {
+    } else if (name === "NotFoundError" || name === "OverconstrainedError") {
       error.value = "未检测到可用的麦克风，请连接或启用输入设备后重试。";
     } else if (name === "NotAllowedError" || name === "SecurityError") {
       error.value = "麦克风访问被拒绝，请检查网站权限和系统麦克风权限后重试。";
@@ -275,9 +278,29 @@ defineExpose({ cancel });
       </template>
     </svg>
   </button>
+  <span v-if="status === 'recording'" class="audio-levels" aria-hidden="true">
+    <i
+      v-for="(level, index) in levels"
+      :key="index"
+      :style="{ height: 3 + level * 22 + 'px' }"
+    ></i>
+  </span>
 </template>
 
 <style scoped>
+.audio-levels {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  height: 26px;
+}
+.audio-levels i {
+  width: 3px;
+  border-radius: 3px;
+  background: #674fd5;
+  transition: height 0.1s;
+}
+
 .voice-trigger {
   display: grid;
   place-items: center;

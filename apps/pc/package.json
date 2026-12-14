@@ -19,6 +19,7 @@
     "dayjs": "catalog:frontend",
     "echarts": "catalog:frontend",
     "element-plus": "catalog:frontend",
+    "hls.js": "1.6.17",
     "html5-qrcode": "catalog:frontend",
     "lodash-es": "catalog:frontend",
     "pinia": "catalog:frontend",

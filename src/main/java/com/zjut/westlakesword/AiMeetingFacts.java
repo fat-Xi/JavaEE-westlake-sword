@@ -8,7 +8,7 @@ final class AiMeetingFacts {
 
   private static final JsonMapper JSON = JsonMapper.builder().build();
 
-  private enum Query {
+  enum Query {
     SUMMARY,
     AGENDA,
     SPEAKERS,
@@ -104,7 +104,10 @@ final class AiMeetingFacts {
   }
 
   AiParticipant.Direct answer(String q, long user, Long eventId) {
-    Query query = query(q);
+    return answer(q, user, eventId, query(q));
+  }
+
+  AiParticipant.Direct answer(String q, long user, Long eventId, Query query) {
     if (query == null) return null;
     if (eventId == null) {
       var matches = store.db

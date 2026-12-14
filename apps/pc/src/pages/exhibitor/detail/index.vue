@@ -68,20 +68,6 @@ function agendaStatus(t: Exhibitor.MeetingTalk) {
   const now = new Date();
   return new Date(t.ends) <= now ? "已结束" : new Date(t.starts) > now ? "未开始" : "正在进行";
 }
-function liveMedia(m: { id: number | null }, t: Exhibitor.MeetingTalk) {
-  const ended = new Date(t.ends) <= new Date();
-  const live = new Date(t.starts) <= new Date() && !ended;
-  let url = ended ? t.replay_url : live && t.live_on ? t.live_url : "";
-  if (url && m.id != null && /^\/api\/talks\/\d+\/replay$/.test(url)) url = `/api/exhibitor/meetings/${m.id}/replays/${t.id}`;
-  const kind =
-    url && /^(https?:\/\/|\/api\/)/.test(url)
-      ? /\.(mp4|webm)(\?.*)?$/i.test(url) || url.startsWith("/api/")
-        ? "video"
-        : "iframe"
-      : "";
-  return { url, kind, ended, live };
-}
-
 function backToEditor() {
   router.push({ name: "exhibit-editor" });
 }
@@ -289,16 +275,15 @@ function demoAttachment() {
       </template>
 
       <template v-else-if="detailTab === 2">
-        <span class="eyebrow">LIVE &amp; REPLAY</span>
-        <h2>不错过每一个精彩瞬间。</h2>
-        <details v-for="t in displayMeeting.talks" :key="t.id" class="review-item">
-          <summary>{{ t.title }} · {{ dayjs(t.starts).format("HH:mm") }}</summary>
-          <video v-if="liveMedia(displayMeeting, t).kind === 'video'" controls preload="none" style="width: 100%; max-height: 500px" :src="liveMedia(displayMeeting, t).url"></video>
-          <iframe v-else-if="liveMedia(displayMeeting, t).kind === 'iframe'" :src="liveMedia(displayMeeting, t).url" :title="t.title" style="width: 100%; height: 460px; border: 0" sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen referrerpolicy="no-referrer"></iframe>
-          <div v-else class="empty">
-            <h3>{{ liveMedia(displayMeeting, t).ended ? (t.had_live ? '回放待管理员发布' : '会议未开放直播，暂无回放') : liveMedia(displayMeeting, t).live ? '直播未开启' : '议程未开始，直播未开启' }}</h3>
-          </div>
-        </details>
+        <h2>直播和回放</h2>
+        <template v-if="!previewing && activeMeeting?.eventId && displayMeeting.talks.length">
+          <article v-for="t in displayMeeting.talks" :key="t.id" class="review-item">
+            <h3>{{ t.title }}</h3>
+            <p>{{ dayjs(t.starts).format("MM-DD HH:mm") }} — {{ dayjs(t.ends).format("MM-DD HH:mm") }}</p>
+            <router-link v-if="t.id" :to="'/live/' + t.id">进入直播工作台 ↗</router-link>
+          </article>
+        </template>
+        <p v-else class="empty">会议审核通过并发布议程后，可以进入直播工作台。</p>
       </template>
 
       <template v-else-if="detailTab === 3">

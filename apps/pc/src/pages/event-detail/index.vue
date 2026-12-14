@@ -7,12 +7,15 @@ import { ref, computed, nextTick, watch } from "vue";
 import { EVENT_QUERY_KEY } from "api/query-key";
 import { eventService, states } from "../../api";
 import type { event as Event } from "api/types";
-import { REFRESH_INTERVAL } from "../../constants/refresh-interval";
+import { useEndNotice } from "../../live/use-end-notice";
 import EventCarousel from "../../components/EventCarousel.vue";
 import CommunityPage from "./components/CommunityPage.vue";
 import TicketPage from "./components/TicketPage.vue";
 import AttendeePoll from "./components/AttendeePoll.vue";
-import MediaPlayer from "./components/MediaPlayer.vue";
+import MediaPlayer from "../../components/MediaPlayer.vue";
+import LiveStreamPanel from "../../components/LiveStreamPanel.vue";
+import LiveIcon from "../../components/LiveIcon.vue";
+import LiveDialog from "../../components/LiveDialog.vue";
 import RecommendationPanel from "./components/RecommendationPanel.vue";
 import QuestionThread from "./components/QuestionThread.vue";
 const props = defineProps({ eventId: Number });
@@ -242,13 +245,18 @@ function reloadQuestions() {
 // 直播开关与回放地址定期刷新，观众无需手动刷新页面。
 const { data: mediaData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.MEDIA, props.eventId] as const,
-  queryFn: () => {
+  queryFn: async ({ queryKey }) => {
     if (props.eventId == null) throw Error("缺少活动ID");
-    return eventService.EventMedia(props.eventId);
+    const rows = await eventService.EventMedia(props.eventId);
+    const previous = queryClient.getQueryData<typeof rows>(queryKey);
+    return rows.map(row => {
+      if (!row.awaiting_signal || !row.live_session_id) return row;
+      const last = previous?.find(item => item.id === row.id && item.live_session_id === row.live_session_id);
+      return last?.live_url ? { ...row, live_url: last.live_url, live_on: true } : row;
+    });
   },
-  enabled: () => !!props.eventId && approved.value,
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
+  enabled: () => !!props.eventId && approved.value && tab.value === "media",
+  refetchInterval: 5000,
 });
 const media = computed(() => mediaData.value ?? []);
 const stage = (row: { starts: string; ends: string } | null | undefined) => {
@@ -311,6 +319,23 @@ watch([talksData, postsData, questionsData], async () => {
     document
       .getElementById(location.hash.slice(1))
       ?.scrollIntoView({ block: "center" });
+});
+const endNotice = useEndNotice(() => {
+  const item =
+    tab.value === "media"
+      ? media.value.find((row) => row.id === mediaOpen.value)
+      : null;
+  return {
+    talkId: item?.id,
+    sessionId: item?.live_session_id,
+    playing: Boolean(item?.live_on && item.live_url),
+    ended: Boolean(
+      item &&
+      (stage(item) === "已结束" ||
+        (event.value && stage(event.value) === "已结束")),
+    ),
+    title: item?.title,
+  };
 });
 </script>
 <template>
@@ -392,35 +417,47 @@ watch([talksData, postsData, questionsData], async () => {
       >
       <template v-if="tab === 'media' && approved">
         <div class="section-block">
-          <span class="eyebrow">LIVE &amp; REPLAY</span>
-          <h2>不错过每一个精彩瞬间。</h2>
-          <p>按议程展开观看，点击同一议程可收起。</p>
-          <article v-for="item in media" :key="item.id" class="section-block">
+          <h2>直播与回放</h2>
+          <article v-for="item in media" :key="item.id" class="media-agenda">
             <button
               class="media-toggle"
+              :aria-expanded="mediaOpen === item.id"
               @click="mediaOpen = mediaOpen === item.id ? null : item.id"
             >
-              {{
+              <span v-if="item.live_url" class="live-agenda-badge">
+                <LiveIcon name="broadcast" :size="14" /> 直播中
+              </span>
+              <span v-else class="muted">{{
                 stage(item) === "已结束"
                   ? "回放"
-                  : stage(item) === "正在进行"
-                    ? "● 直播"
-                    : "未开始"
-              }}　{{ item.title }}　{{ dayjs(item.starts).format("HH:mm") }}　⌄
+                  : stage(item) === "未开始"
+                    ? "未开始"
+                    : item.awaiting_signal
+                      ? "等待信号"
+                      : "未开播"
+              }}</span>
+              <strong>{{ item.title }}</strong>
+              <small>{{ dayjs(item.starts).format("HH:mm") }}</small>
+              <span aria-hidden="true">{{
+                mediaOpen === item.id ? "⌃" : "⌄"
+              }}</span>
             </button>
             <div v-if="mediaOpen === item.id">
               <template
                 v-if="stage(item) === '正在进行' && stage(event) !== '已结束'"
-                ><MediaPlayer
+                ><LiveStreamPanel
                   v-if="item.live_on && item.live_url"
+                  :talk-id="item.id"
+                  :live-session-id="item.live_session_id"
                   :src="item.live_url"
                   :title="item.title + '直播'"
+                  active
+                  can-send
                 />
-                <p v-else>直播未开启</p>
-                <p v-if="item.live_on && item.had_live">
-                  直播结束后将提供回放，请等待管理员发布。
+                <p v-else-if="item.awaiting_signal">
+                  正在连接举办方的直播画面。
                 </p>
-                <p v-else>会议未开放直播，暂无直播回放。</p></template
+                <p v-else>直播未开启</p> </template
               ><template v-else-if="stage(item) === '已结束'"
                 ><MediaPlayer
                   v-if="item.replay_url"
@@ -430,7 +467,7 @@ watch([talksData, postsData, questionsData], async () => {
                 <p v-else>
                   {{
                     item.had_live
-                      ? "直播已结束，回放待管理员发布"
+                      ? "议程已结束，回放待举办方发布"
                       : "会议未开放直播，暂无回放"
                   }}
                 </p></template
@@ -440,6 +477,13 @@ watch([talksData, postsData, questionsData], async () => {
           </article>
           <p v-if="!media.length">尚未安排议程，暂无直播与回放。</p>
         </div>
+        <LiveDialog
+          v-if="endNotice"
+          title="直播已结束"
+          :message="`「${endNotice}」本场直播已结束。举办方发布回放后，可在「直播与回放」查看。`"
+          @close="endNotice = ''"
+          @confirm="endNotice = ''"
+        />
       </template>
       <template v-if="tab === 'talks' && approved"
         ><h2>

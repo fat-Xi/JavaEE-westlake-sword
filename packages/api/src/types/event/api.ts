@@ -174,6 +174,8 @@ export interface MediaRow {
   starts: string;
   ends: string;
   live_on: boolean;
+  live_session_id?: number;
+  awaiting_signal?: boolean;
   had_live: boolean;
   live_url: string;
   replay_url: string;

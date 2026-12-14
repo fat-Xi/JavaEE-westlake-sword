@@ -11,9 +11,18 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    ElButton: typeof import('element-plus/es')['ElButton']
+    ElCheckbox: typeof import('element-plus/es')['ElCheckbox']
+    ElCheckboxGroup: typeof import('element-plus/es')['ElCheckboxGroup']
     ElConfigProvider: typeof import('element-plus/es')['ElConfigProvider']
     ElDialog: typeof import('element-plus/es')['ElDialog']
     EventCarousel: typeof import('./src/components/EventCarousel.vue')['default']
+    LiveDialog: typeof import('./src/components/LiveDialog.vue')['default']
+    LiveHistory: typeof import('./src/components/LiveHistory.vue')['default']
+    LiveIcon: typeof import('./src/components/LiveIcon.vue')['default']
+    LiveRoom: typeof import('./src/components/LiveRoom.vue')['default']
+    LiveStreamPanel: typeof import('./src/components/LiveStreamPanel.vue')['default']
+    MediaPlayer: typeof import('./src/components/MediaPlayer.vue')['default']
     NotificationBell: typeof import('./src/components/NotificationBell.vue')['default']
     ProfileFields: typeof import('./src/components/ProfileFields.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']

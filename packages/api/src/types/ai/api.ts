@@ -49,7 +49,7 @@ export interface ExhibitorAiReply {
 export interface AskRequest {
   question: string;
   eventId: number | null;
-  history: Array<{ question: string; answer: string }>;
+  conversationId: string;
 }
 
 /** 语音合成请求体（POST /ai/voice/synthesize）。 */
@@ -60,4 +60,14 @@ export interface SynthesizeRequest {
 /** 展商助手请求体（POST /exhibitor/ai）。 */
 export interface ExhibitorAiRequest {
   question: string;
+}
+export interface Conversation {
+  id: string;
+  title: string;
+}
+
+export interface SavedAnswer {
+  question: string;
+  eventId: number | null;
+  reply: AskReply;
 }
