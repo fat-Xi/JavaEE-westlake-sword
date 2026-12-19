@@ -2,6 +2,7 @@ package com.zjut.westlakesword;
 
 import jakarta.servlet.http.HttpSession;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -15,6 +16,9 @@ public class ExhibitApi {
   final Store store;
   final Auth auth;
   final JsonMapper json = JsonMapper.builder().build();
+  static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern(
+    "yyyy-MM-dd HH:mm:ss"
+  );
 
   public Store store() {
     return store;
@@ -48,6 +52,14 @@ public class ExhibitApi {
 
   String str(Map<String, Object> m, String k) {
     return Objects.toString(m.get(k), "").trim();
+  }
+
+  static String time(Object value) {
+    if (value instanceof LocalDateTime d) return d.format(TIME);
+    if (value instanceof java.sql.Timestamp t) return t
+      .toLocalDateTime()
+      .format(TIME);
+    return Objects.toString(value, "—");
   }
 
   long num(Map<String, Object> m, String k) {
@@ -267,7 +279,22 @@ public class ExhibitApi {
     d.put("questions", new ArrayList<>());
     d.put("comments", new ArrayList<>());
     d.put("signatures", new ArrayList<>());
-    d.put("log", List.of());
+    d.put(
+      "log",
+      store.db
+        .queryForList(
+          "SELECT action, created FROM logs WHERE ref_type='meeting' AND ref_id=? ORDER BY id",
+          r.get("id")
+        )
+        .stream()
+        .map(l -> {
+          var e = new HashMap<String, Object>();
+          e.put("time", time(l.get("created")));
+          e.put("text", l.get("action"));
+          return e;
+        })
+        .toList()
+    );
     if (r.get("event_id") != null && "APPROVED".equals(r.get("status"))) enrich(
       d,
       Store.num(r, "event_id")
@@ -308,10 +335,22 @@ public class ExhibitApi {
             q.put("status", "待审核");
             q.put("reviewId", v.get("id"));
           }
-      } else if (!str(v, "status").equals("APPROVED")) rows(
-        d,
-        kind.equals("CHECK") ? "checks" : "polls"
-      ).add(p);
+      } else if (!str(v, "status").equals("APPROVED")) {
+        if (kind.equals("CHECK")) {
+          p.put("talk_id", p.get("talkId"));
+          if (p.get("talkId") != null) {
+            var ts = rows(d, "talks");
+            long talkId = num(p, "talkId");
+            for (int i = 0; i < ts.size(); i++) if (
+              num(ts.get(i), "id") == talkId
+            ) {
+              p.put("talk", i);
+              break;
+            }
+          }
+        }
+        rows(d, kind.equals("CHECK") ? "checks" : "polls").add(p);
+      }
     }
     return d;
   }
@@ -401,7 +440,7 @@ public class ExhibitApi {
         "talk",
         q.get("talk_id") == null ? 0 : talkIndex(d, Store.num(q, "talk_id"))
       );
-      q.put("time", q.get("created").toString());
+      q.put("time", time(q.get("created")));
     }
     d.put("questions", qs);
     var posts = store.db.queryForList(
@@ -490,7 +529,7 @@ public class ExhibitApi {
         id
       );
     }
-    store.log(auth.id(s), "展商会议提交审核", id);
+    store.log(auth.id(s), "展商会议提交审核", "meeting", id);
     return Map.of("id", id);
   }
 
@@ -503,7 +542,7 @@ public class ExhibitApi {
       "UPDATE exhibit_meetings SET status='WITHDRAWN' WHERE id=?",
       id
     );
-    store.log(auth.id(s), "撤销会议审核", id);
+    store.log(auth.id(s), "撤销会议审核", "meeting", id);
   }
 
   @PostMapping("/exhibitor/meetings/{id}/interactions/{kind}")
@@ -567,7 +606,7 @@ public class ExhibitApi {
       kind,
       json.writeValueAsString(p)
     );
-    store.log(auth.id(s), "展商互动提交审核", kind + ":" + id);
+    store.log(auth.id(s), "展商互动提交审核", "meeting", id);
   }
 
   void validateInteraction(String kind, Map<String, Object> p, long event) {
@@ -705,7 +744,7 @@ public class ExhibitApi {
       "只能在审核设定的投票时间窗口内发布"
     );
     store.db.update("UPDATE polls SET enabled=TRUE,starts=? WHERE id=?", now, poll);
-    store.log(auth.id(s), "展商手动发布已审核投票", poll);
+    store.log(auth.id(s), "展商手动发布已审核投票", "meeting", id);
   }
 
   @PostMapping("/exhibitor/interactions/{id}/withdraw")
@@ -719,7 +758,7 @@ public class ExhibitApi {
       "UPDATE exhibit_reviews SET status='WITHDRAWN' WHERE id=?",
       id
     );
-    store.log(auth.id(s), "撤销互动审核", id);
+    store.log(auth.id(s), "撤销互动审核", "meeting", Store.num(p, "meeting_id"));
   }
 
   record Review(boolean pass, String reason) {}
@@ -766,7 +805,7 @@ public class ExhibitApi {
           "」被驳回：" +
           review.reason()
       );
-      store.log(auth.id(s), "驳回展商会议", id);
+      store.log(auth.id(s), "驳回展商会议", "meeting", id);
       return;
     }
     var d = data(m.get("payload"));
@@ -944,7 +983,7 @@ public class ExhibitApi {
       Store.num(m, "user_id"),
       "会议审核通过并发布：" + str(d, "title")
     );
-    store.log(auth.id(s), "审核发布展商会议", id);
+    store.log(auth.id(s), "审核发布展商会议", "meeting", id);
   }
 
   @PostMapping("/exhibit-review/interactions/{id}")
@@ -973,7 +1012,7 @@ public class ExhibitApi {
         Store.num(m, "user_id"),
         "互动申请「" + r.get("kind") + "」被驳回：" + review.reason()
       );
-      store.log(auth.id(s), "驳回展商互动", id);
+      store.log(auth.id(s), "驳回展商互动", "meeting", Store.num(m, "id"));
       return;
     }
     Api.check(
@@ -1055,7 +1094,7 @@ public class ExhibitApi {
         label +
         "申请审核通过，已发布"
     );
-    store.log(auth.id(s), "审核发布展商互动", id);
+    store.log(auth.id(s), "审核发布展商互动", "meeting", Store.num(m, "id"));
   }
 
   @PostMapping("/exhibitor/meetings/{id}/plans/{talk}")

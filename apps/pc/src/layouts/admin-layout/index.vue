@@ -8,7 +8,8 @@ import { adminService, authService } from "../../api";
 import { REFRESH_INTERVAL } from "../../constants/refresh-interval";
 import { useSession } from "../../composables/use-session";
 import { normalizeAdminData, pendingCount } from "../../pages/admin/utils";
-import "../../pages/admin/base.css";
+
+import styles from "./index.module.scss";
 
 const route = useRoute();
 const router = useRouter();
@@ -49,11 +50,15 @@ const modules = [
   ["stats", "运营看板"],
 ] as const;
 
-const page = computed(() => String(route.name || "").replace(/^admin-/, ""));
+const page = computed(() => {
+  const name = String(route.name || "").replace(/^admin-/, "");
+  // 广场管理独立页面（admin-topic/admin-topic-post）归属「广场管理」导航项。
+  return name.startsWith("topic") ? "forum" : name;
+});
 
 function go(key: string) {
   if (key === "forum") {
-    router.push({ name: "topic-admin" });
+    router.push({ name: "admin-topic" });
     return;
   }
   router.push({ name: "admin-" + key });
@@ -63,32 +68,30 @@ function go(key: string) {
 function signOut() {
   logout();
 }
+
+function onSelect(key: string) {
+  go(key);
+}
 </script>
 
 <template>
-  <div class="admin">
-    <header>
-      <a class="brand" href="#" @click.prevent="go('accounts')">
+  <div :class="styles.app">
+    <header :class="styles.header">
+      <a :class="styles.brand" href="#" @click.prevent="go('accounts')">
         <img src="/logo.png" alt="会享" />会享 <small>管理工作台</small>
       </a>
-      <button class="logout" @click="signOut">退出</button>
+      <el-button @click="signOut">退出</el-button>
     </header>
 
-    <nav class="nav">
-      <button
-        v-for="[k, n] in modules"
-        :key="k"
-        :class="{ active: page === k }"
-        @click="go(k)"
-      >
-        {{ n }}
-        <span v-if="pendingCount(data, k)" class="count">
-          {{ pendingCount(data, k) > 99 ? "99+" : pendingCount(data, k) }}
-        </span>
-      </button>
-    </nav>
+    <el-menu :class="styles.nav" mode="horizontal" :default-active="page" :ellipsis="false" @select="onSelect">
+      <el-menu-item v-for="[k, n] in modules" :key="k" :index="k">
+        <el-badge :value="pendingCount(data, k)" :max="99" :hidden="!pendingCount(data, k)">
+          {{ n }}
+        </el-badge>
+      </el-menu-item>
+    </el-menu>
 
-    <main>
+    <main :class="styles.main">
       <router-view />
     </main>
   </div>

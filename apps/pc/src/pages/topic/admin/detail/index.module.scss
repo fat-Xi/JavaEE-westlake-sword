@@ -1,0 +1,126 @@
+// 广场管理 · 帖子详情私有样式。
+.forum {
+  max-width: 1240px;
+  margin: auto;
+  padding: 0 0 60px;
+  color: #24374d;
+
+  h1 {
+    font-size: 36px;
+    margin: 8px 0;
+  }
+
+  h2 {
+    font-size: 23px;
+  }
+
+  p {
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    color: #7b8ba3;
+  }
+}
+
+.panel {
+  padding: 24px;
+  border-radius: 22px;
+  border: 1px solid #dce2f2;
+  background: white;
+  margin-bottom: 20px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.author {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.avatar {
+  &:global(.el-avatar) {
+    width: 38px;
+    height: 38px;
+    object-fit: cover;
+    border-radius: 50%;
+    background: #e5e1fa;
+  }
+}
+
+.badge {
+  display: inline-block;
+  background: #e0f2ef;
+  color: #397d80;
+  padding: 2px 8px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.danger {
+  &:global(.el-button) {
+    color: #a34253;
+    background: #fff1f2;
+  }
+}
+
+.tag {
+  display: inline-block;
+  background: #efebff;
+  color: #7154d6;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 12px;
+}
+
+.body {
+  white-space: pre-wrap;
+}
+
+.images {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+
+  :global(.el-image__inner) {
+    height: auto;
+    max-height: 700px;
+    width: auto;
+    max-width: 100%;
+    border-radius: 14px;
+  }
+}
+
+.comment {
+  padding: 18px 0;
+  border-top: 1px solid #e7eaf3;
+}
+
+@media (max-width: 800px) {
+  .forum {
+    padding: 0 0 40px;
+
+    h1 {
+      font-size: 28px;
+    }
+  }
+
+  .panel {
+    padding: 18px;
+  }
+}

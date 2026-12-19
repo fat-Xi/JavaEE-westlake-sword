@@ -32,30 +32,20 @@ const { mutate: mark, isPending: isMarking } = useMutation({
 </script>
 <template>
   <div class="notification-wrap">
-    <button
+    <el-button
       class="notification-bell"
       aria-label="消息通知"
       :aria-expanded="open"
       @click="toggle"
     >
-      <svg
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        stroke-width="1.7"
-        aria-hidden="true"
-      >
-        <path
-          d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"
-        /></svg
-      ><span v-if="rows.some((n) => !n.seen)" class="notification-count">{{
+      <i-mdi-bell-outline aria-hidden="true" /><span v-if="rows.some((n) => !n.seen)" class="notification-count">{{
         Math.min(99, rows.filter((n) => !n.seen).length)
       }}</span>
-    </button>
+    </el-button>
     <section v-if="open" class="notification-menu">
       <div class="notification-title">
-        <strong>消息通知</strong><button :disabled="isMarking" @click="mark()">全部已读</button
-        ><button aria-label="关闭通知" @click="open = false">✕</button>
+        <strong>消息通知</strong><el-button :disabled="isMarking" @click="mark()">全部已读</el-button
+        ><el-button aria-label="关闭通知" @click="open = false">✕</el-button>
       </div>
       <p v-if="error">{{ error }}</p>
       <p v-if="!rows.length && !error">暂无消息</p>
@@ -125,7 +115,7 @@ const { mutate: mark, isPending: isMarking } = useMutation({
 .notification-title strong {
   margin-right: auto;
 }
-.notification-title button {
+.notification-title .el-button {
   font-size: 11px !important;
   padding: 4px 7px !important;
 }
@@ -145,9 +135,6 @@ const { mutate: mark, isPending: isMarking } = useMutation({
   border-left: 3px solid #9880e6;
   padding-left: 10px;
 }
-.attendee-app header {
-  grid-template-columns: 150px 1fr minmax(150px, 270px) 235px;
-}
 @media (max-width: 800px) {
   .notification-wrap {
     margin: 0 10px 0 0;
@@ -156,9 +143,6 @@ const { mutate: mark, isPending: isMarking } = useMutation({
     position: fixed;
     right: 12px;
     top: 80px;
-  }
-  .attendee-app header {
-    grid-template-columns: auto 1fr;
   }
 }
 </style>

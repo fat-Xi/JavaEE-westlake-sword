@@ -2,11 +2,14 @@
 import { ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useMutation } from "@tanstack/vue-query";
+import type { FormInstance, FormRules, InputInstance } from "element-plus";
 
 import { authService } from "../../api";
 import ProfileFields from "../../components/ProfileFields.vue";
 import { homeRoute } from "../../composables/use-session";
 import { useAuthStore } from "shared";
+
+import styles from "./index.module.scss";
 
 const route = useRoute();
 const router = useRouter();
@@ -25,6 +28,15 @@ const form = ref({
   tags: "",
   avatar: "",
 });
+const formRef = ref<FormInstance>();
+const passwordInputRef = ref<InputInstance>();
+const formRules: FormRules = {
+  name: [{ required: true, message: "请输入账号", trigger: "blur" }],
+  password: [
+    { required: true, message: "请输入密码", trigger: "blur" },
+    { min: 8, max: 50, message: "密码长度 8~50 位", trigger: "blur" },
+  ],
+};
 
 const { mutate: registerUser, isPending: isRegistering } = useMutation({
   mutationFn: () => authService.Register(form.value),
@@ -48,82 +60,91 @@ const { mutate: loginUser, isPending: isLoggingIn } = useMutation({
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
-function login() {
+async function login() {
+  form.value.name = form.value.name.trim();
+  const valid = await formRef.value?.validate().catch(() => false);
+  if (!valid) return;
   if (mode.value === "register") registerUser();
   else loginUser();
 }
 </script>
 
 <template>
-  <div class="auth-app">
-    <header>
-      <button class="brand" @click="router.push(homeRoute())">
-        <img class="brand-logo" src="/logo.png" alt="会享 Logo" />会享
+  <div :class="styles.authApp">
+    <header :class="styles.authHeader">
+      <el-button :class="styles.brand" @click="router.push(homeRoute())">
+        <img :class="styles.brandLogo" src="/logo.png" alt="会享 Logo" />会享
         <small>西湖论剑</small>
-      </button>
-      <span class="muted">连接会议，让协作更简单</span>
+      </el-button>
+      <span :class="styles.muted">连接会议，让协作更简单</span>
     </header>
-    <main>
-      <section class="login-layout">
-        <div class="login-intro">
-          <img src="/logo.png" alt="西湖论剑标志" /><span class="eyebrow"
+    <main :class="styles.authMain">
+      <section :class="styles.loginLayout">
+        <div :class="styles.loginIntro">
+          <img src="/logo.png" alt="西湖论剑标志" /><span :class="styles.eyebrow"
             >WESTLAKE · CONNECT</span
           >
           <h1>一场会议，<br />连接每一种可能。</h1>
           <p>参会交流 · 展商协作 · 会议管理 · 现场服务</p>
-          <p class="muted">登录后进入与你的角色对应的工作空间。</p>
         </div>
-        <div class="login">
-          <span class="eyebrow">WELCOME TO WESTLAKE</span>
+        <div :class="styles.login">
+          <span :class="styles.eyebrow">WELCOME TO WESTLAKE</span>
           <h1>{{ mode === "login" ? "欢迎回来" : "注册账号" }}</h1>
-          <form @submit.prevent="login">
+          <el-form
+            ref="formRef"
+            :class="styles.form"
+            :model="form"
+            :rules="formRules"
+            label-position="top"
+            @submit.prevent
+          >
             <template v-if="mode === 'register'">
-              <label>
-                注册身份<select v-model="form.role">
-                  <option value="USER">参会者</option>
-                  <option value="EXHIBITOR">展商</option>
-                </select>
-              </label>
+              <el-form-item label="注册身份">
+                <el-select v-model="form.role">
+                  <el-option label="参会者" value="USER" />
+                  <el-option label="展商" value="EXHIBITOR" />
+                </el-select>
+              </el-form-item>
               <ProfileFields :model="form" />
             </template>
-            <label>
-              账号<input
+            <el-form-item label="账号" prop="name">
+              <el-input
                 v-model="form.name"
                 autocomplete="username"
-                required
                 maxlength="30"
+                @keyup.enter="passwordInputRef?.focus()"
               />
-            </label>
-            <label>
-              密码<input
+            </el-form-item>
+            <el-form-item label="密码" prop="password">
+              <el-input
+                ref="passwordInputRef"
                 v-model="form.password"
                 type="password"
                 :autocomplete="
                   mode === 'login' ? 'current-password' : 'new-password'
                 "
-                required
-                minlength="8"
                 maxlength="50"
+                show-password
+                @keyup.enter="login"
               />
-            </label>
-            <button class="primary" :disabled="isRegistering || isLoggingIn">
+            </el-form-item>
+            <el-button
+              :class="styles.submit"
+              type="primary"
+              :disabled="isRegistering || isLoggingIn"
+              @click="login"
+            >
               {{ mode === "login" ? "登录" : "注册" }}
-            </button>
-          </form>
-          <button
-            class="link"
+            </el-button>
+          </el-form>
+          <el-button
+            link
             @click="mode = mode === 'login' ? 'register' : 'login'"
           >
             {{ mode === "login" ? "还没有账号？去注册" : "已有账号，去登录" }}
-          </button>
-          <p class="muted">
-            展商和参会者可自行注册；身份由管理员审核，工作人员由管理员分配。
-          </p>
+          </el-button>
         </div>
       </section>
     </main>
-    <footer>
-      会享 · 西湖论剑活动平台<br />课程设计演示站，演示活动及媒体不代表真实大会安排
-    </footer>
   </div>
 </template>

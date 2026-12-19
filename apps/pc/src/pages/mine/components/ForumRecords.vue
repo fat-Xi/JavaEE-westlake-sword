@@ -7,7 +7,9 @@ import { useMutation } from "@tanstack/vue-query";
 import dayjs from "dayjs";
 import type { forum as Forum } from "api/types";
 import { forumService } from "../../../api";
-const props = defineProps<{ mode: string; data: Forum.ForumMine }>();
+import { EmptyState } from "shared";
+import styles from "./ForumRecords.module.scss";
+const props = defineProps<{ mode: string; data: Forum.ForumMine; forumRoute?: string }>();
 const emit = defineEmits(["changed"]);
 const { user } = useSession();
 const router = useRouter();
@@ -21,7 +23,7 @@ function showForum(
   if (postId != null) query.postId = String(postId);
   if (commentId != null) query.commentId = String(commentId);
   if (editId != null) query.editId = String(editId);
-  router.push({ name: "topic", query });
+  router.push({ name: props.forumRoute ?? "topic", query });
 }
 const filter = ref("ALL");
 const labels: Record<string, string> = {
@@ -80,14 +82,14 @@ function remove(p: Forum.ForumPost) {
 }
 </script>
 <template>
-  <section class="forum-records">
-    <div class="row">
+  <section>
+    <div :class="styles.row">
       <h2>{{ titles[mode] }}</h2>
-      <button @click="emit('changed')">刷新记录</button>
+      <el-button @click="emit('changed')">刷新记录</el-button>
     </div>
     <template v-if="['forumPosts', 'forumLikes', 'forumSaves'].includes(mode)">
-      <div v-if="mode === 'forumPosts'" class="record-filters">
-        <button
+      <div v-if="mode === 'forumPosts'" :class="styles.recordFilters">
+        <el-button
           v-for="[key, label] in [
             ['ALL', '全部'],
             ['OPEN', '已公开'],
@@ -100,92 +102,62 @@ function remove(p: Forum.ForumPost) {
           @click="filter = key"
         >
           {{ label }}
-        </button>
+        </el-button>
       </div>
-      <article v-for="p in posts" :key="p.id" class="forum-native-record">
-        <div class="row">
+      <article v-for="p in posts" :key="p.id" :class="styles.nativeRecord">
+        <div :class="styles.row">
           <h3>{{ p.title }}</h3>
-          <span class="review-label" :class="p.status.toLowerCase()">{{
+          <span :class="[styles.reviewLabel, styles[p.status.toLowerCase()]]">{{
             labels[p.status] || p.status
           }}</span>
         </div>
-        <div class="record-author">
-          <img :src="p.avatar || '/avatar.svg'" alt="发布者头像" />
+        <div :class="styles.recordAuthor">
+          <el-avatar :size="44" :src="p.avatar || '/avatar.svg'" />
           <div>
             <strong>{{ p.nick }}</strong
-            ><span v-if="p.author_role === 'EXHIBITOR'" class="record-role"
+            ><span v-if="p.author_role === 'EXHIBITOR'" :class="styles.recordRole"
               >展商</span
             ><small>{{ p.topic }} · {{ p.created ? dayjs(p.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
           </div>
         </div>
-        <p v-if="p.event_title" class="forum-event">
+        <p v-if="p.event_title" :class="styles.forumEvent">
           关联会议：{{ p.event_title }}
         </p>
-        <p class="forum-snippet">{{ p.body }}</p>
-        <div class="forum-thumbs">
-          <img
+        <p :class="styles.forumSnippet">{{ p.body }}</p>
+        <div :class="styles.forumThumbs">
+          <el-image
             v-for="(image, i) in p.images.slice(0, 3)"
             :key="i"
             :src="image"
-            alt="帖子配图"
+            fit="cover"
           />
         </div>
-        <div class="forum-counts">
+        <div :class="styles.forumCounts">
           <span>{{ p.likes }} 获赞</span><span>{{ p.saves }} 收藏</span
-          ><span>{{ p.comments }} 评论</span><span>{{ p.views }} 阅读账号</span>
+          ><span>{{ p.comments }} 评论</span><span>{{ p.views }} 阅读</span>
         </div>
-        <p v-if="mode === 'forumPosts' && p.editing" class="notice">
-          修改正在审核，原文继续公开。
-        </p>
-        <p v-if="mode === 'forumPosts' && p.reason" class="notice">
-          审核意见：{{ p.reason }}
-        </p>
-        <div class="actions">
-          <button v-if="p.status === 'OPEN'" @click="showForum(p.id)">
-            查看原文</button
-          ><template v-if="mode === 'forumPosts'"
-            ><button
-              v-if="p.status === 'PENDING' || p.editing"
-              class="soft-danger"
-              :disabled="isActing"
-              @click="act({ kind: 'withdrawPost', id: p.id })"
-            >
-              撤回审核</button
-            ><button v-else @click="showForum(null, null, p.id)">
-              编辑帖子</button
-            ><button class="soft-danger" :disabled="isActing" @click="remove(p)">
-              删除
-            </button></template
-          ><button
-            v-if="mode === 'forumLikes'"
-            class="soft-danger"
-            :disabled="isActing"
-            @click="
-              act({
-                kind: 'postAction',
-                id: p.id,
-                action: { kind: 'LIKE', enabled: false },
-              })
-            "
-          >
-            取消点赞</button
-          ><button
-            v-if="mode === 'forumSaves'"
-            class="soft-danger"
-            :disabled="isActing"
-            @click="
-              act({
-                kind: 'postAction',
-                id: p.id,
-                action: { kind: 'SAVE', enabled: false },
-              })
-            "
-          >
-            取消收藏
-          </button>
+        <el-alert
+          v-if="mode === 'forumPosts' && p.editing"
+          type="info"
+          title="修改正在审核，原文继续公开。"
+        />
+        <el-alert
+          v-if="mode === 'forumPosts' && p.reason"
+          type="warning"
+          :title="`审核意见：${p.reason}`"
+        />
+        <div :class="styles.actions">
+          <el-button v-if="p.status === 'OPEN'" @click="showForum(p.id)">查看原文</el-button>
+          <template v-if="mode === 'forumPosts'">
+            <el-button v-if="p.status === 'PENDING' || p.editing" type="danger" plain :disabled="isActing" @click="act({ kind: 'withdrawPost', id: p.id })">撤回审核</el-button>
+            <el-button v-else @click="showForum(null, null, p.id)">编辑帖子</el-button>
+            <el-button type="danger" plain :disabled="isActing" @click="remove(p)">删除</el-button>
+          </template>
+          <el-button v-if="mode === 'forumLikes'" type="danger" plain :disabled="isActing" @click="act({ kind: 'postAction', id: p.id, action: { kind: 'LIKE', enabled: false } })">取消点赞</el-button>
+          <el-button v-if="mode === 'forumSaves'" type="danger" plain :disabled="isActing" @click="act({ kind: 'postAction', id: p.id, action: { kind: 'SAVE', enabled: false } })">取消收藏</el-button>
         </div>
       </article>
-      <p v-if="!posts.length" class="empty">暂无相关记录。</p>
+      <EmptyState v-if="!posts.length" description="暂无相关记录" />
     </template>
     <template
       v-else-if="
@@ -201,13 +173,13 @@ function remove(p: Forum.ForumPost) {
               : 'blocks'
         ] || []"
         :key="a.author_id"
-        class="row forum-native-record"
+        :class="[styles.row, styles.nativeRecord]"
       >
-        <div class="record-author">
-          <img :src="a.avatar || '/avatar.svg'" alt="用户头像" />
+        <div :class="styles.recordAuthor">
+          <el-avatar :size="44" :src="a.avatar || '/avatar.svg'" />
           <div>
             <strong>{{ a.nick }}</strong
-            ><span v-if="a.role === 'EXHIBITOR'" class="record-role">展商</span
+            ><span v-if="a.role === 'EXHIBITOR'" :class="styles.recordRole">展商</span
             ><small
               >{{ a.role === "EXHIBITOR" ? "展商" : "参会者"
               }}{{
@@ -216,9 +188,10 @@ function remove(p: Forum.ForumPost) {
             >
           </div>
         </div>
-        <button
+        <el-button
           v-if="mode !== 'forumFollowers'"
-          class="soft-danger"
+          type="danger"
+          plain
           :disabled="isActing"
           @click="
             act({
@@ -232,10 +205,11 @@ function remove(p: Forum.ForumPost) {
           "
         >
           {{ mode === "forumFollows" ? "取消关注" : "取消屏蔽" }}
-        </button>
-        <button
+        </el-button>
+        <el-button
           v-else
-          :class="{ 'soft-danger': a.following }"
+          :type="a.following ? 'danger' : 'default'"
+          :plain="a.following"
           :disabled="isActing"
           @click="
             act({
@@ -249,9 +223,9 @@ function remove(p: Forum.ForumPost) {
           "
         >
           {{ a.following ? "取消关注" : "＋ 回关" }}
-        </button>
+        </el-button>
       </article>
-      <p
+      <EmptyState
         v-if="
           !data[
             mode === 'forumFollows'
@@ -261,30 +235,29 @@ function remove(p: Forum.ForumPost) {
                 : 'blocks'
           ]?.length
         "
-        class="empty"
-      >
-        暂无记录。
-      </p>
+        description="暂无记录"
+      />
     </template>
     <template v-else-if="mode === 'forumHidden'">
       <article
         v-for="p in data.hidden || []"
         :key="p.id"
-        class="forum-native-record"
+        :class="styles.nativeRecord"
       >
-        <div class="record-author">
-          <img :src="p.avatar || '/avatar.svg'" alt="发布者头像" />
+        <div :class="styles.recordAuthor">
+          <el-avatar :size="44" :src="p.avatar || '/avatar.svg'" />
           <div>
             <strong>{{ p.nick }}</strong
-            ><span v-if="p.author_role === 'EXHIBITOR'" class="record-role"
+            ><span v-if="p.author_role === 'EXHIBITOR'" :class="styles.recordRole"
               >展商</span
             ><small>{{ p.created ? dayjs(p.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
           </div>
         </div>
-        <div class="row">
+        <div :class="styles.row">
           <h3>{{ p.title }}</h3>
-          <button
-            class="soft-danger"
+          <el-button
+            type="danger"
+            plain
             :disabled="isActing"
             @click="
               act({
@@ -295,128 +268,13 @@ function remove(p: Forum.ForumPost) {
             "
           >
             恢复展示
-          </button>
+          </el-button>
         </div>
       </article>
-      <p v-if="!data.hidden?.length" class="empty">暂无不感兴趣的文章。</p>
+      <EmptyState
+        v-if="!data.hidden?.length"
+        description="暂无不感兴趣的文章"
+      />
     </template>
   </section>
 </template>
-<style>
-.forum-native-record {
-  padding: 24px 0;
-  border-bottom: 1px solid #e3e8f2;
-}
-.forum-native-record h3 {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.forum-counts,
-.record-filters {
-  display: flex;
-  gap: 14px;
-  flex-wrap: wrap;
-  margin: 16px 0;
-}
-.forum-counts {
-  font-size: 13px;
-  color: #7c8da5;
-}
-.forum-thumbs {
-  display: flex;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.forum-thumbs img {
-  width: 100px;
-  height: 80px;
-  object-fit: cover;
-  border-radius: 12px;
-}
-.forum-snippet {
-  white-space: pre-wrap;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.forum-event {
-  color: #5b8395;
-  font-size: 13px;
-}
-.forum-native-record .actions {
-  margin-top: 14px;
-}
-.profile-social {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  padding: 0 0 20px;
-  margin-bottom: 14px;
-  border-bottom: 1px solid #e5e9f3;
-  text-align: center;
-}
-.profile-social strong {
-  display: block;
-  font-size: 25px;
-  color: #7054d9;
-}
-.profile-social span {
-  font-size: 12px;
-  color: #8291a6;
-}
-.comment-sources {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 20px 0;
-}
-.forum-records .row {
-  align-items: center;
-}
-</style>
-
-<style>
-.record-author {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin: 16px 0;
-}
-.record-author img {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  object-fit: cover;
-  flex-shrink: 0;
-}
-.record-author strong {
-  font-size: 16px;
-  color: #2b3e56;
-}
-.record-author small {
-  display: block;
-  margin-top: 3px;
-  font-size: 12px;
-  color: #8291a6;
-}
-.record-role {
-  display: inline-block;
-  font-size: 11px;
-  color: #4d8290;
-  background: #e7f3f3;
-  border-radius: 6px;
-  margin-left: 8px;
-  padding: 1px 7px;
-}
-.attendee-app button.soft-danger {
-  background: #fff0f2;
-  color: #ab5262;
-  border: 1px solid #f0ced5;
-}
-.attendee-app button.soft-danger:hover:not(:disabled) {
-  background: #ffe5e9;
-  border-color: #e9b6c1;
-  color: #913e50;
-}
-</style>

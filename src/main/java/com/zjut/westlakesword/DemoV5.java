@@ -38,12 +38,13 @@ public class DemoV5 implements CommandLineRunner {
       "SELECT id,name,role FROM users WHERE name IN ('demo_admin','demo_staff','demo_exhibit','demo_user','demo_pending','demo_checked')"
     )) {
       long uid = Store.num(row, "id");
+      String account = (String) row.get("name");
       String role = (String) row.get("role");
       String nick = switch (role) {
-        case "ADMIN" -> "会享管理员";
-        case "STAFF" -> "现场小助手";
-        case "EXHIBITOR" -> "西湖安全展商";
-        default -> "参会小伙伴";
+        case "ADMIN" -> "管理员";
+        case "STAFF" -> "工作人员";
+        case "EXHIBITOR" -> "展商";
+        default -> "参会者";
       };
       var image = new java.awt.image.BufferedImage(
         160,
@@ -64,10 +65,10 @@ public class DemoV5 implements CommandLineRunner {
         Base64.getEncoder().encodeToString(bytes.toByteArray());
       store.db.update("INSERT IGNORE INTO profiles(user_id) VALUES(?)", uid);
       store.db.update(
-        "UPDATE profiles SET nick=IF(nick='',?,nick),real_name=IF(real_name='',?,real_name),gender=IF(gender='未设置','男',gender),email=IF(email='',?,email),phone=IF(phone='','00000000000',phone),company=IF(company='','课程设计演示团队',company),avatar=IF(avatar IS NULL OR avatar='',?,avatar),tags=IF(?='USER',tags,'') WHERE user_id=?",
+        "UPDATE profiles SET nick=IF(nick='',?,nick),real_name=IF(real_name='',?,real_name),gender=IF(gender='未设置','男',gender),email=IF(email='',?,email),phone=IF(phone='','00000000000',phone),company=IF(company='','企业1',company),avatar=IF(avatar IS NULL OR avatar='',?,avatar),tags=IF(?='USER',tags,'') WHERE user_id=?",
         nick,
-        "演示" + uid,
-        row.get("name") + "@example.com",
+        account,
+        account + "@example.com",
         avatar,
         role,
         uid
@@ -88,21 +89,21 @@ public class DemoV5 implements CommandLineRunner {
       end = start.plusYears(1);
     store.db.update(
       "INSERT INTO events(title,place,starts,ends,capacity,content,status) VALUES(?,?,?,?,?,?,'OPEN')",
-      "【测试】全年签到体验会议",
-      "杭州 · 测试会场",
+      "全年签到体验会议",
+      "杭州 · 1号厅",
       start,
       end,
       500,
-      "专用于课程演示与签到测试，非真实会议。会议、议程与签到窗口均持续一年。使用 demo_user 出示凭证，demo_staff 核销；demo_checked 已签到，demo_pending 报名待审核。"
+      "数字安全主题的签到体验会议，议程与签到窗口长期开放。报名通过后可领取个人凭证，在会议现场由工作人员核销签到。"
     );
     long event = id();
     store.db.update("INSERT INTO event_info(event_id) VALUES(?)", event);
     store.db.update(
       "INSERT INTO talks(event_id,title,speaker,room,starts,ends,tags) VALUES(?,?,?,?,?,?,?)",
       event,
-      "全年签到测试议程",
-      "演示讲师",
-      "测试签到台",
+      "全年签到体验议程",
+      "讲师1",
+      "签到区",
       start,
       end,
       "数据安全"
@@ -161,23 +162,23 @@ public class DemoV5 implements CommandLineRunner {
     store.db.update(
       "INSERT INTO requests(user_id,title,place,starts,ends,capacity,contact,content,news,result,exhibit,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,'PENDING')",
       vendor,
-      "【待审核演示】数据安全协作交流会",
+      "数据安全协作交流会",
       "杭州 · 创新交流厅",
       end.plusDays(7),
       end.plusDays(7).plusHours(4),
       120,
-      "演示联系人 / demo_exhibit@example.com",
+      "展商1 / demo_exhibit@example.com",
       "申请半天主题会议，需投影、签到台及交流展示区。",
       "展商拟邀请安全开发团队交流实践。",
-      "演示成果：安全开发流程工具与展示材料。",
-      "课程演示展商，提供数据安全产品介绍。"
+      "安全开发流程工具与展示材料。",
+      "数据安全产品与服务展商，提供安全开发流程工具与解决方案。"
     );
     long request = id();
     store.db.update(
       "INSERT INTO request_history(request_id,user_id,action) VALUES(?,?,?)",
       request,
       vendor,
-      "提交待审核演示申请（含资讯、成果与展商资料）"
+      "提交办会申请（含资讯、成果与展商资料）"
     );
     store.db.update("INSERT INTO app_meta(name) VALUES('demo-v5')");
   }

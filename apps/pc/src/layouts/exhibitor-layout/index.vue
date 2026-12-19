@@ -8,7 +8,8 @@ import { authService } from "../../api";
 import { useSession } from "../../composables/use-session";
 import { blankMeeting, useEditorDraft } from "../../pages/exhibitor/composables/use-editor-draft";
 import { profileDisplay } from "../../pages/exhibitor/utils";
-import "../../pages/exhibitor/base.css";
+
+import styles from "./index.module.scss";
 
 const router = useRouter();
 const route = useRoute();
@@ -16,7 +17,7 @@ const { resetSession } = useSession();
 const { editor } = useEditorDraft();
 
 function showForum() {
-  router.push({ name: "topic" });
+  router.push({ name: "exhibit-forum" });
 }
 
 const { mutate: logout } = useMutation({
@@ -33,6 +34,21 @@ const page = computed(() => {
   const name = String(route.name || "");
   return name.startsWith("exhibit-") ? name.slice("exhibit-".length) : "home";
 });
+
+// 当前激活的导航项：detail/interaction 归属「我发布的会议」，editor/ai/forum 各自独立。
+const activeIndex = computed(() => {
+  if (page.value === "editor") return "editor";
+  if (page.value === "ai") return "ai";
+  if (page.value === "forum" || page.value === "forum-post") return "forum";
+  if (["home", "detail", "interaction"].includes(page.value)) return "home";
+  return "";
+});
+
+function onSelect(key: string) {
+  if (key === "forum") return showForum();
+  if (key === "editor") return newMeeting();
+  router.push({ name: "exhibit-" + key });
+}
 
 const { data: profileData } = useQuery({
   queryKey: [AUTH_QUERY_KEY.PROFILE] as const,
@@ -51,27 +67,28 @@ function signOut() {
 </script>
 
 <template>
-  <div class="exhibitor-app">
-    <header>
-      <a class="brand" href="#" @click.prevent="router.push({ name: 'exhibit-home' })"><img src="/logo.png" alt="会享" />会享<span>展商工作台</span></a>
-      <nav>
-        <button :class="{ active: ['home', 'detail', 'interaction'].includes(page) }" @click="router.push({ name: 'exhibit-home' })">我发布的会议</button>
-        <button :class="{ active: page === 'editor' }" @click="newMeeting()">发布新的会议</button>
-        <button :class="{ active: page === 'ai' }" @click="router.push({ name: 'exhibit-ai' })">AI 助手</button>
-        <button @click="showForum()">热点广场</button>
-      </nav>
-      <div class="account-group">
-        <button class="account" @click="router.push({ name: 'mine' })">
-          <span class="avatar">
-            <img v-if="profile.avatar" :src="profile.avatar" alt="头像" />
-            <template v-else>{{ profile.realName.slice(0, 1) }}</template>
-          </span>
-          <span>{{ profile.nick }}</span>
-        </button>
-        <button class="logout" @click="signOut()">退出</button>
+  <div :class="styles.app">
+    <header :class="styles.header">
+      <a :class="styles.brand" href="#" @click.prevent="router.push({ name: 'exhibit-home' })">
+        <img src="/logo.png" alt="会享" />会享<span>展商工作台</span>
+      </a>
+
+      <el-menu :class="styles.nav" mode="horizontal" :default-active="activeIndex" :ellipsis="false" @select="onSelect">
+        <el-menu-item index="home">我发布的会议</el-menu-item>
+        <el-menu-item index="editor">发布新的会议</el-menu-item>
+        <el-menu-item index="ai">AI 助手</el-menu-item>
+        <el-menu-item index="forum">热点广场</el-menu-item>
+      </el-menu>
+
+      <div :class="styles.accountGroup">
+        <el-button :class="styles.account" text @click="router.push({ name: 'exhibit-profile' })">
+          <el-avatar :class="styles.avatar" :size="32" :src="profile.avatar">{{ profile.realName.slice(0, 1) }}</el-avatar>
+          {{ profile.nick }}
+        </el-button>
+        <el-button :class="styles.logout" @click="signOut()">退出</el-button>
       </div>
     </header>
 
-    <main><router-view /></main>
+    <main :class="styles.main"><router-view /></main>
   </div>
 </template>

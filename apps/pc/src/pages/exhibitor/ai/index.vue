@@ -6,6 +6,7 @@ import { AUTH_QUERY_KEY } from "api/query-key";
 
 import { authService, exhibitorService } from "../../../api";
 import { profileDisplay } from "../utils";
+import styles from "./index.module.scss";
 
 const { data: profileData } = useQuery({
   queryKey: [AUTH_QUERY_KEY.PROFILE] as const,
@@ -18,6 +19,7 @@ const aiShortcuts = ["我的会议审核进度", "会议发布需要哪些资料
 type AiHistoryItem = { q: string; shown: string };
 const aiHistory = ref<AiHistoryItem[]>([]);
 const aiQuestion = ref("");
+const feedRef = ref<HTMLElement | null>(null);
 
 let disposed = false;
 onBeforeUnmount(() => {
@@ -26,7 +28,7 @@ onBeforeUnmount(() => {
 
 function scrollChat() {
   nextTick(() => {
-    const feed = document.querySelector(".chat-feed");
+    const feed = feedRef.value;
     if (feed) feed.scrollTop = feed.scrollHeight;
   });
 }
@@ -62,6 +64,8 @@ const { mutate: askExhibitorAi, isPending: isAiPending } = useMutation({
   },
   onError: (err: Error) => {
     if (disposed) return;
+    const r = aiHistory.value[aiHistory.value.length - 1];
+    if (r) r.shown = "抱歉，暂时无法回答，请稍后重试。";
     ElMessage.error(err.message);
     aiQuestion.value = "";
   },
@@ -78,29 +82,39 @@ function askExhibitor() {
 </script>
 
 <template>
-  <div class="assistant-page">
-    <div class="ai-heading">
-      <span class="eyebrow">HUIXIANG INTELLIGENCE</span>
+  <div :class="styles.page">
+    <div :class="styles.heading">
+      <span :class="styles.eyebrow">HUIXIANG INTELLIGENCE</span>
       <h1>你的办会灵感助手 ✦</h1>
       <p>从筹备会议，到回应现场，让每一次交流更从容。</p>
     </div>
-    <section class="assistant-box">
-      <div class="chat-feed" aria-label="问答记录">
-        <p class="chat-bubble">你好，{{ profile.nick }}。我可以帮助你检查会议资料、查看审核进度、整理互动结果。想先了解什么？</p>
+    <section :class="styles.box">
+      <div ref="feedRef" :class="styles.feed" aria-label="问答记录">
+        <p :class="styles.bubble">你好，{{ profile.nick }}。我可以帮助你检查会议资料、查看审核进度、整理互动结果。想先了解什么？</p>
         <template v-for="(r, i) in aiHistory" :key="i">
-          <p class="chat-bubble mine">{{ r.q }}</p>
-          <article class="chat-bubble"><small>展商助手</small><p class="ai-answer">{{ r.shown }}</p></article>
+          <p :class="[styles.bubble, styles.mine]">{{ r.q }}</p>
+          <article :class="styles.bubble"><small>展商助手</small><p :class="styles.answer">{{ r.shown }}</p></article>
         </template>
       </div>
-      <form class="ai-composer" @submit.prevent="askExhibitor()">
-        <div class="ai-shortcuts">
-          <button v-for="q in aiShortcuts" :key="q" type="button" @click="aiQuestion = q">{{ q }}</button>
+      <el-form :class="styles.composer" @submit.prevent>
+        <div :class="styles.shortcuts">
+          <el-button v-for="q in aiShortcuts" :key="q" @click="aiQuestion = q">{{ q }}</el-button>
         </div>
-        <div class="compact-composer">
-          <textarea v-model="aiQuestion" required maxlength="500" placeholder="输入办会相关问题…" aria-label="你的问题" :disabled="aiBusy"></textarea>
-          <button class="primary" :disabled="aiBusy">{{ aiBusy ? '回答中…' : '发送 ↑' }}</button>
+        <div :class="styles.compactComposer">
+          <el-input
+            v-model="aiQuestion"
+            type="textarea"
+            required
+            maxlength="500"
+            placeholder="输入办会相关问题…"
+            aria-label="你的问题"
+            :disabled="aiBusy"
+          />
+          <el-button type="primary" :disabled="aiBusy" @click="askExhibitor()">{{
+            aiBusy ? '回答中…' : '发送'
+          }}</el-button>
         </div>
-      </form>
+      </el-form>
     </section>
   </div>
 </template>

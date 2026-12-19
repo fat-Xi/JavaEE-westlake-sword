@@ -1,0 +1,193 @@
+.app {
+  display: flow-root;
+  --ink: #26364d;
+  --muted: #8290a6;
+  --purple: #7055e8;
+  --line: #dce3f0;
+  --teal: #438d97;
+  --bg: #f2f5fa;
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    15px/1.65 "Microsoft YaHei",
+    sans-serif;
+
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
+
+  h1 {
+    font-size: 34px;
+    line-height: 1.5;
+    font-weight: 650;
+  }
+
+  h2 {
+    font-size: 24px;
+  }
+
+  h3 {
+    font-size: 18px;
+  }
+
+  p {
+    margin: 10px 0;
+  }
+
+  small {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  a {
+    touch-action: manipulation;
+    color: var(--purple);
+    text-decoration: none;
+
+    &:focus-visible {
+      outline: 3px solid #bcadff;
+      outline-offset: 3px;
+    }
+  }
+}
+
+.header {
+  height: 82px;
+  padding: 0 max(30px, 5vw);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #ffffffed;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  border-bottom: 1px solid #edf0f6;
+  backdrop-filter: blur(14px);
+
+  .brand {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    font-size: 27px;
+    font-weight: bold;
+    white-space: nowrap;
+    color: #7055e8;
+    text-decoration: none;
+
+    img {
+      width: 45px;
+      height: 45px;
+      object-fit: contain;
+    }
+
+    span {
+      font-size: 12px;
+      font-weight: normal;
+      letter-spacing: 2px;
+      color: #8290a6;
+      margin-left: 12px;
+    }
+  }
+
+  .nav {
+    &:global(.el-menu) {
+      margin-left: auto;
+      margin-right: auto;
+      height: auto;
+      display: flex;
+      gap: 4px;
+      background: transparent;
+      border-right: 0;
+      border-bottom: 0;
+      --el-menu-text-color: #40536b;
+      --el-menu-hover-text-color: #40536b;
+      --el-menu-active-color: #7055e8;
+    }
+
+    :global(.el-menu-item.el-menu-item) {
+      border-radius: 13px;
+      height: auto;
+      line-height: 1.65;
+      padding: 10px 12px;
+      border-bottom: 0;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: background 0.15s;
+
+      &:hover {
+        background: #f1efff;
+        color: #40536b;
+      }
+
+      &:global(.is-active) {
+        background: #ece8ff;
+      }
+    }
+  }
+
+  .accountGroup {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    margin-left: 22px;
+  }
+
+  .account {
+    padding: 3px;
+    font-size: 13px;
+    color: #26364d;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+
+    &:hover {
+      background: #f1efff;
+      color: #26364d;
+    }
+
+    > span {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+  }
+
+  .avatar {
+    background: #dfecf0;
+    color: #547e91;
+  }
+
+  .logout {
+    font-size: 11px;
+    padding: 4px 7px;
+    border-radius: 13px;
+    color: #26364d;
+    background: #fff;
+    border-color: #dce3f0;
+
+    &:hover {
+      background: #f1efff;
+      border-color: #b2a8f6;
+      color: #26364d;
+    }
+  }
+}
+
+.main {
+  width: min(1320px, 94%);
+  max-width: 1260px;
+  margin: 35px auto 70px;
+  min-height: 65vh;
+}
+
+@media (max-width: 600px) {
+  .app h1 {
+    font-size: 26px;
+  }
+}

@@ -1,12 +1,14 @@
 <script setup lang="ts">
 // 注册和个人主页共用字段，图片在浏览器缩小后保存为位图。
+import type { UploadFile } from "element-plus";
 import type { auth as Auth } from "api/types";
 
+import styles from "./ProfileFields.module.scss";
+
 const props = defineProps<{ model: Auth.Profile & { role?: string } }>();
-async function avatar(event: Event) {
-  const input = event.target;
-  if (!(input instanceof HTMLInputElement)) return;
-  const file = input.files?.[0];
+
+async function onAvatarChange(uploadFile: UploadFile) {
+  const file = uploadFile.raw;
   if (!file) return;
   if (
     !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
@@ -40,47 +42,53 @@ async function avatar(event: Event) {
   }
 }
 </script>
+
 <template>
-  <div class="profile-photo">
-    <img
-      class="avatar large"
-      :src="model.avatar || '/avatar.svg'"
-      alt="个人头像"
-    />
-    <label
-      >上传头像<input
-        type="file"
+  <el-form :class="styles.form" label-position="top">
+    <div :class="styles.photoRow">
+      <el-avatar :size="90" :src="model.avatar || '/avatar.svg'" />
+      <el-upload
+        :auto-upload="false"
+        :show-file-list="false"
         accept="image/png,image/jpeg,image/webp"
-        @change="avatar"
-    /></label>
-    <button v-if="model.avatar" type="button" @click="model.avatar = ''">
-      恢复默认头像
-    </button>
-  </div>
-  <div class="form-grid">
-    <label>网名<input v-model="model.nick" required maxlength="40" /></label>
-    <label
-      >真实姓名<input v-model="model.realName" required maxlength="40"
-    /></label>
-    <label
-      >性别<select v-model="model.gender">
-        <option>未设置</option>
-        <option>男</option>
-        <option>女</option>
-      </select></label
-    >
-    <label
-      >邮箱<input v-model="model.email" type="email" required maxlength="120"
-    /></label>
-    <label
-      >电话<input v-model="model.phone" type="tel" required maxlength="30"
-    /></label>
-    <label>单位<input v-model="model.company" maxlength="100" /></label>
-    <label v-if="model.role === 'USER'"
-      >兴趣标签<input
-        v-model="model.tags"
-        maxlength="200"
-        placeholder="数据安全,云安全"
-    /></label>
-  </div>
+        :on-change="onAvatarChange"
+      >
+        <el-button>上传头像</el-button>
+      </el-upload>
+      <el-button v-if="model.avatar" text @click="model.avatar = ''">
+        恢复默认头像
+      </el-button>
+    </div>
+    <div :class="styles.grid">
+      <el-form-item label="网名">
+        <el-input v-model="model.nick" required maxlength="40" />
+      </el-form-item>
+      <el-form-item label="真实姓名">
+        <el-input v-model="model.realName" required maxlength="40" />
+      </el-form-item>
+      <el-form-item label="性别">
+        <el-select v-model="model.gender">
+          <el-option label="未设置" value="未设置" />
+          <el-option label="男" value="男" />
+          <el-option label="女" value="女" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="邮箱">
+        <el-input v-model="model.email" type="email" required maxlength="120" />
+      </el-form-item>
+      <el-form-item label="电话">
+        <el-input v-model="model.phone" type="tel" required maxlength="30" />
+      </el-form-item>
+      <el-form-item label="单位">
+        <el-input v-model="model.company" maxlength="100" />
+      </el-form-item>
+      <el-form-item v-if="model.role === 'USER'" label="兴趣标签">
+        <el-input
+          v-model="model.tags"
+          maxlength="200"
+          placeholder="数据安全,云安全"
+        />
+      </el-form-item>
+    </div>
+  </el-form>
 </template>

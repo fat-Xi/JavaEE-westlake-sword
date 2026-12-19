@@ -7,7 +7,8 @@ import { FORUM_QUERY_KEY } from "api/query-key";
 import { forumService } from "../../../api";
 import type { forum as Forum } from "api/types";
 import { useSession } from "../../../composables/use-session";
-import "../base.css";
+import { EmptyState } from "shared";
+import styles from "./index.module.scss";
 
 interface ReviewVars {
   id: number;
@@ -30,7 +31,6 @@ const router = useRouter();
 const queryClient = useQueryClient();
 const { user } = useSession();
 
-const view: string = "admin";
 const newTopicName = ref("");
 
 // 话题统计 + 广场运营数据现拉现用。
@@ -74,13 +74,8 @@ async function refresh() {
   ]);
 }
 
-function go(v: string) {
-  if (v === "admin") router.push({ name: "topic-admin" });
-  else router.push({ name: "topic" });
-}
-
 function openPost(id: number) {
-  router.push({ name: "topic-post", params: { id: String(id) } });
+  router.push({ name: "admin-topic-post", params: { id: String(id) } });
 }
 
 const { mutate: reviewPost, isPending: isReviewing } = useMutation({
@@ -133,7 +128,11 @@ const { mutate: createTopic, isPending: isCreatingTopic } = useMutation({
   onError: (e: Error) => ElMessage.error(e.message),
 });
 function addTopic() {
-  createTopic(newTopicName.value);
+  if (!newTopicName.value.trim()) {
+    ElMessage.error("请输入话题名称");
+    return;
+  }
+  createTopic(newTopicName.value.trim());
 }
 
 const { mutate: setTopicState, isPending: isSettingTopicState } = useMutation({
@@ -150,23 +149,18 @@ function topicState(name: string, active: boolean) {
 </script>
 
 <template>
-  <div v-if="user" class="forum">
-    <div class="row heading">
+  <div v-if="user" :class="styles.forum">
+    <div :class="[styles.row, styles.heading]">
       <div>
-        <span class="eyebrow">HUIXIANG · COMMUNITY</span>
+        <span :class="styles.eyebrow">HUIXIANG · COMMUNITY</span>
         <h1>热点广场</h1>
-        <p class="muted">分享参会见闻，交流行业观点。</p>
+        <p :class="styles.muted">分享参会见闻，交流行业观点。</p>
       </div>
     </div>
 
-    <nav class="tabs">
-      <button :class="{ active: view === 'feed' }" @click="go('feed')">公开广场</button>
-      <button :class="{ active: view === 'admin' }" @click="go('admin')">广场管理</button>
-    </nav>
-
-    <section class="panel">
+    <section :class="styles.panel">
       <h2>广场运营</h2>
-      <div class="metrics">
+      <div :class="styles.metrics">
         <div><small>公开帖子</small><strong>{{ admin.stats.posts }}</strong></div>
         <div><small>发帖账号</small><strong>{{ admin.stats.authors }}</strong></div>
         <div><small>评论</small><strong>{{ admin.stats.comments }}</strong></div>
@@ -180,68 +174,70 @@ function topicState(name: string, active: boolean) {
       </p>
     </section>
 
-    <section class="panel">
+    <section :class="styles.panel">
       <h2>待审帖子 / 修订 · {{ admin.pending.length }}</h2>
       <template v-if="pendingList.length">
-        <article v-for="p in pendingList" :key="p.id" class="comment">
+        <article v-for="p in pendingList" :key="p.id" :class="styles.comment">
           <h3>
             {{ p.draft.title }}
-            <span v-if="p.isRevision" class="tag">公开帖修改</span>
+            <span v-if="p.isRevision" :class="styles.tag">公开帖修改</span>
           </h3>
           <small>
             {{ p.nick }} · 话题#{{ p.draft.topicId }} ·
             {{ p.draft.eventId ? "关联会议#" + p.draft.eventId : "不关联会议" }}
           </small>
-          <p class="body">{{ p.draft.body }}</p>
-          <div class="images">
-            <img
+          <p :class="styles.body">{{ p.draft.body }}</p>
+          <div :class="styles.images">
+            <el-image
               v-for="(src, i) in p.draft.images"
               :key="i"
               :src="src"
-              alt="待审核配图"
+              fit="cover"
+              :preview-src-list="p.draft.images"
+              :initial-index="i"
+              preview-teleported
             />
           </div>
-          <div class="actions">
-            <button class="primary" :disabled="isReviewing" @click="review(p.id, true)">通过并公开</button>
-            <button class="danger" :disabled="isReviewing" @click="review(p.id, false)">驳回</button>
+          <div :class="styles.actions">
+            <el-button type="primary" :disabled="isReviewing" @click="review(p.id, true)">通过并公开</el-button>
+            <el-button :class="styles.danger" :disabled="isReviewing" @click="review(p.id, false)">驳回</el-button>
           </div>
         </article>
       </template>
-      <p v-else class="empty">暂无待审申请</p>
+      <EmptyState v-else description="暂无待审申请" />
     </section>
 
-    <section class="panel">
+    <section :class="styles.panel">
       <h2>内容举报</h2>
       <template v-if="admin.reports.length">
-        <article v-for="r in admin.reports" :key="r.id" class="comment">
+        <article v-for="r in admin.reports" :key="r.id" :class="styles.comment">
           <strong>{{ r.title }} {{ r.comment_id ? "· 评论#" + r.comment_id : "" }}</strong>
           <p>{{ r.reporter }}：{{ r.reason }}</p>
-          <p v-if="r.comment_body" class="body">被举报评论：{{ r.comment_body }}</p>
-          <div v-if="r.status === 'PENDING'" class="actions">
-            <button @click="openPost(r.post_id)">查看内容</button>
-            <button :disabled="isSettlingReport" @click="handleReport(r.id, false)">保留内容</button>
-            <button class="danger" :disabled="isSettlingReport" @click="handleReport(r.id, true)">移除内容</button>
+          <p v-if="r.comment_body" :class="styles.body">被举报评论：{{ r.comment_body }}</p>
+          <div v-if="r.status === 'PENDING'" :class="styles.actions">
+            <el-button @click="openPost(r.post_id)">查看内容</el-button>
+            <el-button :disabled="isSettlingReport" @click="handleReport(r.id, false)">保留内容</el-button>
+            <el-button :class="styles.danger" :disabled="isSettlingReport" @click="handleReport(r.id, true)">移除内容</el-button>
           </div>
           <small v-else>已处理：{{ r.decision }}</small>
         </article>
       </template>
-      <p v-else class="muted">暂无举报</p>
+      <p v-else :class="styles.muted">暂无举报</p>
     </section>
 
-    <section class="panel">
+    <section :class="styles.panel">
       <h2>话题维护</h2>
-      <form class="row" @submit.prevent="addTopic">
-        <input
+      <el-form :class="styles.row" @submit.prevent>
+        <el-input
           v-model="newTopicName"
           maxlength="30"
           placeholder="新话题名称"
-          required
         />
-        <button :disabled="isCreatingTopic">新增话题</button>
-      </form>
+        <el-button type="primary" :disabled="isCreatingTopic" @click="addTopic">新增话题</el-button>
+      </el-form>
       <p v-for="t in admin.topics" :key="t.name">
         {{ t.name }} · {{ t.active ? "启用" : "停用" }}
-        <button :disabled="isSettingTopicState" @click="topicState(t.name, !t.active)">{{ t.active ? "停用" : "启用" }}</button>
+        <el-button :disabled="isSettingTopicState" @click="topicState(t.name, !t.active)">{{ t.active ? "停用" : "启用" }}</el-button>
       </p>
     </section>
   </div>

@@ -7,6 +7,7 @@ import { computed, onMounted, ref } from "vue";
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import { badgeClass, normalizeAdminData, REPORT_LABELS as reportLabels } from "../utils";
+import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
 const { data: deskData } = useQuery({
@@ -82,41 +83,38 @@ const reportRows = computed(() =>
 </script>
 
 <template>
-  <div class="heading">
+  <div :class="styles.heading">
     <div>
-      <span class="eyebrow">HUIXIANG · MANAGEMENT</span>
+      <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
       <h1>评论举报</h1>
-      <p class="muted">审核收到的举报，决定保留或删除评论。</p>
+      <p :class="styles.muted">审核收到的举报，决定保留或删除评论。</p>
     </div>
   </div>
-  <section class="panel">
-    <div class="tabs">
-      <button
-        v-for="s in ['待审核', '已处理', '全部']"
-        :key="s"
-        :class="{ active: tab === s }"
-        @click="tab = s"
-      >
-        {{ s }}
-      </button>
+  <section :class="styles.panel">
+    <div :class="styles.tabs">
+      <el-segmented v-model="tab" :options="['待审核', '已处理', '全部']" />
     </div>
-    <article v-for="report in reportRows" :key="report.id" class="item">
-      <div class="row">
+    <article v-for="report in reportRows" :key="report.id" :class="styles.item">
+      <div :class="styles.row">
         <strong>{{ report.event_title }}</strong>
-        <span class="badge" :class="badgeClass(reportLabels[report.status])">{{ reportLabels[report.status] }}</span>
+        <el-tag round :type="badgeClass(reportLabels[report.status])">{{ reportLabels[report.status] }}</el-tag>
       </div>
-      <p class="muted">
+      <p :class="styles.muted">
         评论作者 {{ report.author }} · 举报人 {{ report.reporter }} · {{ dayjs(report.created).format("YYYY/MM/DD HH:mm:ss") }}
       </p>
       <h3>{{ report.body }}</h3>
-      <p class="note">举报理由：{{ report.reason }}</p>
-      <p v-if="report.resolution" class="notice">删除理由：{{ report.resolution }}</p>
-      <div v-if="report.status === 'PENDING'" class="form-actions">
-        <button @click="keepReportedComment(report.id)">保留评论</button>
-        <button class="reject" @click="removeReportedComment(report.id)">删除评论</button>
+      <p :class="styles.note">举报理由：{{ report.reason }}</p>
+      <el-alert
+        v-if="report.resolution"
+        type="warning"
+        :title="`删除理由：${report.resolution}`"
+      />
+      <div v-if="report.status === 'PENDING'" :class="styles.formActions">
+        <el-button @click="keepReportedComment(report.id)">保留评论</el-button>
+        <el-button type="danger" plain @click="removeReportedComment(report.id)">删除评论</el-button>
       </div>
-      <p v-else class="muted">处理时间 {{ report.reviewed_at ? dayjs(report.reviewed_at).format("YYYY/MM/DD HH:mm:ss") : "—" }}</p>
+      <p v-else :class="styles.muted">处理时间 {{ report.reviewed_at ? dayjs(report.reviewed_at).format("YYYY/MM/DD HH:mm:ss") : "—" }}</p>
     </article>
-    <p v-if="!reportRows.length" class="muted">暂无对应的举报记录。</p>
+    <p v-if="!reportRows.length" :class="styles.muted">暂无对应的举报记录。</p>
   </section>
 </template>

@@ -242,39 +242,17 @@ defineExpose({ cancel });
 </script>
 
 <template>
-  <button
+  <el-button
     class="voice-trigger"
     :class="{ recording: status === 'recording' }"
-    type="button"
     :aria-label="buttonLabel"
     :title="buttonLabel"
     :disabled="disabled || (status !== 'idle' && status !== 'recording')"
     @click="status === 'recording' ? stop() : start()"
   >
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      stroke-width="1.8"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <rect
-        v-if="status === 'recording'"
-        x="7"
-        y="7"
-        width="10"
-        height="10"
-        rx="2"
-        fill="currentColor"
-        stroke="none"
-      />
-      <template v-else>
-        <rect x="9" y="3" width="6" height="12" rx="3" />
-        <path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3" />
-      </template>
-    </svg>
-  </button>
+    <i-mdi-stop v-if="status === 'recording'" aria-hidden="true" />
+    <i-mdi-microphone v-else aria-hidden="true" />
+  </el-button>
 </template>
 
 <style scoped>

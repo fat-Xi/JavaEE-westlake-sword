@@ -6,7 +6,9 @@ import { EVENT_QUERY_KEY, USER_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
 import { eventService, userService, states } from "../../../api";
 import type { event as Event, user as User } from "api/types";
+import { EmptyState } from "shared";
 import ThumbIcon from "./ThumbIcon.vue";
+import styles from "./CommunityPage.module.scss";
 const props = defineProps<{
   meetingId?: number;
   type?: string;
@@ -110,25 +112,16 @@ async function locatePost() {
   }
   await Promise.allSettled(animations.map((a) => a.finished));
   if (disposed || !target.isConnected || Number(focusPost.value) !== id) return;
-  const box = feed.value.getBoundingClientRect();
   const rect = target.getBoundingClientRect();
-  feed.value.scrollTo({
-    top:
-      feed.value.scrollTop +
-      rect.top -
-      box.top -
-      Math.max(16, (feed.value.clientHeight - rect.height) / 2),
-    behavior: "instant",
-  });
-  // 同时定位外层页面，给顶部固定导航和会议栏目留出空间。
-  const nav = document.querySelector(".meeting-nav");
+  // 定位外层页面，给顶部固定导航和会议栏目留出空间。
+  const nav = document.querySelector("[data-meeting-nav]");
   const navStyle = nav && getComputedStyle(nav);
   const offset =
     nav instanceof HTMLElement
       ? (parseFloat(navStyle?.top ?? "0") || 0) + nav.offsetHeight + 16
       : 100;
   window.scrollTo({
-    top: window.scrollY + feed.value.getBoundingClientRect().top - offset,
+    top: window.scrollY + rect.top - offset,
     behavior: "instant",
   });
   clearTimeout(flashTimer);
@@ -152,6 +145,12 @@ function toggleTag(tag: string) {
   tags.value = tags.value.includes(tag)
     ? tags.value.filter((t) => t !== tag)
     : [...tags.value, tag];
+}
+function productTags(product: string): string[] {
+  return product
+    .split(" · ")
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 const { mutate: removePost, isPending: isRemoving } = useMutation({
   mutationFn: (p: Event.EventPostRow) => userService.DeleteCommunity(p.id),
@@ -220,7 +219,7 @@ async function openReply(p: Event.EventPostRow) {
   if (replyTarget.value !== p.id) replyBody.value = "";
   replyTarget.value = p.id;
   await nextTick();
-  feed.value?.querySelector<HTMLTextAreaElement>(".comment-reply textarea")?.focus();
+  feed.value?.querySelector<HTMLTextAreaElement>("[data-reply-textarea] textarea")?.focus();
 }
 const { mutate: replyPost, isPending: isReplying } = useMutation({
   mutationFn: (p: Event.EventPostRow) => {
@@ -285,52 +284,52 @@ watch(
 );
 </script>
 <template>
-  <section class="interaction-panel">
-    <div ref="feed" class="interaction-feed">
-      <div class="row">
+  <section :class="styles.interactionPanel" data-interaction-panel>
+    <div ref="feed" :class="styles.interactionFeed">
+      <div :class="styles.interactionHeader">
         <h2>{{ wall ? "让相遇，留下回响。" : "在交流中，让观点碰撞。" }}</h2>
         <small v-if="wall">与顶部轮播同步</small>
       </div>
-      <div v-if="wall" class="signature-board">
+      <div v-if="wall" :class="styles.signatureBoard">
         <article
           v-for="p in publicRows"
           :id="'signature-note-' + p.id"
           :key="p.id"
-          class="signature-note"
+          :class="styles.signatureNote"
         >
           <p :class="'font-' + p.font">{{ p.body }}</p>
         </article>
-        <p v-if="!publicRows.length" class="empty">留下你的第一份祝福</p>
+        <EmptyState v-if="!publicRows.length" description="留下你的第一份祝福" />
       </div>
       <template v-if="true"
         ><article
           v-for="p in feedRows"
           :id="'post-' + p.id"
           :key="p.id"
-          class="comment-card"
-          :class="{
-            'record-flash': flashId === p.id,
-            'comment-reply-card': !wall && parentOf(p.reply_to_id) != null,
-          }"
+          :class="[
+            styles.commentCard,
+            flashId === p.id ? styles.recordFlash : '',
+            !wall && parentOf(p.reply_to_id) != null ? styles.commentReplyCard : '',
+          ]"
         >
-          <img
-            class="avatar"
+          <el-avatar
+            :class="styles.avatar"
+            :size="36"
             :src="p.avatar || '/avatar.svg'"
-            alt="评论人头像"
           />
           <div>
-            <button
+            <el-button
               v-if="p.user_id === user?.id || mine.some((m) => m.id === p.id)"
-              class="delete-post"
+              :class="styles.deletePost"
               :disabled="isRemoving"
               @click="remove(p)"
             >
-              删除</button
+              删除</el-button
             ><strong>{{ p.nick || p.name }}</strong
             ><small>{{ p.created ? dayjs(p.created).format("YYYY/MM/DD HH:mm") : "-" }}</small>
             <div
               v-if="p.reply_to_id || p.title === '评论回复'"
-              class="reply-context"
+              :class="styles.replyContext"
             >
               <template v-if="parentOf(p.reply_to_id)">
                 回复
@@ -341,13 +340,22 @@ watch(
               <template v-else>原评论已不可见</template>
             </div>
             <p :class="wall ? 'font-' + p.font : undefined">{{ p.body }}</p>
-            <span v-if="p.product" class="badge">{{ p.product }}</span>
-            <div v-if="!wall" class="comment-actions">
-              <button
+            <template v-if="p.product">
+              <el-tag
+                v-for="tag in productTags(p.product)"
+                :key="tag"
+                :class="styles.commentTag"
+                type="primary"
+                round
+              >
+                {{ tag }}
+              </el-tag>
+            </template>
+            <div v-if="!wall" :class="styles.commentActions">
+              <el-button
                 v-for="item in reactions"
                 :key="item.value"
-                class="comment-action"
-                type="button"
+                :class="styles.commentAction"
                 :aria-label="`${item.label}评论，${p[item.count]} 次`"
                 :aria-pressed="p.reaction === item.value"
                 :title="
@@ -361,63 +369,67 @@ watch(
                   :filled="p.reaction === item.value"
                 />
                 <span>{{ p[item.count] }}</span>
-              </button>
-              <button
-                type="button"
-                class="comment-action"
+              </el-button>
+              <el-button
+                :class="styles.commentAction"
                 :aria-expanded="replyTarget === p.id"
                 @click="openReply(p)"
               >
                 回复
-              </button>
-              <button
+              </el-button>
+              <el-button
                 v-if="p.user_id !== user?.id"
-                type="button"
-                class="comment-action"
+                :class="styles.commentAction"
                 :disabled="!!p.reported"
                 @click="openReport(p)"
               >
                 {{ p.reported ? "已举报" : "举报" }}
-              </button>
+              </el-button>
             </div>
-            <form
+            <el-form
               v-if="replyTarget === p.id"
-              class="comment-reply"
-              @submit.prevent="sendReply(p)"
+              :class="styles.commentReply"
+              @submit.prevent
             >
-              <textarea
+              <el-input
                 v-model="replyBody"
+                type="textarea"
+                data-reply-textarea
                 required
                 maxlength="2000"
                 :aria-label="`回复 ${p.nick || p.name}`"
                 :placeholder="`回复 ${p.nick || p.name}…`"
-              ></textarea>
-              <div class="comment-reply-actions">
-                <button
-                  type="button"
-                  class="comment-action"
+              />
+              <div :class="styles.commentReplyActions">
+                <el-button
+                  :class="styles.commentAction"
                   @click="closeReply"
                 >
                   取消
-                </button>
-                <button class="primary" :disabled="isReplying || !replyBody.trim()">
+                </el-button>
+                <el-button
+                  type="primary"
+                  :disabled="isReplying || !replyBody.trim()"
+                  @click="sendReply(p)"
+                >
                   提交回复
-                </button>
+                </el-button>
               </div>
-            </form>
+            </el-form>
           </div>
         </article>
-        <p v-if="!publicRows.length" class="empty">
-          暂无公开评论，欢迎交流。
-        </p></template
+        <EmptyState
+          v-if="!wall && !publicRows.length"
+          description="暂无公开评论，欢迎交流"
+        /></template
       >
-      <div v-if="wall && privateRows.length" class="pending-posts">
+      <div v-if="wall && privateRows.length" :class="styles.pendingPosts">
         <h3>我的未公开记录</h3>
         <article
           v-for="p in privateRows"
           :id="'post-' + p.id"
           :key="p.id"
-          :class="{ 'record-flash': flashId === p.id }"
+          :class="flashId === p.id ? styles.recordFlash : ''"
         >
           <p :class="'font-' + p.font">{{ p.body }}</p>
           <small>
@@ -428,153 +440,94 @@ watch(
         </article>
       </div>
     </div>
-    <form class="community-composer" @submit.prevent="send">
-      <div v-if="wall" class="signature-tools">
-        <label><input v-model="anonymous" type="checkbox" />匿名发布</label
-        ><select v-model="font" aria-label="签名字体">
-          <option value="sans">简洁黑体</option>
-          <option value="serif">典雅宋体</option>
-          <option value="hand">手写风格</option>
-          <option value="bold">醒目粗黑</option>
-          <option value="round">俏皮圆体</option>
-          <option value="brush">毛笔行书</option>
-        </select>
+    <el-form :class="styles.communityComposer" @submit.prevent>
+      <div v-if="wall" :class="styles.signatureTools">
+        <el-checkbox v-model="anonymous">匿名发布</el-checkbox
+        ><el-select v-model="font" aria-label="签名字体">
+          <el-option label="简洁黑体" value="sans" />
+          <el-option label="典雅宋体" value="serif" />
+          <el-option label="手写风格" value="hand" />
+          <el-option label="醒目粗黑" value="bold" />
+          <el-option label="俏皮圆体" value="round" />
+          <el-option label="毛笔行书" value="brush" />
+        </el-select>
       </div>
-      <div v-else class="comment-tags">
-        <button
+      <div v-else :class="styles.commentTags">
+        <el-button
           v-for="t in talks"
           :key="t.id"
-          type="button"
-          :class="{ active: tags.includes(t.title) }"
+          :class="[tags.includes(t.title) ? styles.active : '']"
           @click="toggleTag(t.title)"
         >
-          {{ t.title }}</button
-        ><button
+          {{ t.title }}</el-button
+        ><el-button
           v-for="label in ['超赞 👍', '很有启发 ✨', '期待更多 👀']"
           :key="label"
-          type="button"
-          :class="{ active: rating === label }"
+          :class="[rating === label ? styles.active : '']"
           @click="rating = rating === label ? '' : label"
         >
           {{ label }}
-        </button>
+        </el-button>
       </div>
-      <div class="compact-composer">
-        <textarea
+      <div :class="styles.compactComposer">
+        <el-input
           v-model="body"
-          :class="wall ? ['signature-input', 'font-' + font] : undefined"
+          type="textarea"
+          :class="wall ? [styles.signatureInput, 'font-' + font] : undefined"
           required
           :maxlength="wall ? 120 : 2000"
           :aria-label="wall ? '签名内容' : '评论内容'"
           :placeholder="wall ? '留下你的姓名或祝福…' : '分享你的参会感受…'"
-        ></textarea
-        ><button class="primary" :disabled="isSending || !body.trim()">
-          {{ wall ? "留下签名 ↗" : "发布评论 ↗" }}
-        </button>
+        /><el-button
+          type="primary"
+          :disabled="isSending || !body.trim()"
+          @click="send"
+        >
+          {{ wall ? "留下签名" : "发布评论" }}
+        </el-button>
       </div>
       <small>{{
         wall
           ? "白板仅展示签名内容，不显示昵称"
           : "议程可多选 · 评价词单选 · 评论发布后公开"
       }}</small>
-    </form>
+    </el-form>
     <el-dialog
       v-if="!wall"
       v-model="reportOpen"
       title="举报评论"
-      class="comment-report-dialog"
+      :class="styles.commentReportDialog"
       width="min(440px, calc(100% - 32px))"
     >
-      <form @submit.prevent="sendReport">
-        <label for="comment-report-reason">举报理由</label>
-        <textarea
-          id="comment-report-reason"
-          v-model="reportReason"
-          autofocus
-          required
-          maxlength="200"
-          placeholder="请说明这条评论为何违规"
-        ></textarea>
+      <el-form @submit.prevent>
+        <el-form-item label="举报理由">
+          <el-input
+            id="comment-report-reason"
+            v-model="reportReason"
+            type="textarea"
+            autofocus
+            required
+            maxlength="200"
+            placeholder="请说明这条评论为何违规"
+          />
+        </el-form-item>
         <p v-if="reportError" role="alert">{{ reportError }}</p>
-        <div class="comment-reply-actions">
-          <button type="button" :disabled="isReporting" @click="reportOpen = false">
+        <div :class="styles.commentReplyActions">
+          <el-button
+            :disabled="isReporting"
+            @click="reportOpen = false"
+          >
             取消
-          </button>
-          <button class="primary" :disabled="isReporting || !reportReason.trim()">
+          </el-button>
+          <el-button
+            type="primary"
+            :disabled="isReporting || !reportReason.trim()"
+            @click="sendReport"
+          >
             提交举报
-          </button>
+          </el-button>
         </div>
-      </form>
+      </el-form>
     </el-dialog>
   </section>
 </template>
-
-<style scoped>
-.signature-input::placeholder {
-  font: inherit;
-  font-synthesis: inherit;
-}
-.comment-reply-card {
-  margin-inline-start: clamp(12px, 4vw, 48px);
-  border-inline-start: 2px solid #e7e4f6;
-  padding-inline-start: clamp(10px, 2vw, 16px);
-}
-.reply-context {
-  margin-top: 4px;
-  color: #697991;
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-.comment-actions,
-.comment-reply-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.comment-card .comment-action {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-width: 44px;
-  min-height: 40px;
-  padding: 0 7px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #63748b;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.comment-action svg {
-  width: 17px;
-  height: 17px;
-}
-.comment-card .comment-action:hover:not(:disabled),
-.comment-card .comment-action[aria-pressed="true"] {
-  background: #f1efff;
-  color: #6049d8;
-}
-.comment-action:focus-visible {
-  outline: 2px solid #6852e8;
-  outline-offset: 2px;
-}
-.comment-reply {
-  margin-top: 8px;
-}
-.comment-reply textarea {
-  min-height: 60px;
-}
-.comment-reply-actions {
-  justify-content: flex-end;
-}
-.comment-report-dialog form {
-  display: grid;
-  gap: 12px;
-}
-.comment-report-dialog textarea {
-  width: 100%;
-  min-height: 90px;
-}
-</style>

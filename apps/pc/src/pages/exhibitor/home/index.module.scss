@@ -1,0 +1,223 @@
+// 展商工作台首页私有样式。
+.page {
+  color: #26364d;
+}
+
+.heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30px;
+
+  p {
+    color: #8290a6;
+  }
+}
+
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: #9782ec;
+  font-weight: bold;
+}
+
+.metrics {
+  display: flex;
+  gap: 45px;
+  margin: 24px 0;
+
+  strong {
+    font-size: 27px;
+    color: #7055e8;
+    margin-right: 10px;
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.search {
+  width: 280px;
+}
+
+.filters {
+  display: flex;
+  gap: 10px;
+  margin: 22px 0;
+  flex-wrap: wrap;
+
+  :global(.el-button) {
+    border-color: transparent;
+    background: transparent;
+    padding: 8px 20px;
+  }
+}
+
+.active {
+  &:global(.el-button) {
+    color: #7055e8;
+    background: #ece8ff;
+    border-color: #c6bbff;
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.empty {
+  grid-column: 1 / -1;
+}
+
+.card {
+  border: 1px solid #dce3f0;
+  background: white;
+  border-radius: 22px;
+  overflow: hidden;
+  animation: enter 0.55s cubic-bezier(0.22, 0.8, 0.25, 1) both;
+
+  &:hover {
+    box-shadow: 0 12px 35px #293e6510;
+  }
+
+  &:nth-child(2n) .cover {
+    background: linear-gradient(120deg, #075667, #4bbdb3);
+  }
+}
+
+.newCard {
+  animation: new-card 0.65s ease both;
+}
+
+.cover {
+  position: relative;
+  overflow: hidden;
+  height: 160px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 10px;
+  background: linear-gradient(120deg, #394698, #877be4);
+  color: white;
+  padding: 22px;
+
+  :global(.el-image) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  :global(.el-image__inner) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  small {
+    position: relative;
+    z-index: 1;
+    text-shadow: 0 1px 8px #20334955;
+    font-size: 12px;
+    letter-spacing: 2px;
+    color: #ffffffaa;
+  }
+
+  &.tone1 {
+    background: linear-gradient(120deg, #245d70, #6bbcb2);
+  }
+
+  &.tone2 {
+    background: linear-gradient(120deg, #574978, #b294c7);
+    color: white;
+  }
+}
+
+.coverCaption {
+  position: relative;
+  z-index: 1;
+  text-shadow: 0 1px 8px #20334955;
+  font-size: 23px;
+  font-weight: 700;
+}
+
+.cardBody {
+  padding: 24px;
+
+  h3 {
+    margin: 13px 0;
+    min-height: 55px;
+  }
+
+  p {
+    font-size: 13px;
+    color: #8290a6;
+  }
+
+  .row {
+    margin-top: 24px;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(15px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes new-card {
+  from {
+    opacity: 0;
+    transform: translateY(30px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .heading {
+    align-items: start;
+    gap: 15px;
+  }
+
+  .metrics {
+    gap: 20px;
+  }
+
+  .metrics strong {
+    font-size: 22px;
+  }
+
+  .row {
+    flex-wrap: wrap;
+  }
+
+  .search {
+    width: 100%;
+  }
+}

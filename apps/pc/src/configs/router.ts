@@ -7,7 +7,9 @@ import LoginPage from "../pages/login/index.vue";
 import TopicFeed from "../pages/topic/index.vue";
 import TopicDetail from "../pages/topic/detail/index.vue";
 import TopicAdmin from "../pages/topic/admin/index.vue";
-import AttendeeLayout from "../layouts/attendee-layout/index.vue";
+import TopicAdminDetail from "../pages/topic/admin/detail/index.vue";
+import UserLayout from "../layouts/user-layout/index.vue";
+import StaffLayout from "../layouts/staff-layout/index.vue";
 import AdminLayout from "../layouts/admin-layout/index.vue";
 import ExhibitorLayout from "../layouts/exhibitor-layout/index.vue";
 import EventList from "../pages/events/index.vue";
@@ -15,6 +17,9 @@ import EventDetail from "../pages/event-detail/index.vue";
 import AiPage from "../pages/ai/index.vue";
 import ProfilePage from "../pages/mine/index.vue";
 import MeetingPanel from "../pages/meetings/index.vue";
+import ExhibitorForum from "../pages/exhibitor/forum/index.vue";
+import ExhibitorForumDetail from "../pages/exhibitor/forum/detail/index.vue";
+import ExhibitorProfile from "../pages/exhibitor/profile/index.vue";
 
 declare module "vue-router" {
   interface RouteMeta {
@@ -30,6 +35,11 @@ const CheckinPanel = () => import("../pages/checkin/index.vue");
 
 const router = createRouter({
   history: createWebHistory(),
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) return savedPosition;
+    if (to.path !== from.path) return { top: 0 };
+    return false;
+  },
   routes: [
     {
       path: "/login",
@@ -56,6 +66,13 @@ const router = createRouter({
         { path: "live", name: "admin-live", component: () => import("../pages/admin/live/index.vue") },
         { path: "logs", name: "admin-logs", component: () => import("../pages/admin/logs/index.vue") },
         { path: "stats", name: "admin-stats", component: () => import("../pages/admin/stats/index.vue") },
+        { path: "topic", name: "admin-topic", component: TopicAdmin },
+        {
+          path: "topic/post/:id",
+          name: "admin-topic-post",
+          component: TopicAdminDetail,
+          meta: { recreateComponentByPath: true },
+        },
       ],
     },
     {
@@ -70,11 +87,19 @@ const router = createRouter({
         { path: "detail", name: "exhibit-detail", component: () => import("../pages/exhibitor/detail/index.vue") },
         { path: "interaction", name: "exhibit-interaction", component: () => import("../pages/exhibitor/interaction/index.vue") },
         { path: "ai", name: "exhibit-ai", component: () => import("../pages/exhibitor/ai/index.vue") },
+        { path: "forum", name: "exhibit-forum", component: ExhibitorForum },
+        {
+          path: "forum/post/:id",
+          name: "exhibit-forum-post",
+          component: ExhibitorForumDetail,
+          meta: { recreateComponentByPath: true },
+        },
+        { path: "profile", name: "exhibit-profile", component: ExhibitorProfile, meta: { approved: false } },
       ],
     },
     {
       path: "/",
-      component: AttendeeLayout,
+      component: UserLayout,
       children: [
         // 根路径先解析旧分享链接，否则落到参会者默认页；
         // 角色/审核状态的二次跳转交给 beforeEach 守卫（对齐 walk-next 的守卫负责跳转）。
@@ -106,38 +131,31 @@ const router = createRouter({
           path: "topic",
           name: "topic",
           component: TopicFeed,
-          meta: { roles: ["USER", "EXHIBITOR", "ADMIN"], approved: true },
+          meta: { roles: ["USER"], approved: true },
         },
         {
           path: "topic/post/:id",
           name: "topic-post",
           component: TopicDetail,
-          meta: { roles: ["USER", "EXHIBITOR", "ADMIN"], approved: true, recreateComponentByPath: true },
-        },
-        {
-          path: "topic/admin",
-          name: "topic-admin",
-          component: TopicAdmin,
-          meta: { roles: ["ADMIN"], approved: true },
+          meta: { roles: ["USER"], approved: true, recreateComponentByPath: true },
         },
         {
           path: "mine",
           name: "mine",
           component: ProfilePage,
-          meta: { roles: ["USER", "EXHIBITOR"] },
+          meta: { roles: ["USER"] },
         },
-        {
-          path: "checkin",
-          name: "checkin",
-          component: CheckinPanel,
-          meta: { roles: ["STAFF"] },
-        },
-        {
-          path: "meetings",
-          name: "meetings",
-          component: MeetingPanel,
-          meta: { roles: ["STAFF"] },
-        },
+      ],
+    },
+    {
+      path: "/staff",
+      name: "staff",
+      component: StaffLayout,
+      meta: { roles: ["STAFF"] },
+      redirect: { name: "checkin" },
+      children: [
+        { path: "checkin", name: "checkin", component: CheckinPanel },
+        { path: "meetings", name: "meetings", component: MeetingPanel },
       ],
     },
     { path: "/:pathMatch(.*)*", redirect: "/" },
@@ -173,6 +191,15 @@ router.beforeEach(async (to) => {
     return { name: "login", query: { redirect: to.fullPath } };
   }
   if (to.name === "login") return homeRoute();
+
+  // 广场分享深链（?forumPost=）落到各角色自己的广场路由，避免 USER 专属 feed 被跨角色访问。
+  if (to.name === "topic" && typeof to.query.forumPost === "string") {
+    if (user.role === "EXHIBITOR") return { name: "exhibit-forum", query: to.query };
+    if (user.role === "ADMIN") {
+      return { name: "admin-topic-post", params: { id: to.query.forumPost } };
+    }
+  }
+
   if (to.meta.roles && !to.meta.roles.includes(user.role)) return homeRoute();
   if (to.meta.approved && user.status !== "APPROVED") return homeRoute();
   return true;

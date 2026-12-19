@@ -8,8 +8,7 @@ import { createApp } from "vue";
 import App from "./App.vue";
 import router from "./configs/router";
 import { globalQueryClient } from "./configs/vue-query";
-import "./style.css";
-import "./attendee.css";
+import "./global.scss";
 import { reveal } from "./reveal";
 
 dayjs.locale(zhCn);

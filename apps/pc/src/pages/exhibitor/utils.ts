@@ -10,20 +10,20 @@ export function profileDisplay(p: Auth.Profile | undefined): { nick: string; rea
   return { nick: p?.nick || "", realName: p?.realName || "", avatar: p?.avatar || "" };
 }
 
-/** 会议状态对应的样式类（badgeClass）映射表 */
+/** 会议状态对应的 el-tag type（badgeClass）映射表 */
 const BADGE_CLASS = {
-  进行中: "live",
-  已通过: "approved",
-  待审核: "pending",
-  已结束: "ended",
-  草稿: "draft",
-  已驳回: "rejected",
-  待回答: "pending",
+  进行中: "success",
+  已通过: "success",
+  待审核: "warning",
+  已结束: "info",
+  草稿: "info",
+  已驳回: "danger",
+  待回答: "warning",
 } as const;
 
-/** 会议状态 → 徽标样式类 */
-export function badgeClass(status: string): string {
-  return (BADGE_CLASS as AllowAnyStringKey<typeof BADGE_CLASS>)[status] ?? "";
+/** 会议状态 → el-tag type：进行中/已通过→success、待审核→warning、已结束/草稿→info、已驳回→danger，其余 primary */
+export function badgeClass(status: string): "primary" | "success" | "warning" | "info" | "danger" {
+  return (BADGE_CLASS as AllowAnyStringKey<typeof BADGE_CLASS>)[status] ?? "primary";
 }
 
 /** 会议内待回答的问题数（用于互动红点） */

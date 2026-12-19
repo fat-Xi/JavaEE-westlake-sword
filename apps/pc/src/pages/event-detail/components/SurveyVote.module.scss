@@ -1,0 +1,79 @@
+.surveyBlock {
+  border-bottom: 1px solid #e6e9f2;
+  padding: 25px 0;
+}
+
+.surveyQuestion {
+  border-bottom: 1px solid #e6e9f2;
+  padding: 25px 0;
+}
+
+.pollTitleBlock {
+  padding: 12px 0 24px;
+  border-bottom: 1px solid #e6e9f2;
+
+  h2 {
+    font-size: 32px;
+    line-height: 1.4;
+    margin: 0 0 14px;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    font-size: 13px;
+    color: #8594a8;
+  }
+}
+
+.pollOptions {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pollOption {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: auto;
+  padding: 20px;
+  margin: 0;
+  border: 1px solid #dce3ef;
+  border-radius: 12px;
+  position: relative;
+  transition: border-color 0.2s, background-color 0.2s;
+
+  &:global(.is-checked) {
+    background: #ebe8ff;
+    border-color: #9f8cf4;
+  }
+
+  :global(.el-radio__label),
+  :global(.el-checkbox__label) {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0;
+  }
+}
+
+.pollOptionLabel {
+  flex: 1;
+}
+
+.muted {
+  color: #718887;
+  font-size: 13px;
+}
+
+@media (max-width: 650px) {
+  .pollOption {
+    flex-wrap: wrap;
+  }
+
+  .pollTitleBlock h2 {
+    font-size: 26px;
+  }
+}
