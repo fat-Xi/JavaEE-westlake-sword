@@ -1,4 +1,4 @@
-// 独立iframe自行采样，父页面不重复计算；不采集输入内容或密码。
+// 独立iframe自行采样，登录页不采样；不采集输入内容或密码。
 (() => {
   const tab = crypto.randomUUID
     ? crypto.randomUUID()
@@ -17,19 +17,14 @@
     addEventListener(event, () => (last = Date.now()), { passive: true });
   function page() {
     return (
-      document.querySelector("nav button.active")?.textContent?.trim() ||
+      document.querySelector("nav button.active,.el-menu-item.is-active")
+        ?.textContent?.trim() ||
       document.querySelector("main h1")?.textContent?.trim() ||
       document.title
     ).slice(0, 80);
   }
   async function pulse(leaving = false) {
-    if (
-      sending ||
-      (window === window.top &&
-        document.querySelector(".admin-frame,.exhibitor-frame")) ||
-      document.querySelector(".auth-app")
-    )
-      return;
+    if (sending || location.pathname.startsWith("/login")) return;
     sending = true;
     try {
       await fetch("/api/analytics/pulse", {

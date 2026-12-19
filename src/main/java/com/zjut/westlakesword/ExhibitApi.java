@@ -2,6 +2,7 @@ package com.zjut.westlakesword;
 
 import jakarta.servlet.http.HttpSession;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.*;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -15,6 +16,9 @@ public class ExhibitApi {
   final Store store;
   final Auth auth;
   final JsonMapper json = JsonMapper.builder().build();
+  static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern(
+    "yyyy-MM-dd HH:mm:ss"
+  );
 
   public Store store() {
     return store;
@@ -48,6 +52,14 @@ public class ExhibitApi {
 
   String str(Map<String, Object> m, String k) {
     return Objects.toString(m.get(k), "").trim();
+  }
+
+  static String time(Object value) {
+    if (value instanceof LocalDateTime d) return d.format(TIME);
+    if (value instanceof java.sql.Timestamp t) return t
+      .toLocalDateTime()
+      .format(TIME);
+    return Objects.toString(value, "—");
   }
 
   long num(Map<String, Object> m, String k) {
@@ -277,12 +289,7 @@ public class ExhibitApi {
         .stream()
         .map(l -> {
           var e = new HashMap<String, Object>();
-          e.put(
-            "time",
-            ((java.sql.Timestamp) l.get("created"))
-              .toLocalDateTime()
-              .format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
-          );
+          e.put("time", time(l.get("created")));
           e.put("text", l.get("action"));
           return e;
         })
@@ -433,7 +440,7 @@ public class ExhibitApi {
         "talk",
         q.get("talk_id") == null ? 0 : talkIndex(d, Store.num(q, "talk_id"))
       );
-      q.put("time", q.get("created").toString());
+      q.put("time", time(q.get("created")));
     }
     d.put("questions", qs);
     var posts = store.db.queryForList(
