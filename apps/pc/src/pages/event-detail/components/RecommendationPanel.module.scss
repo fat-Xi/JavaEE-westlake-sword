@@ -1,0 +1,68 @@
+.recommendationHeading,
+.recommendationRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 18px;
+}
+
+.recommendationHeading {
+  h2 {
+    margin-bottom: 8px;
+  }
+
+  :global(.el-button) {
+    flex-shrink: 0;
+  }
+}
+
+.recommendationRow {
+  border-bottom: 1px solid #dceae6;
+  padding: 20px 0;
+
+  :global(.el-button) {
+    flex-shrink: 0;
+  }
+}
+
+.recommendationBody {
+  min-width: 0;
+  overflow-wrap: anywhere;
+
+  p {
+    margin: 6px 0;
+  }
+}
+
+.recommendationReason {
+  color: #247c7a;
+}
+
+.recommendationConflict {
+  margin-top: 12px;
+  color: #914737;
+  font-size: 14px;
+}
+
+.recommendations {
+  border-top: 1px solid #a9c4bc;
+  margin-top: 30px;
+  padding-top: 24px;
+}
+
+.recommendations > .muted {
+  margin-top: 20px;
+}
+
+.muted {
+  color: #718887;
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .recommendationHeading,
+  .recommendationRow {
+    flex-direction: column;
+    gap: 8px;
+  }
+}

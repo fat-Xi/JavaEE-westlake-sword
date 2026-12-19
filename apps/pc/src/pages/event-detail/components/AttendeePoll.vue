@@ -7,6 +7,8 @@ import dayjs from "dayjs";
 import { eventService } from "../../../api";
 import type { event as Event } from "api/types";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
+import { EmptyState, ErrorState, LoadingContainer } from "shared";
+import styles from "./AttendeePoll.module.scss";
 const props = defineProps({ eventId: Number });
 const queryClient = useQueryClient();
 const { data: infoData } = useQuery({
@@ -18,7 +20,7 @@ const { data: infoData } = useQuery({
   enabled: () => !!props.eventId,
   staleTime: Infinity,
 });
-const { data: pollsData } = useQuery({
+const { data: pollsData, isLoading: pollsLoading, error: pollsError, refetch: refetchPolls } = useQuery({
   queryKey: [EVENT_QUERY_KEY.POLLS, props.eventId] as const,
   queryFn: async () => {
     if (props.eventId == null) throw Error("缺少活动ID");
@@ -35,7 +37,7 @@ const info = computed<Event.PollInfo>(
 );
 const rows = computed<Event.PollRow[]>(() => pollsData.value ?? []);
 const surveyCount = ref(0);
-const loaded = computed(() => pollsData.value !== undefined);
+const surveyLoading = ref(true);
 const deadline = computed(() => {
   const ends = rows.value.map((r) => r.ends).sort();
   return ends.length ? ends[ends.length - 1] : null;
@@ -60,6 +62,9 @@ const complete = computed(
 );
 function total(r: Event.PollRow) {
   return r.options.reduce((n, o) => n + o.total, 0);
+}
+function pct(o: number, r: Event.PollRow) {
+  return Math.round((o / (total(r) || 1)) * 100);
 }
 const { mutate: submitPolls, isPending: isSubmitting } = useMutation({
   mutationFn: () => {
@@ -87,20 +92,21 @@ function submit() {
 }
 </script>
 <template>
-  <section class="attendee-polls">
-    <SurveyVote :event-id="eventId" @loaded="surveyCount = $event" />
-    <p v-if="!loaded" class="empty" role="status">正在加载投票…</p>
-    <div
-      v-else-if="!rows.length && !surveyCount"
-      class="poll-empty"
-      role="status"
-    >
-      <h2>暂无投票</h2>
-      <p>本场会议尚未发布投票，发布后你可以在这里查看题目并参与。</p>
-      <small>可以先浏览会议议程或参与评论交流。</small>
-    </div>
-    <template v-else-if="rows.length">
-      <div class="poll-title-block">
+  <section>
+    <SurveyVote
+      :event-id="eventId"
+      @loaded="surveyCount = $event"
+      @loading="surveyLoading = $event"
+    />
+    <LoadingContainer :loading="pollsLoading" text="正在加载投票…">
+      <ErrorState :error="pollsError" @btn-click="refetchPolls()">
+      <EmptyState
+        v-if="!rows.length && !surveyCount && !surveyLoading"
+        description="暂无投票"
+        detail="本场会议尚未发布投票，发布后你可以在这里查看题目并参与。可以先浏览会议议程或参与评论交流。"
+      />
+      <template v-else-if="rows.length">
+      <div :class="styles.pollTitleBlock">
         <h2>{{ info.title || "会议意见征集" }}</h2>
         <small
           >{{ info.publisher || "会议主办方" }} · {{ rows.length }} 道单选题 ·
@@ -108,48 +114,62 @@ function submit() {
           {{ info.people || 0 }} 人参与</small
         >
       </div>
-      <div v-if="pending.length" class="row poll-survey">
+      <div v-if="pending.length" :class="styles.pollSurvey">
         <strong>活动偏好调研</strong
         ><span
           >已完成 {{ pending.filter((r) => choices[r.id]).length }} /
           {{ pending.length }}</span
         >
       </div>
-      <article v-for="(r, i) in rows" :key="r.id" class="section-block">
-        <div class="row">
+      <article v-for="(r, i) in rows" :key="r.id" :class="styles.pollBlock">
+        <div :class="styles.pollHeader">
           <h3>{{ String(i + 1).padStart(2, "0") }}　{{ r.title }}</h3>
-          <span class="badge">{{
+          <el-tag :type="r.choice.length ? 'success' : 'primary'" round>{{
             r.choice.length ? "✓ 已投票" : state(r)
-          }}</span>
+          }}</el-tag>
         </div>
-        <p class="muted">{{ r.starts ? dayjs(r.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ r.ends ? dayjs(r.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
-        <label v-for="o in r.options" :key="o.id" class="poll-option"
-          ><input
-            v-model="choices[r.id]"
-            :name="'poll-' + r.id"
-            type="radio"
+        <p :class="styles.muted">{{ r.starts ? dayjs(r.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ r.ends ? dayjs(r.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
+        <el-radio-group
+          v-model="choices[r.id]"
+          :disabled="
+            isSubmitting || !!r.choice.length || state(r) !== '进行中'
+          "
+          :class="styles.pollOptions"
+        >
+          <el-radio
+            v-for="o in r.options"
+            :key="o.id"
             :value="o.id"
-            :disabled="
-              isSubmitting || !!r.choice.length || state(r) !== '进行中'
-            " /><span
-            >{{ o.label
-            }}{{ r.choice.includes(o.id) ? " · 我的选择" : "" }}</span
-          ><template v-if="r.choice.length || state(r) === '已结束'"
-            ><strong>{{ o.total }} 票</strong
-            ><progress
-              :value="o.total"
-              :max="total(r) || 1"
-            ></progress></template
-        ></label>
+            :class="styles.pollOption"
+          >
+            <span :class="styles.pollOptionLabel"
+              >{{ o.label
+              }}{{ r.choice.includes(o.id) ? " · 我的选择" : "" }}</span
+            >
+            <template v-if="r.choice.length || state(r) === '已结束'">
+              <strong>{{ o.total }} 票</strong>
+              <el-progress
+                :percentage="pct(o.total, r)"
+                :show-text="false"
+              />
+            </template>
+          </el-radio>
+        </el-radio-group>
       </article>
-      <div v-if="pending.length" class="row">
+      <div v-if="pending.length" :class="styles.pollFooter">
         <small
           >已完成 {{ pending.filter((r) => choices[r.id]).length }} /
           {{ pending.length }} 题</small
-        ><button class="primary" :disabled="isSubmitting || !complete" @click="submit">
+        ><el-button
+          type="primary"
+          :disabled="isSubmitting || !complete"
+          @click="submit"
+        >
           提交全部答案 →
-        </button>
+        </el-button>
       </div>
-    </template>
+      </template>
+      </ErrorState>
+    </LoadingContainer>
   </section>
 </template>

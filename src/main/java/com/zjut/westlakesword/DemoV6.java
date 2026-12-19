@@ -73,7 +73,7 @@ public class DemoV6 implements CommandLineRunner {
     g.drawString("数据安全协作交流会", 55, 180);
     g.setFont(new java.awt.Font("Microsoft YaHei", java.awt.Font.PLAIN, 24));
     g.drawString("WESTLAKE · CONNECT / 展商申请配图", 58, 238);
-    g.drawString("课程设计测试样例 · 非真实会议海报", 58, 390);
+    g.drawString("数字安全 · 交流共享", 58, 390);
     g.dispose();
     var buffer = new java.io.ByteArrayOutputStream();
     javax.imageio.ImageIO.write(picture, "png", buffer);
@@ -81,7 +81,7 @@ public class DemoV6 implements CommandLineRunner {
       "data:image/png;base64," +
       Base64.getEncoder().encodeToString(buffer.toByteArray());
     var pending = store.db.queryForList(
-      "SELECT id FROM requests WHERE user_id=? AND title='【待审核演示】数据安全协作交流会' AND status='PENDING' ORDER BY id DESC",
+      "SELECT id FROM requests WHERE user_id=? AND title='数据安全协作交流会' AND status='PENDING' ORDER BY id DESC",
       vendor
     );
     long request;
@@ -95,16 +95,16 @@ public class DemoV6 implements CommandLineRunner {
       store.db.update(
         "INSERT INTO requests(user_id,title,place,starts,ends,capacity,contact,content,news,result,exhibit,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,'PENDING')",
         vendor,
-        "【待审核演示】附图附件办会申请",
+        "附图附件办会申请",
         "杭州 · 交流厅",
         start,
         start.plusHours(4),
         120,
-        "演示展商 / demo_exhibit@example.com",
+        "展商1 / demo_exhibit@example.com",
         "申请数据安全交流会议，含海报与场地准备清单。",
-        "测试资讯：分享安全开发实践。",
-        "测试成果：数据治理展示方案。",
-        "课程演示展商资料。"
+        "分享安全开发实践。",
+        "数据治理展示方案。",
+        "数据安全产品与服务。"
       );
       request = id();
     } else request = Store.num(pending.get(0), "id");
@@ -113,9 +113,9 @@ public class DemoV6 implements CommandLineRunner {
       image,
       request
     );
-    String name = "会议筹备与资料清单-演示.txt";
+    String name = "会议筹备与资料清单.txt";
     byte[] data =
-      "【课程设计演示附件】\n会议：数据安全协作交流会\n1. 场地：120个座位、讲台、投影和麦克风。\n2. 议程：开场、主题分享、成果交流、互动讨论。\n3. 资料：会议海报、展商介绍、成果说明。\n4. 签到：由管理员发布场次，工作人员核销个人票据。\n本文件仅用于测试附件预览、下载和审核后建会同步。\n".getBytes(
+      "会议筹备与资料清单\n会议：数据安全协作交流会\n1. 场地：120个座位、讲台、投影和麦克风。\n2. 议程：开场、主题分享、成果交流、互动讨论。\n3. 资料：会议海报、展商介绍、成果说明。\n4. 签到：由管理员发布场次，工作人员核销个人票据。\n".getBytes(
         StandardCharsets.UTF_8
       );
     store.db.update(
@@ -130,10 +130,10 @@ public class DemoV6 implements CommandLineRunner {
       "INSERT INTO request_history(request_id,user_id,action) VALUES(?,?,?)",
       request,
       vendor,
-      "补充课程演示配图和会议筹备附件，等待管理员审核"
+      "补充办会配图和会议筹备附件，等待管理员审核"
     );
     for (var event : store.db.queryForList(
-      "SELECT id FROM events WHERE status='OPEN' AND (title='【测试】全年签到体验会议' OR title='【演示】数字安全创新交流日')"
+      "SELECT id FROM events WHERE status='OPEN' AND (title='全年签到体验会议' OR title='数字安全创新交流日')"
     )) {
       long eventId = Store.num(event, "id");
       for (String kind : new String[] { "COMMENT", "WALL" })
@@ -143,11 +143,11 @@ public class DemoV6 implements CommandLineRunner {
           member,
           kind,
           kind.equals("COMMENT")
-            ? "【演示评论】期待安全实践交流"
-            : "【演示签名】在会享留下足迹",
+            ? "期待安全实践交流"
+            : "在会享留下足迹",
           kind.equals("COMMENT")
-            ? "希望在这场交流中听到更多数据安全和开发实践案例，欢迎大家分享经验。这是用于展示评论列表的测试内容。"
-            : "相聚西湖，连接每一种可能。——课程演示参会者"
+            ? "希望在这场交流中听到更多数据安全和开发实践案例，欢迎大家分享经验。"
+            : "相聚西湖，连接每一种可能。——参会者"
         );
     }
     // demo_wait是身份待审核；demo_pending仍是身份通过、会议报名待审核，两者不要混淆。
@@ -160,12 +160,12 @@ public class DemoV6 implements CommandLineRunner {
       store.db.update(
         "INSERT INTO profiles(user_id,nick,real_name,gender,email,phone,company,tags,avatar) VALUES(?,?,?,?,?,?,?,?,?)",
         uid,
-        "待审核体验用户",
-        "演示待审用户",
+        "待审核用户",
+        "demo_wait",
         "未设置",
         "demo_wait@example.com",
         "00000000000",
-        "课程设计演示团队",
+        "企业1",
         "数据安全",
         avatar
       );
@@ -173,7 +173,7 @@ public class DemoV6 implements CommandLineRunner {
         uid,
         "注册资料已提交，请等待管理员审核身份。通过前可在个人主页完善资料。"
       );
-      store.log(uid, "注册", "演示：身份待审核");
+      store.log(uid, "注册", "身份待审核");
     }
     store.db.update("INSERT INTO app_meta(name) VALUES('demo-v6')");
   }

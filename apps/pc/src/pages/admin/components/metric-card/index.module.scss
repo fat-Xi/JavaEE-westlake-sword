@@ -1,0 +1,32 @@
+.card {
+  border-color: var(--line);
+  border-radius: 20px;
+
+  :global(.el-card__body) {
+    padding: 24px;
+  }
+}
+
+.label {
+  color: #8291a8;
+}
+
+.value {
+  margin: 6px 0;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #7055e8;
+}
+
+.detail {
+  color: #8291a8;
+}
+
+@media (max-width: 600px) {
+  .card {
+    :global(.el-card__body) {
+      padding: 17px;
+    }
+  }
+}

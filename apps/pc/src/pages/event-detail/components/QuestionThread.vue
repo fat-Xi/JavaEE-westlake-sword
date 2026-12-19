@@ -3,6 +3,7 @@ import { useMutation } from "@tanstack/vue-query";
 import { eventService } from "../../../api";
 import type { event as Event } from "api/types";
 import ThumbIcon from "./ThumbIcon.vue";
+import styles from "./QuestionThread.module.scss";
 
 const props = defineProps<{
   question: Event.QuestionRow;
@@ -30,13 +31,12 @@ function react(item: (typeof reactions)[number]) {
 </script>
 
 <template>
-  <div class="question-thread">
-    <div class="actions question-actions">
-      <button
+  <div :class="styles.questionThread">
+    <div :class="styles.questionActions">
+      <el-button
         v-for="item in reactions"
         :key="item.route"
-        class="question-like"
-        type="button"
+        :class="styles.questionLike"
         :aria-label="`${item.label}问题，${question[item.count] ?? 0} 次${item.label}`"
         :aria-pressed="!!question[item.active]"
         :title="
@@ -50,41 +50,7 @@ function react(item: (typeof reactions)[number]) {
           :filled="question[item.active]"
         />
         <span>{{ question[item.count] ?? 0 }}</span>
-      </button>
+      </el-button>
     </div>
   </div>
 </template>
-
-<style scoped>
-.question-thread .question-like {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 44px;
-  min-height: 40px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #63748b;
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
-.question-like svg {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-}
-.question-thread .question-like:hover:not(:disabled) {
-  background: #f1efff;
-  color: #6049d8;
-}
-.question-thread .question-like[aria-pressed="true"] {
-  color: #6049d8;
-}
-.question-like:focus-visible {
-  outline: 2px solid #6852e8;
-  outline-offset: 2px;
-}
-</style>

@@ -1,0 +1,116 @@
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 28px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: #9c87ef;
+  font-weight: bold;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.panel {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 4px 20px #173e4905;
+  padding: 28px;
+  margin: 0 0 22px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin: 20px 0;
+  flex-wrap: wrap;
+}
+
+.filterBar {
+  justify-content: flex-start;
+
+  :global(.el-form-item) {
+    margin-bottom: 0;
+  }
+
+  :global(.el-form-item:last-child) {
+    margin-left: auto;
+  }
+
+  :global(.el-date-editor) {
+    width: 150px;
+  }
+
+  :global(.el-input:not(.el-date-editor)) {
+    width: 240px;
+  }
+}
+
+.filterSelect {
+  width: 170px;
+}
+
+.tableWrap {
+  overflow: auto;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 600px) {
+  .heading {
+    align-items: flex-start;
+  }
+
+  .heading h1 {
+    font-size: 26px;
+  }
+
+  .panel {
+    padding: 18px;
+  }
+
+  .row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+}
+
+.table {
+  :global(.el-table) {
+    --el-table-border-color: #e9edf6;
+    --el-table-header-bg-color: #f7f9fc;
+    --el-table-header-text-color: #8291a8;
+    --el-table-text-color: #40536b;
+  }
+
+  :global(.el-table th.el-table__cell) {
+    font-size: 12px;
+    font-weight: normal;
+    padding: 14px 12px;
+  }
+
+  :global(.el-table td.el-table__cell) {
+    padding: 19px 12px;
+  }
+}

@@ -1,0 +1,86 @@
+// 个人中心 · 评论/签名统一列表私有样式。
+.communityPost {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 22px 0;
+  border-bottom: 1px solid #c4d9d5;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.avatar {
+  flex: 0 0 44px;
+  border-radius: 50%;
+  border: 2px solid #86aaa1;
+
+  :global(img) {
+    object-fit: cover;
+  }
+}
+
+.postBody {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+
+  h3 {
+    margin: 12px 0 8px;
+  }
+}
+
+.postMeta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+
+  time {
+    color: #577679;
+    font-size: 13px;
+  }
+}
+
+.postMeeting {
+  color: #577679;
+  font-size: 13px;
+}
+
+.postReason {
+  color: #914737;
+}
+
+.pre {
+  white-space: pre-wrap;
+  margin: 8px 0;
+}
+
+.muted {
+  color: #718887;
+  font-size: 13px;
+}
+
+.tag {
+  display: inline-block;
+  background: #e8f5ee;
+  color: #39816b;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .communityPost {
+    gap: 10px;
+  }
+
+  .postMeta {
+    gap: 6px 10px;
+
+    time {
+      width: 100%;
+    }
+  }
+}

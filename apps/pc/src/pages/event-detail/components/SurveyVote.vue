@@ -6,10 +6,12 @@ import dayjs from "dayjs";
 import { eventService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import type { event as Event } from "api/types";
-const emit = defineEmits(["loaded"]);
+import { ErrorState, LoadingContainer } from "shared";
+import styles from "./SurveyVote.module.scss";
+const emit = defineEmits(["loaded", "loading"]);
 const props = defineProps({ eventId: Number });
 const queryClient = useQueryClient();
-const { data: surveysData } = useQuery({
+const { data: surveysData, isLoading: surveysLoading, error: surveysError, refetch: refetchSurveys } = useQuery({
   queryKey: [EVENT_QUERY_KEY.SURVEYS, props.eventId] as const,
   queryFn: () => {
     if (props.eventId == null) throw Error("缺少活动ID");
@@ -32,29 +34,31 @@ function state(v: Event.SurveyRow) {
         ? "进行中"
         : "未开放";
 }
-watch(surveys, (list) => {
-  emit("loaded", list.length);
-  for (const v of list)
-    if (!answers.value[v.id]) answers.value[v.id] = v.questions.map(() => []);
-});
-function checkedOf(e: Event): boolean {
-  const t = e.target;
-  return t instanceof HTMLInputElement && t.checked;
+watch(
+  surveys,
+  (list) => {
+    emit("loaded", list.length);
+    for (const v of list)
+      if (!answers.value[v.id]) answers.value[v.id] = v.questions.map(() => []);
+  },
+  { immediate: true },
+);
+watch(surveysLoading, (v) => emit("loading", v), { immediate: true });
+function pickSingle(v: Event.SurveyRow, i: number, j: number) {
+  const slot = answers.value[v.id];
+  if (!slot) return;
+  slot[i] = [j];
+  error.value = "";
 }
-function pick(v: Event.SurveyRow, i: number, j: number, checked: boolean) {
+function pickMulti(v: Event.SurveyRow, i: number, vals: number[]) {
   const q = v.questions[i];
   const slot = answers.value[v.id];
   if (!q || !slot) return;
-  const a = slot[i];
-  if (!a) return;
-  if (q.type === "SINGLE") slot[i] = [j];
-  else if (checked) {
-    if (a.length >= q.max) {
-      error.value = `第${i + 1}题至多选择${q.max}项`;
-      return;
-    }
-    a.push(j);
-  } else slot[i] = a.filter((x) => x !== j);
+  if (q.max && vals.length > q.max) {
+    error.value = `第${i + 1}题至多选择${q.max}项`;
+    return;
+  }
+  slot[i] = vals;
   error.value = "";
 }
 const { mutate: submitSurvey, isPending: isSubmitting } = useMutation({
@@ -85,10 +89,12 @@ function submit(v: Event.SurveyRow) {
 }
 </script>
 <template>
+  <LoadingContainer :loading="surveysLoading" text="正在加载问卷…">
+  <ErrorState :error="surveysError" @btn-click="refetchSurveys()">
   <div>
-    <p v-if="error" role="alert" class="notice">{{ error }}</p>
-    <section v-for="v in surveys" :key="v.id" class="section-block">
-      <div class="poll-title-block">
+    <el-alert v-if="error" type="error" :title="error" />
+    <section v-for="v in surveys" :key="v.id" :class="styles.surveyBlock">
+      <div :class="styles.pollTitleBlock">
         <h2>{{ v.title }}</h2>
         <small
           >{{ v.questions.length }} 道题 · {{ v.people }} 人已提交 ·
@@ -96,45 +102,78 @@ function submit(v: Event.SurveyRow) {
           {{ v.submitted ? "已提交" : state(v) }}</small
         >
       </div>
-      <article v-for="(q, i) in v.questions" :key="i" class="section-block">
+      <article v-for="(q, i) in v.questions" :key="i" :class="styles.surveyQuestion">
         <h3>{{ Number(i) + 1 }}. {{ q.title }}</h3>
-        <p class="muted">
+        <p :class="styles.muted">
           {{ q.type === "MULTI" ? "多选" : "单选" }} ·
           {{ q.required ? "必填" : "选填" }} · 选择 {{ q.min }} 至
           {{ q.max }} 项
         </p>
-        <label v-for="(option, j) in q.options" :key="j" class="poll-option"
-          ><input
-            :type="q.type === 'MULTI' ? 'checkbox' : 'radio'"
-            :name="`survey-${v.id}-${i}`"
-            :checked="
-              v.submitted
-                ? q.choice?.includes(j)
-                : answers[v.id]?.[i]?.includes(j)
-            "
-            :disabled="
-              isSubmitting ||
-              v.submitted ||
-              state(v) !== '进行中' ||
-              (q.type === 'MULTI' &&
-                (answers[v.id]?.[i]?.length ?? 0) >= q.max &&
-                !answers[v.id]?.[i]?.includes(j))
-            "
-            @change="pick(v, i, j, checkedOf($event))"
-          /><span>{{ String.fromCharCode(65 + Number(j)) }}. {{ option }}</span
-          ><template v-if="v.submitted || state(v) === '已结束'"
-            ><strong>{{ q.totals?.[j] ?? 0 }} 票</strong></template
-          ></label
+        <el-radio-group
+          v-if="q.type === 'SINGLE'"
+          :class="styles.pollOptions"
+          :model-value="
+            v.submitted ? q.choice?.[0] : answers[v.id]?.[i]?.[0]
+          "
+          :disabled="isSubmitting || v.submitted || state(v) !== '进行中'"
+          @change="(val) => pickSingle(v, i, Number(val))"
         >
+          <el-radio
+            v-for="(option, j) in q.options"
+            :key="j"
+            :value="j"
+            :class="styles.pollOption"
+          >
+            <span :class="styles.pollOptionLabel"
+              >{{ String.fromCharCode(65 + Number(j)) }}.
+              {{ option }}</span
+            >
+            <template v-if="v.submitted || state(v) === '已结束'">
+              <strong>{{
+                q.totals?.[j] ?? 0
+              }} 票</strong>
+            </template>
+          </el-radio>
+        </el-radio-group>
+        <el-checkbox-group
+          v-else
+          :class="styles.pollOptions"
+          :model-value="v.submitted ? q.choice ?? [] : answers[v.id]?.[i] ?? []"
+          :disabled="isSubmitting || v.submitted || state(v) !== '进行中'"
+          @change="(vals) => pickMulti(v, i, vals.map(Number))"
+        >
+          <el-checkbox
+            v-for="(option, j) in q.options"
+            :key="j"
+            :value="j"
+            :class="styles.pollOption"
+            :disabled="
+              (answers[v.id]?.[i]?.length ?? 0) >= q.max &&
+              !answers[v.id]?.[i]?.includes(j)
+            "
+          >
+            <span :class="styles.pollOptionLabel"
+              >{{ String.fromCharCode(65 + Number(j)) }}.
+              {{ option }}</span
+            >
+            <template v-if="v.submitted || state(v) === '已结束'">
+              <strong>{{
+                q.totals?.[j] ?? 0
+              }} 票</strong>
+            </template>
+          </el-checkbox>
+        </el-checkbox-group>
       </article>
-      <button
+      <el-button
         v-if="!v.submitted && state(v) === '进行中'"
-        class="primary"
+        type="primary"
         :disabled="isSubmitting"
         @click="submit(v)"
       >
         提交问卷 →
-      </button>
+      </el-button>
     </section>
   </div>
+  </ErrorState>
+  </LoadingContainer>
 </template>

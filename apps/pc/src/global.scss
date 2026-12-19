@@ -1,0 +1,227 @@
+// ===== 全局 reset（对齐 walk：仅保留最小 reset，其余交给 Element Plus）=====
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+  line-height: 1.65;
+  color: #23414b;
+  background: #f3f8f7;
+}
+
+// ===== 圆角 / 阴影 design tokens：对齐旧设计的品牌观感（大圆角 + 轻阴影）=====
+:root {
+  --el-border-radius-base: 13px;
+  --el-box-shadow-light: 0 8px 30px #28584b06;
+}
+
+.el-card {
+  --el-card-border-radius: 20px;
+}
+
+.el-tag {
+  --el-tag-border-radius: 20px;
+}
+
+// Element Plus 主题对齐：主色沿用项目紫色，MessageBox 还原原有手写弹窗风格
+:root {
+  --el-color-primary: #7055e8;
+  --el-color-primary-light-3: #9b88ef;
+  --el-color-primary-light-5: #b8aaf4;
+  --el-color-primary-light-7: #d4ccf8;
+  --el-color-primary-light-8: #e2ddfa;
+  --el-color-primary-light-9: #f1eefd;
+  --el-color-primary-dark-2: #5a44ba;
+  --el-overlay-color-lighter: #26364d50;
+}
+
+.el-overlay {
+  backdrop-filter: blur(4px);
+}
+
+// 对齐手写弹窗的 design tokens：大圆角、28px 内边距、标题 23px、正文 15px/1.65、按钮圆角 13px
+.el-message-box {
+  --el-messagebox-width: min(700px, 92vw);
+  --el-messagebox-border-radius: 23px;
+  --el-messagebox-padding-primary: 28px;
+  --el-messagebox-title-color: #26384e;
+  --el-messagebox-content-color: #40536b;
+  --el-messagebox-content-font-size: 15px;
+  --el-messagebox-font-line-height: 1.65;
+  --el-messagebox-box-shadow: none;
+  border: 1px solid #dce3f0;
+  max-height: 85vh;
+  overflow: auto;
+  font-family: "Microsoft YaHei", "Segoe UI", sans-serif;
+  font-size: 15px;
+  color: #26384e;
+
+  // 手写 h2 margin-bottom 12px：标题与正文间距
+  &__header {
+    padding-bottom: 12px;
+  }
+
+  &__title {
+    font-size: 23px;
+    font-weight: 700;
+  }
+
+  // 手写 form-actions margin-top 25px：正文与按钮区间距
+  &__btns {
+    padding-top: 25px;
+  }
+
+  // 手写 button：圆角 13px、padding 10px 18px、白底 + #dce3f0 边框、深蓝灰字
+  .el-button {
+    border-radius: 13px;
+    padding: 10px 18px;
+    border-color: #dce3f0;
+    color: #40536b;
+    font-size: 15px;
+    height: auto;
+    line-height: 1.65;
+
+    // 手写 button:hover：浅紫底 + 紫边框
+    &:hover:not(:disabled) {
+      background: #f1efff;
+      border-color: #b2a8f6;
+      color: #40536b;
+    }
+
+    // 手写 button.reject：浅橙底 + 橙边框 + 橙字
+    &--primary {
+      background: #fff0eb;
+      border-color: #efc7b9;
+      color: #a75740;
+
+      // 手写 button.reject:hover：浅紫底 + 紫边框，保持橙字
+      &:hover:not(:disabled) {
+        background: #f1efff;
+        border-color: #b2a8f6;
+        color: #a75740;
+      }
+    }
+  }
+
+  // 手写输入框：圆角 12px、padding 11px 14px
+  .el-input__wrapper {
+    border-radius: 12px;
+    padding: 11px 14px;
+    box-shadow: 0 0 0 1px #dce3f0 inset;
+  }
+
+  .el-textarea__inner {
+    border-radius: 12px;
+    padding: 11px 14px;
+    min-height: 90px !important;
+    border-color: #dce3f0;
+    color: #40536b;
+    font-size: 13px;
+  }
+}
+
+// 去掉 element 默认 15vh/50px 上下边距：容器转 flex，靠 .el-dialog 的 margin:auto 双向居中；
+// 内容超高时 auto 归零、由 overlay 内部滚动，不裁顶部
+.el-overlay-dialog {
+  display: flex;
+}
+
+.el-dialog {
+  --el-dialog-border-radius: 20px;
+  border: 1px solid #dce3f0;
+  margin: auto;
+  overflow: hidden;
+
+  &__header {
+    padding: 24px 28px 4px;
+  }
+
+  &__title {
+    font-size: 22px;
+    font-weight: 700;
+    color: #26384e;
+    line-height: 1.4;
+  }
+
+  &__body {
+    padding: 12px 28px 28px;
+    font-size: 15px;
+    color: #40536b;
+  }
+}
+
+// ===== 全局排版基线：标题/段落/链接/媒体/表格/小字的统一观感（对齐 walk 的少量 reset）=====
+:root {
+  --line: #adc7c3;
+}
+
+h1 {
+  font-size: clamp(27px, 3vw, 42px);
+  line-height: 1.4;
+  margin: 10px 0 20px;
+  letter-spacing: -0.8px;
+}
+
+h2 {
+  font-size: 21px;
+  margin: 8px 0 20px;
+}
+
+h3 {
+  font-size: 17px;
+  margin: 10px 0;
+}
+
+p {
+  margin: 8px 0 16px;
+  overflow-wrap: anywhere;
+}
+
+a {
+  color: #247c7a;
+  text-underline-offset: 4px;
+}
+
+video {
+  width: 100%;
+  max-height: 440px;
+  background: #183c40;
+  margin: 20px 0;
+  border-radius: 12px;
+  display: block;
+}
+
+code {
+  overflow-wrap: anywhere;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+th,
+td {
+  text-align: left;
+  border-bottom: 1px solid #e3ebe6;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+
+th {
+  background: #eff6f2;
+}
+
+small {
+  color: #718887;
+  font-size: 13px;
+}

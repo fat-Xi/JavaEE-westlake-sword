@@ -3,6 +3,8 @@ import { ref, onMounted, onBeforeUnmount, watch } from "vue";
 
 import dayjs from "dayjs";
 import type { event as Event } from "api/types";
+import { EmptyState } from "shared";
+import styles from "./EventCarousel.module.scss";
 
 interface CarouselSlide {
   id?: string | number;
@@ -62,7 +64,7 @@ onBeforeUnmount(() => clearInterval(timer));
 <template>
   <section
     v-if="slides.length"
-    class="event-carousel"
+    :class="styles.eventCarousel"
     aria-label="精选会议"
     @mouseenter="paused = true"
     @mouseleave="paused = false"
@@ -72,11 +74,14 @@ onBeforeUnmount(() => clearInterval(timer));
     <article
       v-for="(slide, i) in slides"
       :key="slide.id || i"
-      class="feature-slide"
       :class="[
-        position(i),
-        'slide-tone-' + (i % 3),
-        { 'signature-slide': slide.signatures },
+        styles.featureSlide,
+        position(i) === 'prev' ? styles.prev : '',
+        position(i) === 'next' ? styles.next : '',
+        position(i) === 'outside' ? styles.outside : '',
+        i % 3 === 1 ? styles.slideTone1 : '',
+        i % 3 === 2 ? styles.slideTone2 : '',
+        slide.signatures ? styles.signatureSlide : '',
       ]"
       role="button"
       :tabindex="position(i) === 'outside' ? -1 : 0"
@@ -86,19 +91,19 @@ onBeforeUnmount(() => clearInterval(timer));
       @keydown.enter="choose(i)"
       @keydown.space.prevent="choose(i)"
     >
-      <img
+      <el-image
         v-if="slide.poster"
-        class="live-poster"
+        :class="styles.livePoster"
         :src="slide.poster"
-        alt="会议海报"
+        fit="cover"
       />
       <template v-if="slide.signatures"
         ><h2>签名墙 · 让相遇留下回响</h2>
-        <div class="signature-board">
+        <div :class="styles.signatureBoard">
           <article
             v-for="s in slide.signatures.slice(0, 8)"
             :key="s.id"
-            class="signature-note"
+            :class="styles.signatureNote"
           >
             <p :class="'font-' + s.font">{{ s.body }}</p>
             <small>{{ s.nick }}</small>
@@ -107,9 +112,9 @@ onBeforeUnmount(() => clearInterval(timer));
         </div></template
       >
       <template v-else-if="!slide.imageOnly"
-        ><div class="slide-orbit" aria-hidden="true"></div>
-        <div class="slide-copy">
-          <span class="eyebrow"
+        ><div :class="styles.slideOrbit" aria-hidden="true"></div>
+        <div :class="styles.slideCopy">
+          <span :class="styles.eyebrow"
             >WESTLAKE SUMMIT / {{ dayjs().format("YYYY") }}</span
           >
           <h1>
@@ -126,7 +131,7 @@ onBeforeUnmount(() => clearInterval(timer));
           <p>
             {{ slide.action ? slide.subtitle || slide.place : slide.title }}
           </p>
-          <span class="badge">{{
+          <span :class="styles.badge">{{
             new Date(slide.ends ?? "") <= new Date()
               ? "已结束"
               : new Date(slide.starts ?? "") > new Date()
@@ -137,21 +142,21 @@ onBeforeUnmount(() => clearInterval(timer));
         </div></template
       >
     </article>
-    <button
+    <el-button
       v-if="slides.length > 1"
-      class="carousel-arrow left"
+      :class="[styles.carouselArrow, styles.left]"
       aria-label="上一张"
       @click="move(-1)"
     >
-      ‹</button
-    ><button
+      ‹</el-button
+    ><el-button
       v-if="slides.length > 1"
-      class="carousel-arrow right"
+      :class="[styles.carouselArrow, styles.right]"
       aria-label="下一张"
       @click="move(1)"
     >
       ›
-    </button>
+    </el-button>
   </section>
-  <p v-else class="empty">暂无已发布的会议。</p>
+  <EmptyState v-else description="暂无已发布的会议" />
 </template>

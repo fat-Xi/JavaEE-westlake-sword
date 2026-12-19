@@ -2,7 +2,7 @@
 // 未通过报名者仅加载基本信息；受限资料和视频由后端再次核验。
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import dayjs from "dayjs";
-import { useStoredUrlQuery } from "shared";
+import { EmptyState, useStoredUrlQuery } from "shared";
 import { ref, computed, nextTick, watch } from "vue";
 import { EVENT_QUERY_KEY } from "api/query-key";
 import { eventService, states } from "../../api";
@@ -15,6 +15,7 @@ import AttendeePoll from "./components/AttendeePoll.vue";
 import MediaPlayer from "./components/MediaPlayer.vue";
 import RecommendationPanel from "./components/RecommendationPanel.vue";
 import QuestionThread from "./components/QuestionThread.vue";
+import styles from "./index.module.scss";
 const props = defineProps({ eventId: Number });
 const queryClient = useQueryClient();
 const planRevision = ref(0);
@@ -122,8 +123,8 @@ const meetingFeatures = computed(() => {
   }
 });
 // 保留浏览器原生滚动，避免滚轮拦截和定时锁定造成停顿。
-const mediaOpen = ref<number | null>(null),
-  postOpen = ref<number | null>(null);
+const mediaOpen = ref<number[]>([]);
+const postOpen = ref<number | null>(null);
 const questionTalk = ref(0);
 const questionFilter = ref("全部提问");
 const questionTalkFilter = ref<string | number>("ALL");
@@ -211,7 +212,6 @@ watch(tab, async () => {
 });
 function showContent(slide: { target?: string }) {
   tab.value = slide.target || "intro";
-  contentArea.value?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 const { mutate: askQuestion, isPending: isQuestionPending } = useMutation({
   mutationFn: () => {
@@ -314,13 +314,13 @@ watch([talksData, postsData, questionsData], async () => {
 });
 </script>
 <template>
-  <section v-if="event" class="meeting-page">
-    <div class="meeting-stage">
+  <section v-if="event" :class="styles.meetingPage">
+    <div :class="styles.meetingStage">
       <EventCarousel :slides="slides" @open="showContent" />
     </div>
-    <div class="meeting-nav">
+    <div :class="styles.meetingNav" data-meeting-nav>
       <nav aria-label="会议功能">
-        <button
+        <el-button
           v-for="[key, label] in tabs"
           :key="key"
           :class="{ active: tab === key }"
@@ -330,11 +330,11 @@ watch([talksData, postsData, questionsData], async () => {
           "
         >
           {{ label }}
-        </button>
+        </el-button>
       </nav>
-      <div class="meeting-actions">
-        <button
-          class="primary"
+      <div :class="styles.meetingActions">
+        <el-button
+          type="primary"
           :disabled="
             isJoinPending ||
             ['PENDING', 'APPROVED'].includes(join?.status ?? '') ||
@@ -348,67 +348,70 @@ watch([talksData, postsData, questionsData], async () => {
               : join?.status === "PENDING"
                 ? "审核中"
                 : "立即报名"
-          }}</button
-        ><button
-          class="check-button"
+          }}</el-button
+        ><el-button
+          :class="styles.checkButton"
           :disabled="!approved"
           @click="ticketOpen = true"
         >
           签到
-        </button>
+        </el-button>
       </div>
     </div>
-    <div ref="contentArea" class="meeting-content">
+    <div ref="contentArea" :class="styles.meetingContent">
       <template v-if="tab === 'intro'"
-        ><span class="eyebrow">ABOUT THE SUMMIT</span>
+        ><span :class="styles.eyebrow">ABOUT THE SUMMIT</span>
         <h2>{{ event.title }}</h2>
         <p>{{ event.starts ? dayjs(event.starts).format("YYYY-MM-DD HH:mm") : "-" }} · {{ event.place }} · {{ stage(event) }}</p>
-        <div v-if="meetingFeatures" class="intro-grid">
-          <article v-for="f in meetingFeatures" :key="f.title">
+        <div v-if="meetingFeatures" :class="styles.introGrid">
+          <el-card v-for="f in meetingFeatures" :key="f.title" shadow="never">
             <h3>{{ f.title }}</h3>
             <p>{{ f.body }}</p>
-          </article>
+          </el-card>
         </div>
-        <div v-else class="intro-grid">
-          <article>
+        <div v-else :class="styles.introGrid">
+          <el-card shadow="never">
             <h3>聚焦前沿</h3>
             <p>数据安全、AI 治理与云端可信实践。</p>
-          </article>
-          <article>
+          </el-card>
+          <el-card shadow="never">
             <h3>连接同行</h3>
             <p>与开发者及行业专家交流真实案例。</p>
-          </article>
-          <article>
+          </el-card>
+          <el-card shadow="never">
             <h3>落地实践</h3>
             <p>议程分享、展商成果和互动体验。</p>
-          </article>
+          </el-card>
         </div>
-        <p class="pre">{{ event.content }}</p>
-        <p v-if="!approved" class="notice">
-          {{
-            join?.status === "PENDING" ? "报名正在审核中" : "尚未通过报名"
-          }}：当前仅可查看会议详情，其他服务暂未开放。
-        </p></template
+        <p :class="styles.preBlock">{{ event.content }}</p>
+        <el-alert
+          v-if="!approved"
+          type="info"
+          :title="`${join?.status === 'PENDING' ? '报名正在审核中' : '尚未通过报名'}：当前仅可查看会议详情，其他服务暂未开放。`"
+        /></template
       >
       <template v-if="tab === 'media' && approved">
-        <div class="section-block">
-          <span class="eyebrow">LIVE &amp; REPLAY</span>
+        <div :class="styles.mediaBlock">
+          <span :class="styles.eyebrow">LIVE &amp; REPLAY</span>
           <h2>不错过每一个精彩瞬间。</h2>
           <p>按议程展开观看，点击同一议程可收起。</p>
-          <article v-for="item in media" :key="item.id" class="section-block">
-            <button
-              class="media-toggle"
-              @click="mediaOpen = mediaOpen === item.id ? null : item.id"
+          <el-collapse v-model="mediaOpen" :class="styles.mediaList" accordion>
+            <el-collapse-item
+              v-for="item in media"
+              :key="item.id"
+              :name="item.id"
             >
-              {{
-                stage(item) === "已结束"
-                  ? "回放"
-                  : stage(item) === "正在进行"
-                    ? "● 直播"
-                    : "未开始"
-              }}　{{ item.title }}　{{ dayjs(item.starts).format("HH:mm") }}　⌄
-            </button>
-            <div v-if="mediaOpen === item.id">
+              <template #title>
+                <span :class="styles.mediaToggleTitle">
+                  {{
+                    stage(item) === "已结束"
+                      ? "回放"
+                      : stage(item) === "正在进行"
+                        ? "● 直播"
+                        : "未开始"
+                  }}　{{ item.title }}　{{ dayjs(item.starts).format("HH:mm") }}
+                </span>
+              </template>
               <template
                 v-if="stage(item) === '正在进行' && stage(event) !== '已结束'"
                 ><MediaPlayer
@@ -436,8 +439,8 @@ watch([talksData, postsData, questionsData], async () => {
                 </p></template
               >
               <p v-else>议程未开始，直播未开启。</p>
-            </div>
-          </article>
+            </el-collapse-item>
+          </el-collapse>
           <p v-if="!media.length">尚未安排议程，暂无直播与回放。</p>
         </div>
       </template>
@@ -449,25 +452,26 @@ watch([talksData, postsData, questionsData], async () => {
               : "把感兴趣的议程，加入日程。"
           }}
         </h2>
-        <p v-if="!talks.length" class="empty">
-          议程安排尚未发布，发布后将在这里展示时间、嘉宾和会场。
-        </p>
+        <EmptyState
+          v-if="!talks.length"
+          description="议程安排尚未发布，发布后将在这里展示时间、嘉宾和会场"
+        />
         <article
           v-for="talk in talks"
           :key="talk.id"
           :id="'talk-' + talk.id"
-          class="prototype-timeline"
+          :class="styles.prototypeTimeline"
         >
           <div>
             <b>{{ dayjs(talk.starts).format("HH:mm") }}</b
             ><br /><small>— {{ dayjs(talk.ends).format("HH:mm") }}</small>
           </div>
           <div>
-            <span class="badge">{{ stage(talk) }}</span>
+            <el-tag type="primary" round>{{ stage(talk) }}</el-tag>
             <h3>{{ talk.title }}</h3>
             <p>{{ talk.room }} · 嘉宾：{{ talk.speaker }} · {{ talk.tags }}</p>
-            <div class="actions">
-              <button
+            <div :class="styles.actionRow">
+              <el-button
                 :disabled="isPlanPending"
                 @click="
                   togglePlan({
@@ -482,14 +486,14 @@ watch([talksData, postsData, questionsData], async () => {
                   plans.some((p) => p.id === talk.id)
                     ? "✓ 已加入日程"
                     : "＋ 加入日程"
-                }}</button
-              ><button @click="mapId = mapId === talk.id ? 0 : talk.id">
-                地图导航 ↗
-              </button>
+                }}</el-button
+              ><el-button @click="mapId = mapId === talk.id ? 0 : talk.id">
+                地图导航
+              </el-button>
             </div>
             <div
               v-if="mapId === talk.id"
-              class="blank-feature"
+              :class="styles.blankFeature"
               aria-label="地图导航"
             ></div>
           </div>
@@ -502,8 +506,8 @@ watch([talksData, postsData, questionsData], async () => {
       </template>
       <template v-if="tab === 'content' && approved"
         ><h2>从展台，到真实应用。</h2>
-        <nav class="tabs">
-          <button
+        <nav :class="styles.contentTabs">
+          <el-button
             v-for="[key, label] in [
               ['EXHIBIT', '展商介绍'],
               ['NEWS', '会议资讯'],
@@ -517,108 +521,121 @@ watch([talksData, postsData, questionsData], async () => {
             "
           >
             {{ label }}
-          </button>
+          </el-button>
         </nav>
-        <div class="intro-grid">
-          <article
+        <div :class="styles.introGrid">
+          <el-card
             v-for="post in posts.filter((p) => p.kind === filter)"
             :key="post.id"
             :id="'post-' + post.id"
-            class="vendor-card"
+            shadow="never"
           >
             <h3>{{ post.title }}</h3>
-            <p>
-              {{ post.product || "展商提交并通过审核的介绍、成果及相关资料。" }}
-            </p>
-            <button @click="postOpen = postOpen === post.id ? null : post.id">
-              {{ postOpen === post.id ? "收起资料 ↑" : "查看资料 ↗" }}
-            </button>
+            <p v-if="post.product">{{ post.product }}</p>
+            <el-button
+              @click="postOpen = postOpen === post.id ? null : post.id"
+            >
+              {{ postOpen === post.id ? "收起资料" : "查看资料" }}
+            </el-button>
             <div v-if="postOpen === post.id">
-              <img
+              <el-image
                 v-if="post.image"
                 :src="post.image"
-                class="post-image"
-                alt="展商资料"
+                :class="styles.postImage"
+                fit="contain"
+                :preview-src-list="[post.image]"
+                preview-teleported
               />
-              <p class="pre">{{ post.body }}</p>
+              <p :class="styles.preBlock">{{ post.body }}</p>
               <a v-if="post.url" :href="post.url" target="_blank" rel="noopener"
-                >下载资料 ↗</a
+                >下载资料</a
               >
             </div>
-          </article>
+          </el-card>
         </div>
-        <div v-if="files.length" class="section-block">
+        <div v-if="files.length" :class="styles.filesSection">
           <a
             v-for="file in files"
             :key="file.id"
             :href="`/api/files/${file.id}/download`"
-            class="file-link"
-            >{{ file.name }} ↗</a
+            :class="styles.fileLink"
+            >{{ file.name }}</a
           >
         </div>
-        <p v-if="!posts.some((p) => p.kind === filter)" class="empty">
-          暂无内容
-        </p></template
+        <EmptyState
+          v-if="!posts.some((p) => p.kind === filter)"
+          description="暂无内容"
+        /></template
       >
-      <section v-if="tab === 'questions' && approved" class="interaction-panel">
-        <div class="interaction-feed">
-          <div class="row">
+      <section
+        v-if="tab === 'questions' && approved"
+        :class="styles.interactionPanel"
+        data-interaction-panel
+      >
+        <div :class="styles.interactionFeed">
+          <div :class="styles.interactionHeader">
             <div>
-              <span class="eyebrow">ASK · SHARE · INSPIRE</span>
+              <span :class="styles.eyebrow">ASK · SHARE · INSPIRE</span>
               <h2>让好问题，被听见。</h2>
               <p>与参展团队交流，把答案带回实践。</p>
             </div>
           </div>
-          <div class="actions">
-            <button
+          <div :class="styles.actionRow">
+            <el-button
               v-for="name in ['全部提问', '我的提问']"
               :key="name"
-              :class="{ active: questionFilter === name }"
+              :class="[styles.questionTab, { active: questionFilter === name }]"
               @click="questionFilter = name"
             >
               {{ name }}
-            </button>
-            <button :disabled="isQuestionsFetching" @click="reloadQuestions">
+            </el-button>
+            <el-button
+              :disabled="isQuestionsFetching"
+              @click="reloadQuestions"
+            >
               刷新提问
-            </button>
+            </el-button>
           </div>
-          <div class="form-grid">
-            <label
-              >提问范围<select v-model="questionTalkFilter">
-                <option value="ALL">全部议程</option>
-                <option :value="0">全会提问</option>
-                <option v-for="talk in talks" :key="talk.id" :value="talk.id">
-                  {{ talk.title }}
-                </option>
-              </select></label
-            >
-            <label
-              >处理状态<select v-model="questionState">
-                <option value="ALL">全部状态</option>
-                <option value="UNANSWERED">待回答</option>
-                <option value="ANSWERED">已回答</option>
-                <option value="FEATURED">精选</option>
-                <option value="CLOSED">已关闭</option>
-              </select></label
-            >
-            <label
-              >排序<select v-model="questionSort">
-                <option value="hot">精选与赞同优先</option>
-                <option value="latest">最新提问</option>
-              </select></label
-            >
+          <div :class="styles.questionFilters">
+            <el-form-item label="提问范围" label-position="top">
+              <el-select v-model="questionTalkFilter">
+                <el-option label="全部议程" value="ALL" />
+                <el-option label="全会提问" :value="0" />
+                <el-option
+                  v-for="talk in talks"
+                  :key="talk.id"
+                  :label="talk.title"
+                  :value="talk.id"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="处理状态" label-position="top">
+              <el-select v-model="questionState">
+                <el-option label="全部状态" value="ALL" />
+                <el-option label="待回答" value="UNANSWERED" />
+                <el-option label="已回答" value="ANSWERED" />
+                <el-option label="精选" value="FEATURED" />
+                <el-option label="已关闭" value="CLOSED" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="排序" label-position="top">
+              <el-select v-model="questionSort">
+                <el-option label="精选与赞同优先" value="hot" />
+                <el-option label="最新提问" value="latest" />
+              </el-select>
+            </el-form-item>
           </div>
           <article
             v-for="q in visibleQuestions"
             :key="q.id"
-            class="question-card"
+            :class="styles.questionCard"
             :id="'question-' + q.id"
           >
-            <div class="comment-card">
-              <img
-                class="avatar"
+            <div :class="styles.commentCard">
+              <el-avatar
                 :src="q.avatar || '/avatar.svg'"
-                alt="提问人头像"
+                :size="36"
+                :class="styles.avatar"
               />
               <h3>{{ q.name || "参会者" }}</h3>
               <small
@@ -628,8 +645,8 @@ watch([talksData, postsData, questionsData], async () => {
             </div>
             <p>{{ q.body }}</p>
             <small>{{ statusLabel(q.status) }} {{ q.reason }}</small>
-            <span v-if="q.featured" class="badge">精选</span>
-            <span v-if="q.closed" class="badge">已关闭</span>
+            <el-tag v-if="q.featured" type="warning" round>精选</el-tag>
+            <el-tag v-if="q.closed" type="info" round>已关闭</el-tag>
             <blockquote v-if="q.answer">主办方答复：{{ q.answer }}</blockquote>
             <QuestionThread
               v-if="q.status === 'APPROVED'"
@@ -638,37 +655,45 @@ watch([talksData, postsData, questionsData], async () => {
               :reload="reloadQuestions"
             />
           </article>
-          <p v-if="!visibleQuestions.length" class="empty">
-            暂无提问，欢迎交流。
-          </p>
+          <EmptyState
+            v-if="!visibleQuestions.length"
+            description="暂无提问，欢迎交流"
+          />
         </div>
-        <p v-if="stage(event) === '已结束'" class="muted">
+        <p v-if="stage(event) === '已结束'" :class="styles.muted">
           会议已结束，仍可查看已公开的问题和答复。
         </p>
-        <form
+        <el-form
           v-else
-          class="community-composer question-composer"
-          @submit.prevent="submitQuestion"
+          :class="[styles.communityComposer, styles.questionComposer]"
+          @submit.prevent
         >
-          <select v-model="questionTalk" aria-label="提问议程">
-            <option :value="0">全会提问</option>
-            <option v-for="talk in talks" :key="talk.id" :value="talk.id">
-              {{ talk.title }}
-            </option>
-          </select>
-          <div class="compact-composer">
-            <textarea
+          <el-select v-model="questionTalk" aria-label="提问议程">
+            <el-option label="全会提问" :value="0" />
+            <el-option
+              v-for="talk in talks"
+              :key="talk.id"
+              :label="talk.title"
+              :value="talk.id"
+            />
+          </el-select>
+          <div :class="styles.compactComposer">
+            <el-input
               v-model="question"
+              type="textarea"
               required
               maxlength="500"
               aria-label="会议问题"
               placeholder="写下你的问题，审核通过后公开展示…"
-            ></textarea
-            ><button class="primary" :disabled="isQuestionPending || !question.trim()">
-              提交问题 ↗
-            </button>
+            /><el-button
+              type="primary"
+              :disabled="isQuestionPending || !question.trim()"
+              @click="submitQuestion"
+            >
+              提交问题
+            </el-button>
           </div>
-        </form>
+        </el-form>
       </section>
       <AttendeePoll v-if="tab === 'polls' && approved" :event-id="eventId" />
       <CommunityPage
@@ -688,7 +713,7 @@ watch([talksData, postsData, questionsData], async () => {
       :model-value="ticketOpen && approved"
       @update:model-value="ticketOpen = $event"
       title="会议签到"
-      width="min(460px, 92vw)"
+      width="min(560px, 92vw)"
     >
       <TicketPage :meeting-id="eventId" />
     </el-dialog>

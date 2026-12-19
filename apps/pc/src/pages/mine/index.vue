@@ -5,11 +5,12 @@ import { useRouter } from "vue-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { AUTH_QUERY_KEY, USER_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
-import { authService, eventService, forumService, userService, roles, states } from "../../api";
-import { useAuthStore } from "shared";
+import { authService, eventService, forumService, userService, states } from "../../api";
+import { EmptyState, useAuthStore } from "shared";
 import type { auth as Auth, forum as Forum } from "api/types";
 import ForumRecords from "./components/ForumRecords.vue";
 import ProfileFields from "../../components/ProfileFields.vue";
+import styles from "./index.module.scss";
 const { user } = useSession();
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -45,9 +46,6 @@ async function refresh() {
 const tab = ref("profile");
 const commentSource = ref("all");
 const isApproved = computed(() => user.value?.status === "APPROVED");
-const isUserOrExhibitor = computed(() =>
-  ["USER", "EXHIBITOR"].includes(user.value?.role ?? ""),
-);
 // 个人资料走 useQuery（与 exhibitor-layout 共享 authProfile 缓存），编辑副本承接表单双向绑定。
 const { data: profileData } = useQuery({
   queryKey: [AUTH_QUERY_KEY.PROFILE] as const,
@@ -77,7 +75,7 @@ const { mutate: markAllRead, isPending: isMarkingRead } = useMutation({
 const { data: forumData } = useQuery({
   queryKey: [USER_QUERY_KEY.FORUM] as const,
   queryFn: () => forumService.Mine(),
-  enabled: computed(() => isUserOrExhibitor.value && isApproved.value),
+  enabled: computed(() => isApproved.value),
 });
 const forum = computed<Forum.ForumMine>(() =>
   forumData.value ?? {
@@ -101,7 +99,7 @@ const { data: myData } = useQuery({
     ]);
     return { joins, subs, plans, posts };
   },
-  enabled: computed(() => user.value?.role === "USER" && isApproved.value),
+  enabled: computed(() => isApproved.value),
 });
 const joins = computed(() => myData.value?.joins ?? []);
 const subs = computed(() => myData.value?.subs ?? []);
@@ -256,42 +254,27 @@ async function refreshRecords() {
 }
 </script>
 <template>
-  <div
-    v-if="profile && user"
-    :class="{ 'prototype-profile': ['USER', 'EXHIBITOR'].includes(user.role) }"
-  >
-    <div
-      v-if="['USER', 'EXHIBITOR'].includes(user.role)"
-      class="profile-welcome"
-    >
-      <span class="eyebrow">MY CONFERENCE SPACE</span>
+  <div v-if="profile && user" :class="styles.root">
+    <div :class="styles.welcome">
+      <span :class="styles.eyebrow">MY CONFERENCE SPACE</span>
       <h1>你好，{{ user.nick }}。</h1>
       <p>管理参会安排，也留住每一次交流。</p>
     </div>
-    <section class="panel personal-page">
-      <div v-if="user.role === 'ADMIN'" class="profile-photo">
-        <img
-          class="avatar large"
-          :src="profile.avatar || '/avatar.svg'"
-          alt="个人头像"
-        />
-        <div>
-          <h1>{{ roles[user.role] }}个人主页</h1>
-          <p>{{ user.nick }} · {{ states[user.status] }}</p>
-        </div>
-      </div>
+    <section :class="styles.panel">
       <!-- 审核提示直接绑定用户状态，避免异步加载清空全局消息后消失。 -->
-      <p v-if="user.status === 'PENDING'" class="notice" role="status">
-        账号已注册，身份资料正在等待管理员审核。审核通过前仅能查看和完善个人资料，暂不能报名或进入会议服务。
-      </p>
-      <p v-else-if="user.status === 'REJECTED'" class="notice" role="status">
-        身份审核未通过：{{
-          user.reason || "请补充资料"
-        }}。修改个人资料并保存后可重新提交审核。
-      </p>
-      <button @click="refreshProfileAndAll">刷新资料与审核状态</button>
-      <div class="tabs">
-        <div v-if="user.status === 'APPROVED'" class="profile-social">
+      <el-alert
+        v-if="user.status === 'PENDING'"
+        type="info"
+        title="账号已注册，身份资料正在等待管理员审核。审核通过前仅能查看和完善个人资料，暂不能报名或进入会议服务。"
+      />
+      <el-alert
+        v-else-if="user.status === 'REJECTED'"
+        type="warning"
+        :title="`身份审核未通过：${user.reason || '请补充资料'}。修改个人资料并保存后可重新提交审核。`"
+      />
+      <el-button @click="refreshProfileAndAll">刷新资料与审核状态</el-button>
+      <div :class="styles.tabs">
+        <div v-if="user.status === 'APPROVED'" :class="styles.social">
           <div>
             <strong>{{ forum.summary?.likes || 0 }}</strong
             ><span>累计获赞</span>
@@ -301,11 +284,10 @@ async function refreshRecords() {
             ><span>粉丝</span>
           </div>
         </div>
-        <button
+        <el-button
           v-for="[key, label] in [
-            ['profile', user.role === 'USER' ? '个人资料' : '个人信息'],
-            ...(user.role === 'USER' ? [] : [['notes', '消息通知']]),
-            ...(user.role === 'USER' && user.status === 'APPROVED'
+            ['profile', '个人资料'],
+            ...(user.status === 'APPROVED'
               ? [
                   ['approved', '我的会议'],
                   ['joins', '我的报名'],
@@ -314,12 +296,8 @@ async function refreshRecords() {
                   ['wall', '我的签名'],
                 ]
               : []),
-            ...(user.status === 'APPROVED' &&
-            ['USER', 'EXHIBITOR'].includes(user.role)
+            ...(user.status === 'APPROVED'
               ? [
-                  ...(user.role === 'EXHIBITOR'
-                    ? [['comments', '我的评论']]
-                    : []),
                   ['forumPosts', '我的帖子'],
                   ['forumLikes', '我的点赞'],
                   ['forumSaves', '我的收藏'],
@@ -335,9 +313,9 @@ async function refreshRecords() {
           @click="tab = key"
         >
           {{ label }}
-        </button>
+        </el-button>
       </div>
-      <div class="profile-body">
+      <div :class="styles.body">
         <ForumRecords
           v-if="tab.startsWith('forum')"
           :key="tab"
@@ -346,59 +324,59 @@ async function refreshRecords() {
           @changed="refreshRecords"
         />
         <template v-if="tab === 'profile'">
-          <h2 v-if="user.role === 'USER'">个人资料</h2>
-          <p v-if="user.role === 'USER'">
-            账号与身份由系统管理，其余资料可按需更新。
-          </p>
-          <p v-else>
-            账号：{{ user.name }} · 身份：{{
-              roles[user.role]
-            }}。账号不可修改，身份及审核状态由管理员维护。
-          </p>
-          <form @submit.prevent="save">
-            <div v-if="user.role === 'USER'" class="form-grid locked-fields">
-              <label
-                >账号（不可修改）<input :value="user.name" disabled /></label
-              ><label>角色（不可修改）<input value="参会者" disabled /></label>
+          <h2>个人资料</h2>
+          <p>账号与身份由系统管理，其余资料可按需更新。</p>
+          <el-form label-position="top" @submit.prevent>
+            <div :class="[styles.formGrid, styles.lockedFields]">
+              <el-form-item label="账号（不可修改）">
+                <el-input :model-value="user.name" disabled />
+              </el-form-item>
+              <el-form-item label="角色（不可修改）">
+                <el-input model-value="参会者" disabled />
+              </el-form-item>
             </div>
-            <ProfileFields :model="profile" /><button
-              class="primary"
+            <ProfileFields :model="profile" /><el-button
+              type="primary"
               :disabled="isSaving"
+              @click="save"
             >
               保存个人信息
-            </button>
-          </form>
-          <div class="section-block">
+            </el-button>
+          </el-form>
+          <div :class="styles.sectionBlock">
             <h2>修改密码</h2>
-            <form @submit.prevent="changePassword()">
-              <div class="form-grid">
-                <label
-                  >原密码<input
+            <el-form label-position="top" @submit.prevent>
+              <div :class="styles.formGrid">
+                <el-form-item label="原密码">
+                  <el-input
                     v-model="password.oldPassword"
                     type="password"
                     required
-                    autocomplete="current-password" /></label
-                ><label
-                  >新密码<input
+                    autocomplete="current-password"
+                  />
+                </el-form-item>
+                <el-form-item label="新密码">
+                  <el-input
                     v-model="password.password"
                     type="password"
                     required
                     minlength="8"
                     maxlength="50"
                     autocomplete="new-password"
-                /></label>
+                  />
+                </el-form-item>
               </div>
-              <button :disabled="isChangingPassword">修改并重新登录</button>
-            </form>
+              <el-button :disabled="isChangingPassword" @click="changePassword()">修改并重新登录</el-button>
+            </el-form>
           </div>
         </template>
         <template v-if="tab === 'notes'"
-          ><button :disabled="isMarkingRead" @click="markAllRead()">全部已读</button>
-          <div v-for="note in notes" :key="note.id" class="row">
+          ><el-button :disabled="isMarkingRead" @click="markAllRead()">全部已读</el-button>
+          <div v-for="note in notes" :key="note.id" :class="styles.row">
             <span>{{ note.seen ? "已读" : "未读" }} · {{ note.body }}</span
             ><small>{{ note.created ? dayjs(note.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
           </div>
-          <p v-if="!notes.length" class="empty">暂无消息</p></template
+          <EmptyState v-if="!notes.length" description="暂无消息" /></template
         >
         <template v-if="tab === 'joins' || tab === 'approved'"
           ><div
@@ -408,23 +386,23 @@ async function refreshRecords() {
                 : j.status !== 'APPROVED',
             )"
             :key="row.id"
-            class="row"
+            :class="styles.row"
           >
             <div>
               <h3>{{ row.title }}</h3>
               <p>{{ states[row.status] }} {{ row.reason }}</p>
             </div>
-            <div class="actions">
-              <button @click="open(row.event_id)">查看会议</button
-              ><button
+            <div :class="styles.actions">
+              <el-button @click="open(row.event_id)">查看会议</el-button
+              ><el-button
                 v-if="['PENDING', 'APPROVED'].includes(row.status)"
                 @click="cancelJoin(row.event_id)"
               >
                 取消报名
-              </button>
+              </el-button>
             </div>
           </div>
-          <p
+          <EmptyState
             v-if="
               !joins.some((j) =>
                 tab === 'approved'
@@ -432,13 +410,11 @@ async function refreshRecords() {
                   : j.status !== 'APPROVED',
               )
             "
-            class="empty"
-          >
-            暂无报名
-          </p></template
+            description="暂无报名"
+          /></template
         >
         <template v-if="tab === 'subs'"
-          ><div v-for="row in subs" :key="row.id" class="row">
+          ><div v-for="row in subs" :key="row.id" :class="styles.row">
             <div>
               <h3>{{ row.title }}</h3>
               <p>
@@ -446,42 +422,42 @@ async function refreshRecords() {
                 {{ row.status === "OPEN" ? "已开放" : "会议已关闭" }}
               </p>
             </div>
-            <div class="actions">
-              <button v-if="row.status === 'OPEN'" @click="open(row.id)">
-                查看会议</button
-              ><button @click="cancelSub(row.id)">
+            <div :class="styles.actions">
+              <el-button v-if="row.status === 'OPEN'" @click="open(row.id)">
+                查看会议</el-button
+              ><el-button @click="cancelSub(row.id)">
                 取消订阅
-              </button>
+              </el-button>
             </div>
           </div>
-          <p v-if="!subs.length" class="empty">暂无订阅记录</p></template
+          <EmptyState v-if="!subs.length" description="暂无订阅记录" /></template
         >
         <template v-if="tab === 'plans'"
           ><p>跨会议日程自动检测时间冲突；前往会议议程添加安排。</p>
-          <div v-for="row in plans" :key="row.id" class="row">
+          <div v-for="row in plans" :key="row.id" :class="styles.row">
             <div>
               <h3>{{ row.title }}</h3>
               <p>
                 {{ row.event_title }} · {{ row.room }} · {{ row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "-" }}
               </p>
             </div>
-            <button @click="removePlan(row.id)">
+            <el-button @click="removePlan(row.id)">
               移除日程
-            </button>
+            </el-button>
           </div>
-          <p v-if="!plans.length" class="empty">尚未添加个人日程</p></template
+          <EmptyState v-if="!plans.length" description="尚未添加个人日程" /></template
         >
         <template v-if="tab === 'comments' || tab === 'wall'">
-          <div class="row">
+          <div :class="styles.row">
             <h2>
               {{ tab === "comments" ? "我的评论" : "我的签名" }} ·
               {{ records.length }}
               条
             </h2>
-            <button @click="refreshRecords">刷新发表记录</button>
+            <el-button @click="refreshRecords">刷新发表记录</el-button>
           </div>
-          <div v-if="tab === 'comments'" class="comment-sources">
-            <button
+          <div v-if="tab === 'comments'" :class="styles.commentSources">
+            <el-button
               v-for="[key, label] in [
                 ['all', '全部评论'],
                 ['meeting', '会议评论'],
@@ -492,9 +468,9 @@ async function refreshRecords() {
               @click="commentSource = key"
             >
               {{ label }}
-            </button>
+            </el-button>
           </div>
-          <p class="muted">
+          <p :class="styles.muted">
             {{
               tab === "comments"
                 ? "按来源查看会议评论与广场评论。"
@@ -504,19 +480,19 @@ async function refreshRecords() {
           <article
             v-for="record in records"
             :key="(record.source || 'meeting') + record.id"
-            class="row personal-record"
+            :class="[styles.row, styles.personalRecord]"
           >
             <div>
-              <div v-if="tab === 'comments'" class="record-author">
-                <img
+              <div v-if="tab === 'comments'" :class="styles.recordAuthor">
+                <el-avatar
+                  :size="44"
                   :src="record.author_avatar || '/avatar.svg'"
-                  alt="发布者头像"
                 />
                 <div>
                   <strong>{{ record.author_nick }}</strong
                   ><span
                     v-if="record.author_role === 'EXHIBITOR'"
-                    class="record-role"
+                    :class="styles.recordRole"
                     >展商</span
                   ><small>{{
                     record.source === "forum"
@@ -529,14 +505,17 @@ async function refreshRecords() {
               <small v-if="tab === 'comments'">{{
                 record.source === "forum" ? "广场评论" : "会议评论"
               }}</small>
-              <span class="review-label" :class="record.status.toLowerCase()">{{
-                states[record.status]
-              }}</span>
+              <span
+                :class="[styles.reviewLabel, styles[record.status.toLowerCase()]]"
+                >{{ states[record.status] }}</span
+              >
               <p
-                class="pre"
-                :class="
-                  record.kind === 'WALL' ? 'font-' + (record.font ?? '') : undefined
-                "
+                :class="[
+                  styles.pre,
+                  record.kind === 'WALL'
+                    ? 'font-' + (record.font ?? '')
+                    : undefined,
+                ]"
               >
                 {{ record.body }}
               </p>
@@ -544,35 +523,37 @@ async function refreshRecords() {
                 >{{ record.created ? dayjs(record.created).format("YYYY/MM/DD HH:mm") : "-" }} {{ record.reason }}</small
               >
             </div>
-            <div class="actions">
-              <button
+            <div :class="styles.actions">
+              <el-button
                 v-if="
                   record.event_status === 'OPEN' && record.status === 'APPROVED'
                 "
                 @click="openRecord(record)"
               >
                 查看原文
-              </button>
-              <button
+              </el-button>
+              <el-button
                 v-if="record.status === 'PENDING'"
                 :disabled="isWithdrawing"
                 @click="withdraw(record)"
               >
                 撤销审核
-              </button>
-              <button
+              </el-button>
+              <el-button
                 v-else
-                class="soft-danger"
+                type="danger"
+                plain
                 :disabled="isActing"
                 @click="removeRecord(record)"
               >
                 删除
-              </button>
+              </el-button>
             </div>
           </article>
-          <p v-if="!records.length" class="empty">
-            尚无发表记录，请在已通过报名的会议内提交。
-          </p>
+          <EmptyState
+            v-if="!records.length"
+            description="尚无发表记录，请在已通过报名的会议内提交"
+          />
         </template>
       </div>
     </section>

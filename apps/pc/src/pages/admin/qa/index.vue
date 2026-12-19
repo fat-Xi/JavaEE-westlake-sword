@@ -3,11 +3,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
 import { computed, ref, watch } from "vue";
+import { EmptyState } from "shared";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import { badgeClass, normalizeAdminData, REVIEW_LABELS } from "../utils";
 import type { AdminItemView } from "../utils";
+import styles from "./index.module.scss";
 
 const questionStates = [
   ["ALL", "全部处理状态"],
@@ -160,130 +162,116 @@ function manageQuestion(id: string | number, action: "featured" | "closed") {
 </script>
 
 <template>
-  <div class="heading">
+  <div :class="styles.heading">
     <div>
-      <span class="eyebrow">HUIXIANG · MANAGEMENT</span>
+      <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
       <h1>{{ REVIEW_LABELS.qa[0] }}</h1>
-      <p class="muted">{{ REVIEW_LABELS.qa[1] }}</p>
+      <p :class="styles.muted">{{ REVIEW_LABELS.qa[1] }}</p>
     </div>
   </div>
-  <section class="panel">
+  <section :class="styles.panel">
     <template v-if="!reviewChoices.length">
-      <div class="empty">
-        <div class="symbol">◇</div>
-        <h3>暂无需要审批的会议</h3>
-        <p>新的申请将在对应会议下展示。</p>
-      </div>
+      <EmptyState description="暂无需要审批的会议" detail="新的申请将在对应会议下展示。" />
     </template>
     <template v-else>
-      <div class="toolbar">
-        <select v-model="meetingId" class="select-meeting" aria-label="选择会议" @change="onMeetingChange">
-          <option value="">请选择会议</option>
-          <option v-for="m in reviewChoices" :key="m.id" :value="String(m.id)">
-            {{ m.title }} · {{ data.items.filter((i) => i.event === m.id && i.kind === "qa" && i.status === "待审核").length }} 条待审核
-          </option>
-        </select>
-        <div v-if="meetingId" class="tabs">
-          <button
-            v-for="s in ['待审核', '已通过', '已驳回', '全部']"
-            :key="s"
-            :class="{ active: tab === s }"
-            @click="tab = s"
-          >
-            {{ s }}
-          </button>
+      <div :class="styles.toolbar">
+        <el-select v-model="meetingId" :class="styles.selectMeeting" aria-label="选择会议" @change="onMeetingChange">
+          <el-option value="" label="请选择会议" />
+          <el-option
+            v-for="m in reviewChoices"
+            :key="m.id"
+            :value="String(m.id)"
+            :label="`${m.title} · ${data.items.filter((i) => i.event === m.id && i.kind === 'qa' && i.status === '待审核').length} 条待审核`"
+          />
+        </el-select>
+        <div v-if="meetingId" :class="styles.tabs">
+          <el-segmented v-model="tab" :options="['待审核', '已通过', '已驳回', '全部']" />
         </div>
       </div>
 
-      <div v-if="!meetingId" class="empty">
-        <div class="symbol">◇</div>
-        <h3>请先选择需要审核的会议</h3>
-      </div>
+      <EmptyState v-if="!meetingId" description="请先选择需要审核的会议" />
 
       <template v-else>
-        <div class="tabs">
-          <button
-            v-for="r in ['全部', '参会者', '展商']"
-            :key="r"
-            :class="{ active: roleFilter === r }"
-            @click="roleFilter = r"
-          >
-            {{ r === "参会者" ? "参会者提问" : r === "展商" ? "展商回答" : "全部申请" }}
-          </button>
+        <div :class="styles.tabs">
+          <el-segmented
+            v-model="roleFilter"
+            :options="[
+              { label: '全部申请', value: '全部' },
+              { label: '参会者提问', value: '参会者' },
+              { label: '展商回答', value: '展商' },
+            ]"
+          />
         </div>
-        <div v-if="roleFilter !== '展商'" class="toolbar">
-          <label>
-            提问议程
-            <select v-model="qaTalkFilter">
-              <option value="ALL">全部议程</option>
-              <option value="0">全会提问</option>
-              <option v-for="t in questionTalks" :key="t.id" :value="String(t.id)">{{ t.title }}</option>
-            </select>
-          </label>
-          <label>
-            处理状态
-            <select v-model="qaStateFilter">
-              <option v-for="[v, l] in questionStates" :key="v" :value="v">{{ l }}</option>
-            </select>
-          </label>
+        <div v-if="roleFilter !== '展商'" :class="[styles.toolbar, styles.filterBar]">
+          <el-form-item label="提问议程">
+            <el-select v-model="qaTalkFilter" :class="styles.filterSelect">
+              <el-option value="ALL" label="全部议程" />
+              <el-option value="0" label="全会提问" />
+              <el-option v-for="t in questionTalks" :key="t.id" :value="String(t.id)" :label="t.title" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="处理状态">
+            <el-select v-model="qaStateFilter" :class="styles.filterSelect">
+              <el-option v-for="[v, l] in questionStates" :key="v" :value="v" :label="l" />
+            </el-select>
+          </el-form-item>
         </div>
 
-        <div class="enter">
-          <article v-for="i in reviewRows" :key="i.id" class="item">
-            <div class="row">
+        <div :class="styles.enter">
+          <article v-for="i in reviewRows" :key="i.id" :class="styles.item">
+            <div :class="styles.row">
               <div>
-                <span class="avatar">{{ (i.author || "?").slice(0, 1) }}</span>
+                <span :class="styles.avatar">{{ (i.author || "?").slice(0, 1) }}</span>
                 <strong>{{ i.author }}</strong>
-                <span class="badge">
+                <el-tag round>
                   {{ i.role }}{{ i.role === "展商" ? "回答" : "提问" }}
-                </span>
+                </el-tag>
               </div>
-              <span class="badge" :class="badgeClass(i.status)">{{ i.status }}</span>
+              <el-tag round :type="badgeClass(i.status)">{{ i.status }}</el-tag>
             </div>
-            <p v-if="i.talk" class="muted">
+            <p v-if="i.talk" :class="styles.muted">
               议程：{{ data.talks.find((t) => t.id === i.talk)?.title }}
             </p>
-            <p v-if="i.question" class="note">原问题：{{ i.question }}</p>
+            <p v-if="i.question" :class="styles.note">原问题：{{ i.question }}</p>
             <h3>{{ i.body }}</h3>
 
             <template v-if="i.source === 'question'">
-              <p class="muted">
+              <p :class="styles.muted">
                 {{ i.votes || 0 }} 人赞同{{ i.featured ? " · 精选" : "" }}{{ i.closed ? " · 已关闭" : "" }}
               </p>
               <template v-if="i.status === '已通过'">
-                <p v-if="i.answer" class="note">主办方答复：{{ i.answer }}</p>
-                <div class="form-actions">
-                  <button @click="manageQuestion(i.id, 'featured')">{{ i.featured ? "取消精选" : "设为精选" }}</button>
-                  <button @click="manageQuestion(i.id, 'closed')">{{ i.closed ? "重新开放问题" : "关闭问题" }}</button>
-                  <button class="reject" @click="rejectItem(i.id)">下架问题</button>
+                <p v-if="i.answer" :class="styles.note">主办方答复：{{ i.answer }}</p>
+                <div :class="styles.formActions">
+                  <el-button @click="manageQuestion(i.id, 'featured')">{{ i.featured ? "取消精选" : "设为精选" }}</el-button>
+                  <el-button @click="manageQuestion(i.id, 'closed')">{{ i.closed ? "重新开放问题" : "关闭问题" }}</el-button>
+                  <el-button type="danger" plain @click="rejectItem(i.id)">下架问题</el-button>
                 </div>
               </template>
             </template>
 
             <template v-if="i.options">
-              <div class="grid">
-                <div v-for="(o, n) in i.options" :key="n" class="feature">
+              <div :class="styles.grid">
+                <div v-for="(o, n) in i.options" :key="n" :class="styles.feature">
                   {{ String.fromCharCode(65 + Number(n)) }} · {{ o }}
                 </div>
               </div>
-              <p class="muted">{{ dayjs(i.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(i.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
+              <p :class="styles.muted">{{ dayjs(i.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(i.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
             </template>
 
-            <p v-if="i.reason" class="notice">
-              {{ i.status === "已删除" ? "删除理由" : "驳回原因" }}：{{ i.reason }}
-            </p>
+            <el-alert
+              v-if="i.reason"
+              type="warning"
+              :title="`${i.status === '已删除' ? '删除理由' : '驳回原因'}：${i.reason}`"
+            />
 
-            <div class="form-actions">
+            <div :class="styles.formActions">
               <template v-if="i.status === '待审核'">
-                <button class="reject" @click="rejectItem(i.id)">驳回</button>
-                <button class="accept" @click="reviewItem(i.id, true)">通过并公开</button>
+                <el-button type="danger" plain @click="rejectItem(i.id)">驳回</el-button>
+                <el-button type="success" plain @click="reviewItem(i.id, true)">通过并公开</el-button>
               </template>
             </div>
           </article>
-          <div v-if="!reviewRows.length" class="empty">
-            <div class="symbol">◇</div>
-            <h3>当前没有匹配的申请</h3>
-          </div>
+          <EmptyState v-if="!reviewRows.length" description="当前没有匹配的申请" />
         </div>
       </template>
     </template>

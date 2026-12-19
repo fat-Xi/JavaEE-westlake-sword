@@ -1,0 +1,32 @@
+.form {
+  width: 100%;
+
+  :global(.el-form-item) {
+    margin-bottom: 16px;
+  }
+
+  :global(.el-form-item__label) {
+    color: #24374d;
+    font-weight: 600;
+    line-height: 1.6;
+  }
+}
+
+.photoRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 22px;
+
+  :global(.el-avatar) {
+    flex: none;
+    background: #e8e3fb;
+    color: #6956de;
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 18px;
+}

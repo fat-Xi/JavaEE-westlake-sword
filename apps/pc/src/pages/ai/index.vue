@@ -11,6 +11,7 @@ import {
 import { aiService } from "../../api";
 import type { ai as Ai } from "api/types";
 import AiVoiceInput from "./components/AiVoiceInput.vue";
+import styles from "./index.module.scss";
 import {
   createSpeechPlayer,
   readSpeech,
@@ -326,20 +327,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="assistant-page">
-    <div class="ai-heading">
-      <span class="eyebrow">HUIXIANG INTELLIGENCE</span>
+  <div :class="styles.page">
+    <div :class="styles.heading">
+      <span :class="styles.eyebrow">HUIXIANG INTELLIGENCE</span>
       <h1>你的参会灵感助手 ✦</h1>
       <p>从了解会议，到规划日程，让每一次提问都有方向。</p>
     </div>
-    <section class="assistant-box" aria-label="AI 会议问答">
+    <section :class="styles.box" aria-label="AI 会议问答">
       <div
         ref="chat"
-        class="chat-feed"
+        :class="styles.feed"
         aria-label="问答记录"
         aria-live="polite"
       >
-        <p class="chat-bubble">
+        <p :class="styles.bubble">
           你好，{{
             user?.nick
           }}。我可以帮你了解会议、查找议程和整理参会资料。想先了解什么？
@@ -347,30 +348,36 @@ onBeforeUnmount(() => {
         <template
           v-for="(reply, index) in history"
           :key="reply.replyId || index"
-          ><p class="chat-bubble mine">
-            <small class="question-scope">{{ reply.scope }}</small>
+          ><p :class="[styles.bubble, styles.mine]">
+            <small :class="styles.questionScope">{{ reply.scope }}</small>
             {{ reply.question }}
           </p>
-          <article class="chat-bubble">
+          <article :class="styles.bubble">
             <small>{{ modes[reply.mode] }}</small>
-            <p class="ai-answer" :class="{ typing: reply.typing }">
+            <p
+              :class="[styles.answer, reply.typing ? styles.typing : '']"
+            >
               {{ reply.shown }}
             </p>
             <small v-if="!reply.typing && reply.notice">{{
               reply.notice
             }}</small>
-            <details v-if="!reply.typing && reply.sources?.length">
-              <summary>回答来源 · {{ reply.sources.length }}</summary>
-              <div v-for="source in reply.sources" :key="source.id">
-                <a :href="source.url" target="_blank" rel="noopener"
-                  >{{ source.title }} ↗</a
-                >
-                <p>{{ source.excerpt }}</p>
-              </div>
-            </details>
+            <el-collapse
+              v-if="!reply.typing && reply.sources?.length"
+              :class="styles.sources"
+            >
+              <el-collapse-item :title="`回答来源 · ${reply.sources.length}`">
+                <div v-for="source in reply.sources" :key="source.id">
+                  <a :href="source.url" target="_blank" rel="noopener"
+                    >{{ source.title }}</a
+                  >
+                  <p>{{ source.excerpt }}</p>
+                </div>
+              </el-collapse-item>
+            </el-collapse>
             <div
               v-if="voice.synthesize && reply.replyId"
-              class="ai-reply-actions"
+              :class="styles.replyActions"
             >
               <template
                 v-if="
@@ -378,72 +385,45 @@ onBeforeUnmount(() => {
                   synthesizing === reply.replyId
                 "
               >
-                <button
+                <el-button
                   v-if="playback && playback.id === reply.replyId"
-                  class="ai-reply-action"
-                  type="button"
+                  :class="styles.replyAction"
                   :aria-label="playback.paused ? '继续朗读' : '暂停朗读'"
                   :title="playback.paused ? '继续朗读' : '暂停朗读'"
                   @click="toggleSpeech"
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <path v-if="playback.paused" d="M8 5v14l11-7z" />
-                    <path v-else d="M7 5h3v14H7zm7 0h3v14h-3z" />
-                  </svg>
-                </button>
+                  <i-mdi-play v-if="playback.paused" aria-hidden="true" />
+                  <i-mdi-pause v-else aria-hidden="true" />
+                </el-button>
                 <span
                   v-else
-                  class="ai-speech-loading"
+                  :class="styles.speechLoading"
                   role="status"
                   aria-label="正在生成语音"
                 ></span>
-                <button
-                  class="ai-reply-action"
-                  type="button"
+                <el-button
+                  :class="styles.replyAction"
                   aria-label="停止朗读"
                   title="停止朗读"
                   @click="stopPlayback"
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    fill="currentColor"
-                    aria-hidden="true"
-                  >
-                    <rect x="6" y="6" width="12" height="12" rx="2" />
-                  </svg>
-                </button>
+                  <i-mdi-stop aria-hidden="true" />
+                </el-button>
               </template>
-              <button
+              <el-button
                 v-else
-                class="ai-reply-action"
-                type="button"
+                :class="styles.replyAction"
                 aria-label="朗读回答"
                 title="朗读回答"
                 :disabled="!!synthesizing || voiceBusy"
                 @click="listen(reply.replyId)"
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="1.7"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  aria-hidden="true"
-                >
-                  <path
-                    d="M3 9h4l5-4v14l-5-4H3zM16 9a4 4 0 0 1 0 6m2.6-8.6a8 8 0 0 1 0 11.2"
-                  />
-                </svg>
-              </button>
+                <i-mdi-volume-high aria-hidden="true" />
+              </el-button>
               <small
                 v-if="speechError && speechError.id === reply.replyId"
                 role="alert"
-                class="ai-error"
+                :class="styles.error"
               >
                 {{ speechError.message }}
               </small>
@@ -451,45 +431,46 @@ onBeforeUnmount(() => {
           </article></template
         >
         <template v-if="asking && pendingQuestion"
-          ><p class="chat-bubble mine">
-            <small class="question-scope">{{ pendingQuestion.scope }}</small>
+          ><p :class="[styles.bubble, styles.mine]">
+            <small :class="styles.questionScope">{{ pendingQuestion.scope }}</small>
             {{ pendingQuestion.text }}
           </p>
-          <p class="chat-bubble" role="status">
+          <p :class="styles.bubble" role="status">
             正在查阅资料并生成回答…
           </p></template
         >
-        <p v-if="error" role="alert" class="notice">
-          {{ error
-          }}<button v-if="!initialized" @click="initialize">重试</button>
-        </p>
+        <el-alert v-if="error" type="error" :title="error">
+          <el-button v-if="!initialized" @click="initialize">重试</el-button>
+        </el-alert>
       </div>
-      <form class="ai-composer" @submit.prevent="ask">
-        <div class="actions ai-controls">
-          <label
-            >咨询会议<select
+      <el-form :class="styles.composer" @submit.prevent>
+        <div :class="styles.controls">
+          <el-form-item label="咨询会议">
+            <el-select
               v-model="selected"
               :disabled="asking || voiceBusy || !initialized"
             >
-              <option :value="0">{{ platformScope }}</option>
-              <option v-for="event in events" :key="event.id" :value="event.id">
-                {{ event.title }}
-              </option>
-            </select></label
-          >
-          <div class="ai-shortcuts">
-            <button
+              <el-option :label="platformScope" :value="0" />
+              <el-option
+                v-for="event in events"
+                :key="event.id"
+                :label="event.title"
+                :value="event.id"
+              />
+            </el-select>
+          </el-form-item>
+          <div :class="styles.shortcuts">
+            <el-button
               v-for="example in examples"
               :key="example"
-              type="button"
               :disabled="asking || voiceBusy || !initialized"
               @click="question = example"
             >
               {{ example }}
-            </button>
+            </el-button>
           </div>
         </div>
-        <div class="compact-composer">
+        <div :class="styles.compactComposer">
           <AiVoiceInput
             v-if="voice.transcribe"
             ref="voiceInput"
@@ -499,14 +480,15 @@ onBeforeUnmount(() => {
             @transcript="question = $event"
           />
           <div
-            class="ai-input"
-            :class="{
-              'show-voice-hint': voiceBusy || showNoSpeech,
-              'has-notice': inputNotice,
-            }"
+            :class="[
+              styles.input,
+              voiceBusy || showNoSpeech ? styles.showVoiceHint : '',
+              inputNotice ? styles.hasNotice : '',
+            ]"
           >
-            <textarea
+            <el-input
               v-model="question"
+              type="textarea"
               :disabled="asking || voiceBusy || !initialized"
               required
               maxlength="500"
@@ -515,30 +497,29 @@ onBeforeUnmount(() => {
               @focus="showNoSpeech && (voiceFeedback = null)"
               @input="voiceFeedback = null"
               @keydown.ctrl.enter.prevent="ask"
-            ></textarea>
-            <div v-if="voiceBusy" class="ai-voice-status">
+            />
+            <div v-if="voiceBusy" :class="styles.voiceStatus">
               <span role="status">{{ voiceFeedback?.message }}</span>
-              <button
-                class="ai-voice-cancel"
-                type="button"
+              <el-button
+                :class="styles.voiceCancel"
                 @click="voiceInput?.cancel()"
               >
                 取消
-              </button>
+              </el-button>
             </div>
             <span
               v-else-if="showNoSpeech"
-              class="ai-voice-placeholder"
+              :class="styles.voicePlaceholder"
               role="alert"
             >
               {{ voiceFeedback?.message }}
             </span>
-            <span v-else-if="inputNotice" class="ai-input-notice" role="alert">
+            <span v-else-if="inputNotice" :class="styles.inputNotice" role="alert">
               {{ inputNotice }}
             </span>
           </div>
-          <button
-            class="primary"
+          <el-button
+            type="primary"
             :disabled="
               asking ||
               voiceBusy ||
@@ -546,164 +527,12 @@ onBeforeUnmount(() => {
               !question.trim() ||
               question.length > 500
             "
+            @click="ask"
           >
-            {{ asking ? "回答中…" : "发送 ↑" }}
-          </button>
+            {{ asking ? "回答中…" : "发送" }}
+          </el-button>
         </div>
-      </form>
+      </el-form>
     </section>
   </div>
 </template>
-
-<style scoped>
-.chat-bubble .question-scope {
-  display: block;
-  margin-bottom: 3px;
-  color: #eee9ff;
-  line-height: 1.4;
-}
-/* 会议选择靠左，快捷问题从右侧排列；窄屏自动换行。 */
-.ai-composer .ai-controls {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 24px;
-  margin-bottom: 10px;
-}
-.ai-controls label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  flex: 0 1 auto;
-  white-space: nowrap;
-}
-.ai-controls .ai-shortcuts {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 0 auto;
-}
-@media (max-width: 640px) {
-  .ai-controls label {
-    width: 100%;
-  }
-  .ai-controls .ai-shortcuts {
-    justify-content: flex-start;
-    margin-left: 0;
-  }
-}
-.ai-composer .compact-composer {
-  align-items: center;
-}
-.ai-controls label,
-.ai-input {
-  min-width: 0;
-}
-.ai-controls select {
-  width: min(19rem, 100%);
-  min-width: 0;
-  flex: 1 1 auto;
-}
-.ai-input {
-  position: relative;
-  display: grid;
-  flex: 1;
-}
-.ai-input.show-voice-hint textarea {
-  color: transparent;
-}
-.ai-voice-status,
-.ai-voice-placeholder,
-.ai-input-notice {
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.ai-voice-status,
-.ai-voice-placeholder {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  padding: 4px 8px 4px 12px;
-}
-.ai-voice-status {
-  gap: 4px;
-  color: #68798f;
-}
-.ai-voice-placeholder {
-  line-height: 1.3;
-  color: #895b54;
-  pointer-events: none;
-}
-.ai-voice-status .ai-voice-cancel {
-  flex-shrink: 0;
-  min-height: 32px;
-  padding: 4px 6px;
-  border: 0;
-  background: transparent;
-  color: #6049d8;
-}
-.ai-input.has-notice {
-  border: 1px solid #dce2f2;
-  border-radius: 12px;
-  background: white;
-}
-.ai-input.has-notice textarea {
-  border: 0;
-}
-.ai-input-notice {
-  padding: 0 14px 8px;
-  color: #895b54;
-}
-.ai-reply-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-top: 4px;
-}
-.ai-reply-actions .ai-reply-action {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: 0;
-  border-radius: 7px;
-  background: transparent;
-  color: #64758f;
-}
-.ai-reply-actions .ai-reply-action:hover:not(:disabled) {
-  background: #e3e9f8;
-  color: #5142a4;
-}
-.ai-reply-action svg {
-  width: 18px;
-  height: 18px;
-}
-.ai-speech-loading {
-  width: 14px;
-  height: 14px;
-  margin: 0 9px;
-  border: 2px solid #aab6c9;
-  border-top-color: #5142a4;
-  border-radius: 50%;
-  animation: ai-speech-spin 0.8s linear infinite;
-}
-@keyframes ai-speech-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ai-speech-loading {
-    animation: none;
-  }
-}
-.ai-reply-actions .ai-error {
-  color: #914737;
-}
-</style>

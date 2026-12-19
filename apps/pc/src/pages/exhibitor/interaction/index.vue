@@ -2,7 +2,7 @@
 import { computed, reactive, ref, watch } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useRouter } from "vue-router";
-import { useStoredUrlQuery } from "shared";
+import { EmptyState, ErrorState, LoadingContainer, useStoredUrlQuery } from "shared";
 import { EXHIBITOR_QUERY_KEY } from "api/query-key";
 import VueQrcode from "@chenfengyuan/vue-qrcode";
 
@@ -10,11 +10,17 @@ import dayjs from "dayjs";
 import { exhibitorService } from "../../../api";
 import type { exhibitor as Exhibitor } from "api/types";
 import { EXHIBITOR_POLL_INTERVAL, badgeClass, unread } from "../utils";
+import styles from "./index.module.scss";
 
 const router = useRouter();
 const queryClient = useQueryClient();
 
-const { data: meetingsData } = useQuery({
+const {
+  data: meetingsData,
+  isPending: meetingsPending,
+  error: meetingsError,
+  refetch: refetchMeetings,
+} = useQuery({
   queryKey: [EXHIBITOR_QUERY_KEY.MEETINGS] as const,
   queryFn: () => exhibitorService.Meetings(),
   staleTime: EXHIBITOR_POLL_INTERVAL,
@@ -28,6 +34,11 @@ const { urlQuery } = useStoredUrlQuery<{ id: number; tab: number }>({
 });
 const selected = computed(() => (urlQuery.value.id > 0 ? urlQuery.value.id : null));
 const activeMeeting = computed(() => meetings.value.find((m) => m.id === selected.value) || null);
+// 直接进入本路由且地址栏未指定会议时，自动落到第一个会议，避免空白页。
+watch(meetings, (list) => {
+  const first = list[0];
+  if (selected.value == null && first) urlQuery.value.id = first.id;
+});
 
 const interactionTab = computed({
   get: () => urlQuery.value.tab,
@@ -108,6 +119,13 @@ function showCheck(c: Exhibitor.MeetingCheck) {
   if (!m) return;
   qrUrl.value = `${location.origin}/?event=${m.eventId}&attendance=${c.id}&code=${c.code}`;
   checkDialog.open = true;
+}
+// 签到记录标题：已通过的签到由后端补 talk 下标，送审记录可能只有 talkId/talkTitle，
+// 故按「下标命中 → 送审标题 → 兜底文案」逐级回退，避免下标缺失时渲染空白。
+function checkTitle(c: Exhibitor.MeetingCheck) {
+  const talks = activeMeeting.value?.talks;
+  const t = Number.isInteger(c.talk) ? talks?.[c.talk] : undefined;
+  return t?.title || c.talkTitle || "未指定议程";
 }
 function onQrReady(canvas: HTMLCanvasElement) {
   qrDownloadUrl.value = canvas.toDataURL();
@@ -259,162 +277,186 @@ watch([interactionTab, () => activeMeeting.value?.id], () => {
 </script>
 
 <template>
-  <div v-if="activeMeeting">
-    <div class="heading">
+  <LoadingContainer :loading="meetingsPending" text="正在加载会议…">
+  <ErrorState :error="meetingsError" @btn-click="refetchMeetings()">
+  <div v-if="activeMeeting" :class="styles.page">
+    <div :class="styles.heading">
       <div>
-        <button class="link" @click="router.push({ name: 'exhibit-detail', query: { id: String(activeMeeting.id) } })">← {{ activeMeeting.title }}</button>
+        <el-button link @click="router.push({ name: 'exhibit-detail', query: { id: String(activeMeeting.id) } })">← {{ activeMeeting.title }}</el-button>
         <h1>让互动，成为会议的一部分。</h1>
         <p>所有发布内容须经审核，审核通过后才会同步给参会者。</p>
       </div>
     </div>
-    <nav class="tabs">
-      <button :class="{ active: interactionTab === 0 }" @click="interactionTab = 0">发布签到</button>
-      <button :class="{ active: interactionTab === 1 }" @click="interactionTab = 1">发布投票</button>
-      <button :class="{ active: interactionTab === 2, dot: unread(activeMeeting) }" @click="interactionTab = 2">回答问题{{ unread(activeMeeting) ? ' · ' + unread(activeMeeting) : '' }}</button>
+    <nav :class="styles.tabs">
+      <el-button :class="[interactionTab === 0 ? styles.active : '']" @click="interactionTab = 0">发布签到</el-button>
+      <el-button :class="[interactionTab === 1 ? styles.active : '']" @click="interactionTab = 1">发布投票</el-button>
+      <el-button :class="[interactionTab === 2 ? styles.active : '', unread(activeMeeting) ? styles.dot : '']" @click="interactionTab = 2">回答问题{{ unread(activeMeeting) ? ' · ' + unread(activeMeeting) : '' }}</el-button>
     </nav>
 
-    <div v-if="interactionTab === 0" class="interactive-layout">
-      <section class="panel">
+    <div v-if="interactionTab === 0" :class="styles.interactiveLayout">
+      <section :class="styles.panel">
         <template v-if="!activeMeeting.talks.length">
           <h2>发布议程签到</h2>
-          <p class="empty">当前会议没有可发布签到的议程。</p>
+          <EmptyState description="当前会议没有可发布签到的议程" />
         </template>
         <template v-else>
-          <div class="section-title">
+          <div :class="styles.sectionTitle">
             <h2>发布议程签到</h2>
             <p>发布签到场次，审核后开放个人签到码，由工作人员扫码核销。</p>
           </div>
-          <form v-if="checkOptions.length" @submit.prevent="submitCheck()">
-            <label>对应议程
-              <select v-model="checkForm.talk" @change="checkTimes()">
-                <option v-for="({ t, i }) in checkOptions" :key="i" :value="i">{{ t.title }} · {{ t.starts ? dayjs(t.starts).format("YYYY-MM-DD HH:mm") : "-" }}</option>
-              </select>
-            </label>
-            <div class="hint">{{ activeMeeting.talks[checkForm.talk]?.room }} · {{ activeMeeting.talks[checkForm.talk]?.starts ? dayjs(activeMeeting.talks[checkForm.talk]?.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ activeMeeting.talks[checkForm.talk]?.ends ? dayjs(activeMeeting.talks[checkForm.talk]?.ends).format("YYYY-MM-DD HH:mm") : "-" }}</div>
-            <div class="form-grid">
-              <label>签到开始时间<input type="datetime-local" v-model="checkForm.starts" required /></label>
-              <label>签到结束时间<input type="datetime-local" v-model="checkForm.ends" required /></label>
+          <el-form v-if="checkOptions.length" :class="styles.form" label-position="top" @submit.prevent>
+            <el-form-item label="对应议程">
+              <el-select v-model="checkForm.talk" @change="checkTimes()">
+                <el-option v-for="({ t, i }) in checkOptions" :key="i" :value="i" :label="`${t.title} · ${t.starts ? dayjs(t.starts).format('YYYY-MM-DD HH:mm') : '-'}`" />
+              </el-select>
+            </el-form-item>
+            <div :class="styles.hint">{{ activeMeeting.talks[checkForm.talk]?.room }} · {{ activeMeeting.talks[checkForm.talk]?.starts ? dayjs(activeMeeting.talks[checkForm.talk]?.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ activeMeeting.talks[checkForm.talk]?.ends ? dayjs(activeMeeting.talks[checkForm.talk]?.ends).format("YYYY-MM-DD HH:mm") : "-" }}</div>
+            <div :class="styles.formGrid">
+              <el-form-item label="签到开始时间">
+                <el-date-picker v-model="checkForm.starts" type="datetime" value-format="YYYY-MM-DDTHH:mm" placeholder="选择开始时间" />
+              </el-form-item>
+              <el-form-item label="签到结束时间">
+                <el-date-picker v-model="checkForm.ends" type="datetime" value-format="YYYY-MM-DDTHH:mm" placeholder="选择结束时间" />
+              </el-form-item>
             </div>
-            <p class="muted">仅显示未结束议程；时间应在议程开始前2小时至结束之间。</p>
-            <div class="footer-actions"><small>审批前不会生成可用入口</small><button class="primary" :disabled="isSubmittingCheck">提交签到审核</button></div>
-          </form>
-          <p v-else class="empty">所有议程均已结束，暂无可发布的签到。</p>
+            <p :class="styles.muted">仅显示未结束议程；时间应在议程开始前2小时至结束之间。</p>
+            <div :class="styles.footerActions"><small>审批前不会生成可用入口</small><el-button type="primary" :loading="isSubmittingCheck" @click="submitCheck()">提交签到审核</el-button></div>
+          </el-form>
+          <EmptyState v-else description="所有议程均已结束，暂无可发布的签到" />
         </template>
       </section>
-      <section class="panel">
+      <section :class="styles.panel">
         <h2>签到发布记录</h2>
-        <article v-for="c in activeMeeting.checks" :key="c.id" class="review-item">
-          <div class="row"><h3>{{ activeMeeting.talks[c.talk]?.title }}</h3><span class="badge" :class="badgeClass(c.status)">{{ c.status }}</span></div>
+        <article v-for="c in activeMeeting.checks" :key="c.id" :class="styles.reviewItem">
+          <div :class="styles.row"><h3>{{ checkTitle(c) }}</h3><el-tag round :type="badgeClass(c.status)">{{ c.status }}</el-tag></div>
           <p>{{ c.starts ? dayjs(c.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ c.ends ? dayjs(c.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
           <p v-if="c.status === '已通过'">已签到 {{ c.count || 0 }} 人 · 预计 {{ activeMeeting.capacity }} 人</p>
-          <button v-if="c.status === '已通过'" @click="showCheck(c)">签到入口与结果</button>
-          <button v-else-if="c.status === '待审核'" :disabled="isWithdrawingInteraction" @click="withdrawInteraction('checks', c.id)">撤销审核</button>
+          <el-alert v-if="c.reason" type="warning" :title="c.reason" :closable="false" />
+          <el-button v-if="c.status === '已通过'" @click="showCheck(c)">签到入口与结果</el-button>
+          <el-button v-else-if="c.status === '待审核'" :disabled="isWithdrawingInteraction" @click="withdrawInteraction('checks', c.id)">撤销审核</el-button>
           <small v-else>已退出审核队列，可重新发布</small>
         </article>
-        <div v-if="!activeMeeting.checks.length" class="empty">暂无发布记录</div>
+        <EmptyState v-if="!activeMeeting.checks.length" description="暂无发布记录" />
       </section>
     </div>
 
-    <div v-else-if="interactionTab === 1 && surveyDraft" class="interactive-layout">
-      <section class="panel">
+    <div v-else-if="interactionTab === 1 && surveyDraft" :class="styles.interactiveLayout">
+      <section :class="styles.panel">
         <h2>发布投票问卷</h2>
-        <p class="muted">整份问卷提交管理员审核，通过后立即开放。</p>
-        <form @submit.prevent="submitSurvey()">
-          <label>投票标题<input v-model="surveyDraft.title" maxlength="120" required /></label>
-          <label style="margin-top: 18px">截止时间<input type="datetime-local" v-model="surveyDraft.ends" :max="activeMeeting.ends ? dayjs(activeMeeting.ends).format('YYYY-MM-DDTHH:mm') : ''" required /></label>
-          <p class="muted">提交即申请发布，管理员审核通过后自动上线。</p>
-          <article v-for="(q, i) in surveyDraft.questions" :key="i" class="review-item">
-            <div class="row">
+        <p :class="styles.muted">整份问卷提交管理员审核，通过后立即开放。</p>
+        <el-form :class="styles.form" label-position="top" @submit.prevent>
+          <el-form-item label="投票标题">
+            <el-input v-model="surveyDraft.title" maxlength="120" show-word-limit />
+          </el-form-item>
+          <el-form-item label="截止时间">
+            <el-date-picker v-model="surveyDraft.ends" type="datetime" value-format="YYYY-MM-DDTHH:mm" placeholder="选择截止时间" />
+          </el-form-item>
+          <p :class="styles.muted">提交即申请发布，管理员审核通过后自动上线。</p>
+          <article v-for="(q, i) in surveyDraft.questions" :key="i" :class="styles.reviewItem">
+            <div :class="styles.row">
               <h3>问题 {{ Number(i) + 1 }}</h3>
-              <button type="button" :disabled="surveyDraft.questions.length === 1" @click="removeQuestion(i)">删除问题</button>
+              <el-button :disabled="surveyDraft.questions.length === 1" @click="removeQuestion(i)">删除问题</el-button>
             </div>
-            <label>问题标题<input v-model="q.title" required maxlength="120" /></label>
-            <div class="form-grid">
-              <label>题型
-                <select v-model="q.type" @change="updateQuestionType(i)">
-                  <option value="SINGLE">单选</option>
-                  <option value="MULTI">多选</option>
-                </select>
-              </label>
-              <label>填写要求
-                <select v-model="q.required">
-                  <option :value="true">必填</option>
-                  <option :value="false">选填</option>
-                </select>
-              </label>
+            <el-form-item label="问题标题">
+              <el-input v-model="q.title" maxlength="120" show-word-limit />
+            </el-form-item>
+            <div :class="styles.formGrid">
+              <el-form-item label="题型">
+                <el-select v-model="q.type" @change="updateQuestionType(i)">
+                  <el-option label="单选" value="SINGLE" />
+                  <el-option label="多选" value="MULTI" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="填写要求">
+                <el-select v-model="q.required">
+                  <el-option label="必填" :value="true" />
+                  <el-option label="选填" :value="false" />
+                </el-select>
+              </el-form-item>
             </div>
-            <div v-for="(_, j) in q.options" :key="j" class="row" style="gap: 10px; margin: 10px 0">
+            <div v-for="(_, j) in q.options" :key="j" :class="styles.row" style="gap: 10px; margin: 10px 0">
               <strong>{{ String.fromCharCode(65 + Number(j)) }}.</strong>
-              <input :aria-label="'第' + (Number(i) + 1) + '题选项' + String.fromCharCode(65 + Number(j))" v-model="q.options[j]" required maxlength="120" />
-              <button type="button" :disabled="q.options.length <= 2" @click="removeOption(i, j)">删除</button>
+              <el-input :aria-label="'第' + (Number(i) + 1) + '题选项' + String.fromCharCode(65 + Number(j))" v-model="q.options[j]" maxlength="120" />
+              <el-button :disabled="q.options.length <= 2" @click="removeOption(i, j)">删除</el-button>
             </div>
-            <button type="button" @click="addOption(i)">＋ 添加选项</button>
+            <el-button @click="addOption(i)">＋ 添加选项</el-button>
             <template v-if="q.type === 'MULTI'">
-              <div class="form-grid">
-                <label>至少选择<input type="number" min="1" :max="q.options.length" v-model.number="q.min" required /></label>
-                <label>至多选择<input type="number" :min="q.min" :max="q.options.length" v-model.number="q.max" required /></label>
+              <div :class="styles.formGrid">
+                <el-form-item label="至少选择">
+                  <el-input-number v-model="q.min" :min="1" :max="q.options.length" />
+                </el-form-item>
+                <el-form-item label="至多选择">
+                  <el-input-number v-model="q.max" :min="q.min" :max="q.options.length" />
+                </el-form-item>
               </div>
               <small>选填题可不作答；作答时仍需满足选择数量。</small>
             </template>
           </article>
-          <button type="button" @click="addQuestion()">＋ 添加问题</button>
-          <div class="footer-actions"><small>时间必须在会议时间内</small><button class="primary" :disabled="isSubmittingSurvey">提交整份问卷审核</button></div>
-        </form>
+          <el-button @click="addQuestion()">＋ 添加问题</el-button>
+          <div :class="styles.footerActions"><small>时间必须在会议时间内</small><el-button type="primary" :loading="isSubmittingSurvey" @click="submitSurvey()">提交整份问卷审核</el-button></div>
+        </el-form>
       </section>
-      <section class="panel">
+      <section :class="styles.panel">
         <h2>投票发布记录</h2>
-        <article v-for="p in activeMeeting.polls" :key="p.id" class="review-item">
-          <div class="row"><h3>{{ p.title }}</h3><span class="badge" :class="badgeClass(p.status)">{{ p.status }}</span></div>
+        <article v-for="p in activeMeeting.polls" :key="p.id" :class="styles.reviewItem">
+          <div :class="styles.row"><h3>{{ p.title }}</h3><el-tag round :type="badgeClass(p.status)">{{ p.status }}</el-tag></div>
           <p>{{ p.questions ? p.questions.length + ' 道题' : p.question }}</p>
           <p>{{ p.starts ? dayjs(p.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ p.ends ? dayjs(p.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
-          <p v-if="p.reason" class="notice">{{ p.reason }}</p>
-          <button v-if="p.status === '待审核'" :disabled="isWithdrawingInteraction" @click="withdrawInteraction('polls', p.id)">撤销审核</button>
-          <button v-else-if="p.status === '已通过' && p.release_mode === 'MANUAL' && !p.enabled" class="primary" :disabled="isReleasingPoll" @click="releasePoll({ id: p.surveyId || p.id, survey: !!p.surveyId })">手动开放</button>
-          <details v-if="p.questions">
-            <summary>查看问卷内容</summary>
-            <template v-for="(q, i) in p.questions" :key="i">
-              <h4>{{ q.title }} · {{ q.required ? '必填' : '选填' }} · {{ q.type === 'MULTI' ? '多选' : '单选' }}</h4>
-              <p v-for="(o, j) in q.options" :key="j">{{ String.fromCharCode(65 + Number(j)) }}. {{ o }}</p>
-            </template>
-          </details>
+          <el-alert v-if="p.reason" type="warning" :title="p.reason" />
+          <el-button v-if="p.status === '待审核'" :disabled="isWithdrawingInteraction" @click="withdrawInteraction('polls', p.id)">撤销审核</el-button>
+          <el-button v-else-if="p.status === '已通过' && p.release_mode === 'MANUAL' && !p.enabled" type="primary" :disabled="isReleasingPoll" @click="releasePoll({ id: p.surveyId || p.id, survey: !!p.surveyId })">手动开放</el-button>
+          <el-collapse v-if="p.questions" :class="styles.surveyDetail">
+            <el-collapse-item title="查看问卷内容">
+              <template v-for="(q, i) in p.questions" :key="i">
+                <h4>{{ q.title }} · {{ q.required ? '必填' : '选填' }} · {{ q.type === 'MULTI' ? '多选' : '单选' }}</h4>
+                <p v-for="(o, j) in q.options" :key="j">{{ String.fromCharCode(65 + Number(j)) }}. {{ o }}</p>
+              </template>
+            </el-collapse-item>
+          </el-collapse>
         </article>
-        <p v-if="!activeMeeting.polls.length" class="empty">暂无投票记录</p>
+        <EmptyState v-if="!activeMeeting.polls.length" description="暂无投票记录" />
       </section>
     </div>
 
-    <section v-else class="panel">
-      <div class="section-title row">
+    <section v-else :class="styles.panel">
+      <div :class="[styles.sectionTitle, styles.row]">
         <div>
           <h2>让每个疑问，都得到回应。</h2>
           <p>{{ unread(activeMeeting) }} 条新问题待回答；回复审核通过后公开展示。</p>
         </div>
       </div>
-      <article v-for="q in activeMeeting.questions" :key="q.id" class="review-item">
-        <div class="row">
+      <article v-for="q in activeMeeting.questions" :key="q.id" :class="styles.reviewItem">
+        <div :class="styles.row">
           <div>
             <small>{{ q.name }} · {{ q.time }} · {{ activeMeeting.talks[q.talk]?.title }}</small>
             <h3 style="margin-top: 8px">{{ q.body }}</h3>
           </div>
-          <span class="badge" :class="badgeClass(q.status)">{{ q.status }}</span>
+          <el-tag round :type="badgeClass(q.status)">{{ q.status }}</el-tag>
         </div>
-        <form v-if="q.status === '待回答'" @submit.prevent="submitAnswer(q.id)">
-          <textarea v-model="q.answer" required placeholder="给参会者一个清晰、具体的回答…" style="margin-top: 18px"></textarea>
-          <div class="actions" style="justify-content: flex-end; margin-top: 12px"><button class="primary" :disabled="isSubmittingAnswer">提交回答审核</button></div>
-        </form>
+        <el-form v-if="q.status === '待回答'" :class="styles.form" @submit.prevent>
+          <el-form-item>
+            <el-input v-model="q.answer" type="textarea" :autosize="{ minRows: 4 }" placeholder="给参会者一个清晰、具体的回答…" />
+          </el-form-item>
+          <div :class="styles.actions" style="justify-content: flex-end; margin-top: 12px"><el-button type="primary" :loading="isSubmittingAnswer" @click="submitAnswer(q.id)">提交回答审核</el-button></div>
+        </el-form>
         <template v-else>
-          <p class="pre">{{ q.answer }}</p>
-          <button v-if="q.status === '待审核'" :disabled="isWithdrawingInteraction" @click="withdrawInteraction('questions', q.id)">撤销审核</button>
+          <p :class="styles.pre">{{ q.answer }}</p>
+          <el-button v-if="q.status === '待审核'" :disabled="isWithdrawingInteraction" @click="withdrawInteraction('questions', q.id)">撤销审核</el-button>
           <small v-else>该回答已对参会者展示</small>
         </template>
       </article>
+      <EmptyState v-if="!activeMeeting.questions.length" description="暂无参会者提问" />
     </section>
   </div>
+  <EmptyState v-else description="暂无会议" detail="发布会议后，可在此管理互动内容" />
+  </ErrorState>
+  </LoadingContainer>
 
   <el-dialog v-model="checkDialog.open" title="签到入口与结果" width="min(740px, 94vw)">
     <template v-if="checkDialog.check && activeMeeting">
-      <h3>{{ activeMeeting.talks[checkDialog.check.talk]?.title }}</h3>
+      <h3>{{ checkTitle(checkDialog.check) }}</h3>
       <p>{{ checkDialog.check.starts ? dayjs(checkDialog.check.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ checkDialog.check.ends ? dayjs(checkDialog.check.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
-      <div class="row">
+      <div :class="styles.row">
         <div>
           <VueQrcode :value="qrUrl" :options="{ width: 220 }" @ready="onQrReady" />
           <p><a :href="qrDownloadUrl" download="签到入口.png">下载签到入口码</a></p>
@@ -424,7 +466,7 @@ watch([interactionTab, () => activeMeeting.value?.id], () => {
           <p>各议程签到人数由工作人员核销后统计</p>
         </div>
       </div>
-      <p class="hint">展商发布签到，参会者出示个人码，由工作人员核销。</p>
+      <p :class="styles.hint">展商发布签到，参会者出示个人码，由工作人员核销。</p>
     </template>
   </el-dialog>
 </template>

@@ -48,12 +48,12 @@ export function stage(m: { ends: string | number | Date; starts: string | number
       : "进行中";
 }
 
-/** 状态文案 → 徽标样式类 */
-export function badgeClass(s: string | undefined): string {
-  if (s === "待审核") return "pending";
-  if (s === "已通过" || s === "进行中") return "ok";
-  if (s === "已驳回") return "no";
-  return "";
+/** 状态文案 → el-tag type：待审核→warning、已通过/进行中→success、已驳回→danger，其余 primary */
+export function badgeClass(s: string | undefined): "primary" | "success" | "warning" | "danger" {
+  if (s === "待审核") return "warning";
+  if (s === "已通过" || s === "进行中") return "success";
+  if (s === "已驳回") return "danger";
+  return "primary";
 }
 
 /** 日志动作 → 业务分类 */

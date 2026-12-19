@@ -7,9 +7,11 @@ import dayjs from "dayjs";
 import { eventService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import type { event as Event } from "api/types";
+import { EmptyState, ErrorState, LoadingContainer } from "shared";
+import styles from "./TicketPage.module.scss";
 const props = defineProps({ meetingId: Number });
 // 报名列表首拉（不轮询），供会议下拉选择。
-const { data: joinsData } = useQuery({
+const { data: joinsData, isLoading: joinsLoading, error: joinsError, refetch: refetchJoins } = useQuery({
   queryKey: [EVENT_QUERY_KEY.MY_JOINS] as const,
   queryFn: async () =>
     (await eventService.Joins()).filter((j) => j.status === "APPROVED"),
@@ -26,7 +28,7 @@ const qr = ref("");
 const qrDownloadUrl = ref("");
 const token = ref("");
 // 选中会议的签到议程：15s 轮询，eventId 变化自动重拉。
-const { data: attendanceData } = useQuery({
+const { data: attendanceData, isLoading: attLoading, error: attError, refetch: refetchAtt } = useQuery({
   queryKey: [EVENT_QUERY_KEY.ATTENDANCE, eventId] as const,
   queryFn: () => eventService.Attendance(eventId.value),
   enabled: () => !!eventId.value,
@@ -89,30 +91,44 @@ function onQrReady(canvas: HTMLCanvasElement) {
 }
 </script>
 <template>
-  <section class="panel">
+  <section :class="styles.ticketPanel">
     <h1>参会签到</h1>
     <p>
       报名通过后，按管理员发布的议程时间出示个人签到码。工作人员核销后，页面会显示已签到。
     </p>
-    <label v-if="events.length && !meetingId"
-      >已通过报名的会议<select v-model="eventId">
-        <option v-for="e in events" :key="e.event_id" :value="e.event_id">
-          {{ e.title }}
-        </option>
-      </select></label
-    >
-    <p v-if="!events.length" class="empty">
-      暂无审核通过的报名，暂不能使用签到服务。
-    </p>
-    <p v-if="legacyChecked" class="status-ok">
-      ✓ 历史会议已签到 · {{ legacyChecked }}。这是旧版会议签到，不代表各议程已签到。
-    </p>
-    <div v-for="row in rows" :key="row.id" class="section-block">
+      <LoadingContainer :loading="joinsLoading" text="正在加载报名信息…">
+      <ErrorState :error="joinsError" @btn-click="refetchJoins()">
+      <el-form-item v-if="events.length && !meetingId" label="已通过报名的会议">
+      <el-select v-model="eventId">
+        <el-option
+          v-for="e in events"
+          :key="e.event_id"
+          :label="e.title"
+          :value="e.event_id"
+        />
+      </el-select>
+    </el-form-item>
+    <EmptyState
+      v-if="!events.length"
+      description="暂无审核通过的报名，暂不能使用签到服务"
+    />
+    <el-alert
+      v-if="legacyChecked"
+      type="success"
+      :title="`历史会议已签到 · ${legacyChecked}。这是旧版会议签到，不代表各议程已签到。`"
+    />
+      </ErrorState>
+      </LoadingContainer>
+      <LoadingContainer :loading="attLoading" text="正在加载签到议程…">
+      <ErrorState :error="attError" @btn-click="refetchAtt()">
+      <div v-for="row in rows" :key="row.id" :class="styles.ticketSection">
       <h2>{{ row.title }}</h2>
       <p>{{ row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "-" }} 至 {{ row.ends ? dayjs(row.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
-      <p v-if="row.checked" class="status-ok">
-        ✓ 已签到 · {{ row.checked ? dayjs(row.checked).format("YYYY-MM-DD HH:mm") : "-" }}
-      </p>
+      <el-alert
+        v-if="row.checked"
+        type="success"
+        :title="`已签到 · ${row.checked ? dayjs(row.checked).format('YYYY-MM-DD HH:mm') : '-'}`"
+      />
       <template v-else
         ><p>
           {{
@@ -125,35 +141,42 @@ function onQrReady(canvas: HTMLCanvasElement) {
                   : "签到进行中"
           }}
         </p>
-        <button
+        <el-button
           v-if="
             row.enabled &&
             new Date(row.starts) <= new Date() &&
             new Date(row.ends) > new Date()
           "
+          type="primary"
           :disabled="isTicketPending"
           @click="ticket"
         >
           出示个人签到码
-        </button></template
+        </el-button></template
       >
     </div>
-    <p v-if="eventId && !rows.length">管理员尚未发布该会议的签到活动。</p>
-    <div v-if="qr" class="section-block">
+    <EmptyState
+      v-if="eventId && !rows.length"
+      description="管理员尚未发布该会议的签到活动"
+    />
+    <div v-if="qr" :class="styles.ticketSection">
       <VueQrcode
         :value="qr"
-        :options="{ width: 480, margin: 4, errorCorrectionLevel: 'H' }"
-        class="qr-image"
+        :options="{ width: 220, margin: 4, errorCorrectionLevel: 'H' }"
+        :class="styles.ticketQr"
         @ready="onQrReady"
       />
       <p>
         这是个人身份凭证，工作人员选择对应议程后核销。请勿与管理员的签到入口二维码混淆。
       </p>
       <a :href="qrDownloadUrl" download="个人签到码.png">下载个人签到码图片</a>
-      <details>
-        <summary>备用票据</summary>
-        <code>{{ token }}</code>
-      </details>
+      <el-collapse :class="styles.ticketBackup">
+        <el-collapse-item title="备用票据" name="token">
+          <code>{{ token }}</code>
+        </el-collapse-item>
+      </el-collapse>
     </div>
+      </ErrorState>
+      </LoadingContainer>
   </section>
 </template>

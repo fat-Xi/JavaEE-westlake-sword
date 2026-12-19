@@ -101,6 +101,18 @@ public class Store {
     );
   }
 
+  /** 记录一条关联业务对象的操作日志；refType 标识对象类型，refId 标识对象主键。 */
+  public void log(long user, String action, String refType, long refId) {
+    db.update(
+      "INSERT INTO logs(user_id,action,detail,ref_type,ref_id) VALUES(?,?,?,?,?)",
+      user,
+      action,
+      "",
+      refType,
+      refId
+    );
+  }
+
   // 保留原始编号，并为后续日志补充可读业务对象；不记录凭据或正文。
   private String describe(String action, String detail) {
     String table = null,

@@ -3,12 +3,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
 import { computed, onMounted, reactive } from "vue";
+import { EmptyState } from "shared";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import { badgeClass, date, normalizeAdminData, stage } from "../utils";
 import type { AdminSessionView, AdminTalkView } from "../utils";
 import type { admin as Admin } from "api/types";
+import MetricCard from "../components/metric-card/index.vue";
+import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
 const { data: deskData } = useQuery({
@@ -174,108 +177,115 @@ async function rejectItem(id: string | number): Promise<boolean> {
 </script>
 
 <template>
-  <div class="heading">
+  <div :class="styles.heading">
     <div>
-      <span class="eyebrow">HUIXIANG · MANAGEMENT</span>
+      <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
       <h1>签到有序，现场从容。</h1>
-      <p class="muted">仅能为当前正在进行的议程发布签到；管理员发布，工作人员核销。</p>
+      <p :class="styles.muted">仅能为当前正在进行的议程发布签到；管理员发布，工作人员核销。</p>
     </div>
   </div>
-  <section class="panel">
+  <section :class="styles.panel">
     <h2>会议议程</h2>
-    <div class="table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>会议 / 议程</th>
-            <th>时间 / 会场</th>
-            <th>进行情况</th>
-            <th>签到服务</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="t in checkinTalks" :key="t.id">
-            <td>
-              <small>{{ data.meetings.find((m) => m.id === t.event)?.title }}</small>
-              <br /><strong>{{ t.title }}</strong>
-            </td>
-            <td>
-              {{ dayjs(t.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(t.ends).format("YYYY/MM/DD HH:mm:ss") }}<br /><small>{{ t.room }}</small>
-            </td>
-            <td><span class="badge" :class="badgeClass(stage(t))">{{ stage(t) }}</span></td>
-            <td>
-              <button
-                v-if="data.sessions.find((s) => s.talk === t.id)"
-                @click="openCheckResult(t.id)"
-              >
-                查看签到结果
-              </button>
-              <button
-                v-else
-                class="primary"
-                :disabled="stage(t) !== '进行中'"
-                @click="publishCheck(t.id)"
-              >
-                {{ stage(t) === "进行中" ? "发布签到" : stage(t) === "未开始" ? "议程尚未开始" : "议程已结束" }}
-              </button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+    <div :class="styles.tableWrap">
+      <el-table :class="styles.table" :data="checkinTalks">
+        <!-- @vue-generic {AdminTalkView} -->
+        <el-table-column label="会议 / 议程">
+          <template #default="{ row }">
+            <small>{{ data.meetings.find((m) => m.id === row.event)?.title }}</small>
+            <br /><strong>{{ row.title }}</strong>
+          </template>
+        </el-table-column>
+        <!-- @vue-generic {AdminTalkView} -->
+        <el-table-column label="时间 / 会场">
+          <template #default="{ row }">
+            {{ dayjs(row.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(row.ends).format("YYYY/MM/DD HH:mm:ss") }}<br /><small>{{ row.room }}</small>
+          </template>
+        </el-table-column>
+        <!-- @vue-generic {AdminTalkView} -->
+        <el-table-column label="进行情况">
+          <template #default="{ row }">
+            <el-tag round :type="badgeClass(stage(row))">{{ stage(row) }}</el-tag>
+          </template>
+        </el-table-column>
+        <!-- @vue-generic {AdminTalkView} -->
+        <el-table-column label="签到服务">
+          <template #default="{ row }">
+            <el-button
+              v-if="data.sessions.find((s) => s.talk === row.id)"
+              @click="openCheckResult(row.id)"
+            >
+              查看签到结果
+            </el-button>
+            <el-button
+              v-else
+              type="primary"
+              :disabled="stage(row) !== '进行中'"
+              @click="publishCheck(row.id)"
+            >
+              {{ stage(row) === "进行中" ? "发布签到" : stage(row) === "未开始" ? "议程尚未开始" : "议程已结束" }}
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
     </div>
   </section>
-  <section class="panel">
+  <section :class="styles.panel">
     <h2>展商签到申请</h2>
-    <div v-for="r in checkRequests" :key="r.id" class="item">
+    <div v-for="r in checkRequests" :key="r.id" :class="styles.item">
       <h3>{{ r.body }}</h3>
       <p>{{ dayjs(r.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(r.ends).format("YYYY/MM/DD HH:mm:ss") }} · {{ r.author }}</p>
-      <button class="reject" @click="rejectItem(r.id)">驳回</button>
-      <button class="accept" @click="reviewItem(r.id, true)">审核通过并发布</button>
+      <el-button type="danger" plain @click="rejectItem(r.id)">驳回</el-button>
+      <el-button type="success" plain @click="reviewItem(r.id, true)">审核通过并发布</el-button>
     </div>
-    <div v-if="!checkRequests.length" class="empty">
-      <div class="symbol">◇</div>
-      <h3>暂无待审核签到申请</h3>
-    </div>
+    <EmptyState v-if="!checkRequests.length" description="暂无待审核签到申请" />
   </section>
 
   <el-dialog v-model="modalOpen" :title="modalTitle" width="min(700px, 92vw)">
     <template v-if="modal.kind === 'publishCheck' && modal.talk">
       <h3>{{ modal.talk.title }}</h3>
-      <p class="muted">{{ modal.talk.room }} · {{ dayjs(modal.talk.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(modal.talk.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
-      <form @submit.prevent="saveCheck">
-        <div class="form-grid">
-          <label>
-            开始时间
-            <input v-model="modal.starts" type="datetime-local" required />
-          </label>
-          <label>
-            结束时间
-            <input v-model="modal.ends" type="datetime-local" required />
-          </label>
+      <p :class="styles.muted">{{ modal.talk.room }} · {{ dayjs(modal.talk.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(modal.talk.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
+      <el-form :class="styles.form" label-position="top" @submit.prevent>
+        <div :class="styles.formGrid">
+          <el-form-item label="开始时间" required>
+            <el-date-picker
+              v-model="modal.starts"
+              type="datetime"
+              value-format="YYYY-MM-DDTHH:mm"
+              placeholder="选择开始时间"
+            />
+          </el-form-item>
+          <el-form-item label="结束时间" required>
+            <el-date-picker
+              v-model="modal.ends"
+              type="datetime"
+              value-format="YYYY-MM-DDTHH:mm"
+              placeholder="选择结束时间"
+            />
+          </el-form-item>
         </div>
-        <p class="notice">签到时间须在议程时间范围内，不能重复发布同一议程。</p>
-        <div class="form-actions">
-          <button type="button" @click="modal.kind = ''">取消</button>
-          <button class="accept" :disabled="isSavingCheck">确认发布</button>
+        <el-alert type="info" title="签到时间须在议程时间范围内，不能重复发布同一议程。" />
+        <div :class="styles.formActions">
+          <el-button @click="modal.kind = ''">取消</el-button>
+          <el-button type="success" plain :disabled="isSavingCheck" @click="saveCheck">确认发布</el-button>
         </div>
-      </form>
+      </el-form>
     </template>
 
     <template v-else-if="modal.kind === 'checkResult' && modal.result">
       <p>{{ dayjs(modal.result.s.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(modal.result.s.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
-      <div class="metrics" style="grid-template-columns: 1fr 1fr">
-        <div class="metric"><small>实际核销</small><strong>{{ modal.result.rows.length }}</strong></div>
-        <div class="metric"><small>已通过报名</small><strong>{{ modal.result.eligible }}</strong></div>
+      <div :class="styles.metrics" style="grid-template-columns: 1fr 1fr">
+        <MetricCard label="实际核销" :value="modal.result.rows.length" />
+        <MetricCard label="已通过报名" :value="modal.result.eligible" />
       </div>
-      <div class="table-wrap">
-        <table>
-          <tr><th>参会者</th><th>核销时间</th><th>工作人员</th></tr>
-          <tr v-for="(x, i) in modal.result.rows" :key="i">
-            <td>{{ x.nick }}</td>
-            <td>{{ dayjs(x.checked).format("YYYY/MM/DD HH:mm:ss") }}</td>
-            <td>{{ x.staff }}</td>
-          </tr>
-        </table>
+      <div :class="styles.tableWrap">
+        <el-table :class="styles.table" :data="modal.result.rows">
+          <el-table-column label="参会者" prop="nick" />
+          <!-- @vue-generic {Admin.AttendanceResultsResponse["rows"][number]} -->
+          <el-table-column label="核销时间">
+            <template #default="{ row }">{{ dayjs(row.checked).format("YYYY/MM/DD HH:mm:ss") }}</template>
+          </el-table-column>
+          <el-table-column label="工作人员" prop="staff" />
+        </el-table>
       </div>
     </template>
   </el-dialog>

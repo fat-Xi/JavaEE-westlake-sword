@@ -56,6 +56,8 @@ export interface MeetingCheck {
   status: string;
   talk: number;
   reason?: string;
+  talkId?: number;
+  talkTitle?: string;
 }
 
 /** 问卷问题（surveys.questions JSON 数组元素，enrich 后补充 totals/choice）。 */

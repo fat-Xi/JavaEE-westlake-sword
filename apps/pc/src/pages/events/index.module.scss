@@ -1,0 +1,288 @@
+@keyframes attendeeEnter {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+// v-reveal 指令注入的全局类，仅在 events 页使用，故下沉到本模块。
+:global(.prototype-reveal) {
+  opacity: 0;
+  transform: translateY(24px);
+  transition:
+    opacity 0.65s,
+    transform 0.65s;
+}
+
+:global(.prototype-reveal.visible) {
+  opacity: 1;
+  transform: none;
+}
+
+.copy {
+  text-align: left;
+  margin: 9px 0 20px;
+
+  h1 {
+    font-size: 44px;
+    margin: 16px 0;
+  }
+
+  &:global(.prototype-reveal) {
+    transition-duration: 0.8s;
+  }
+}
+
+.eyebrow {
+  color: #9a8ce7;
+  letter-spacing: 3px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.stats {
+  display: flex;
+  justify-content: flex-start;
+  gap: 65px;
+  margin: 28px 0;
+
+  > div {
+    display: flex;
+    align-items: baseline;
+    gap: 9px;
+  }
+
+  strong {
+    font-size: 38px;
+    color: #6855e5;
+  }
+
+  span {
+    color: #8190a5;
+    font-size: 15px;
+  }
+
+  &:global(.prototype-reveal) {
+    transition-delay: 0.1s;
+  }
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 30px;
+
+  :global(.el-select) {
+    width: 180px;
+    flex: none;
+  }
+}
+
+.filters {
+  display: flex;
+  gap: 10px;
+  margin: 15px 0 25px;
+  flex-wrap: wrap;
+
+  :global(.el-button).active {
+    background: #ebe8ff;
+    color: #6551e8;
+    border-color: #ada0fa;
+  }
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.empty {
+  grid-column: 1 / -1;
+}
+
+.card {
+  background: white;
+  border: 1px solid #e0e5f1;
+  border-radius: 22px;
+  overflow: hidden;
+
+  &:hover {
+    box-shadow: none;
+  }
+
+  &:nth-child(2n) {
+    .cover {
+      --cover-bg: linear-gradient(120deg, #075667, #4bbdb3);
+    }
+  }
+
+  &:global(.prototype-reveal):not(:global(.visible)) {
+    opacity: 0;
+    transform: translateY(24px);
+    animation: none;
+  }
+
+  &:global(.prototype-reveal):global(.visible) {
+    animation: attendeeEnter 0.55s cubic-bezier(0.22, 0.8, 0.25, 1) both;
+  }
+}
+
+.listEnter {
+  animation: attendeeEnter 0.45s ease both;
+}
+
+.cover {
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: 160px;
+  border-radius: 0;
+  border: 0;
+  padding: 22px;
+  color: white;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 10px;
+  --cover-bg: linear-gradient(120deg, #394698, #877be4);
+  background: var(--cover-bg);
+
+  &:hover:not(:disabled) {
+    background: var(--cover-bg);
+    color: white;
+    border-color: transparent;
+    filter: none;
+  }
+
+  small {
+    position: relative;
+    z-index: 1;
+    color: #ffffffaa;
+    font-size: 12px;
+    letter-spacing: 2px;
+    text-shadow: 0 1px 8px #20334955;
+  }
+}
+
+.cover1 {
+  --cover-bg: linear-gradient(120deg, #245d70, #6bbcb2);
+}
+
+.cover2 {
+  --cover-bg: linear-gradient(120deg, #574978, #b294c7);
+}
+
+.caption {
+  position: relative;
+  z-index: 1;
+  font-size: 23px;
+  font-weight: 700;
+  text-shadow: 0 1px 8px #20334955;
+}
+
+.liveCover {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.body {
+  padding: 24px;
+
+  h3 {
+    min-height: 0;
+    margin: 14px 0;
+    font-size: 22px;
+  }
+
+  p {
+    margin: 16px 0;
+    font-size: 13px;
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 0;
+  border-bottom: 1px solid #b5ccc5;
+  margin-top: 20px;
+
+  &:last-child {
+    border-bottom: 0;
+  }
+}
+
+.badge {
+  display: inline-block;
+  background: #ece9ff;
+  color: #6a58c5;
+  padding: 4px 12px;
+  border-radius: 30px;
+  font-size: 12px;
+}
+
+.live {
+  background: #e4faf0;
+  color: #168864;
+}
+
+.ended {
+  background: #edf1f6;
+  color: #6b7f93;
+}
+
+@media (max-width: 850px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stats {
+    gap: 50px;
+  }
+}
+
+@media (max-width: 650px) {
+  .copy h1 {
+    font-size: 30px;
+  }
+
+  .stats {
+    gap: 20px;
+    flex-wrap: wrap;
+
+    > div {
+      gap: 4px;
+    }
+
+    strong {
+      font-size: 26px;
+    }
+
+    span {
+      font-size: 12px;
+    }
+  }
+}
+
+@media (max-width: 550px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .copy {
+    margin-top: 25px;
+  }
+}

@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import dayjs from "dayjs";
+import type { FormInstance, FormRules } from "element-plus";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import { useStoredUrlQuery } from "shared";
+import { EmptyState, ErrorState, useStoredUrlQuery } from "shared";
 
 import { FORUM_QUERY_KEY } from "api/query-key";
 import { forumService } from "../../../api";
 import { useSession } from "../../../composables/use-session";
-import "../base.css";
+import styles from "./index.module.scss";
 
 interface RelationVars {
   id: number;
@@ -20,16 +21,6 @@ interface ReportVars {
   id: number;
   commentId: number | null;
   reason: string;
-}
-
-interface ModerateVars {
-  id: number;
-  data: {
-    remove: boolean;
-    reason: string;
-    featured: boolean;
-    pinUntil: string | null;
-  };
 }
 
 interface CommentVars {
@@ -53,6 +44,10 @@ const postId = Number(route.params.id);
 const commentPage = ref(1);
 const replyTo = ref<number | null>(null);
 const commentBody = ref("");
+const commentFormRef = ref<FormInstance>();
+const commentRules: FormRules = {
+  body: [{ required: true, message: "请填写评论内容", trigger: "blur" }],
+};
 
 // 帖子详情现拉现用；错误态交给局部 loadError。
 const {
@@ -150,53 +145,6 @@ async function report(id: number, commentId: number | null = null) {
   submitReport({ id, commentId, reason });
 }
 
-const { mutate: moderatePost, isPending: isModerating } = useMutation({
-  mutationFn: (vars: ModerateVars) => forumService.ModeratePost(vars.id, vars.data),
-  onSuccess: async () => {
-    await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.ADMIN] });
-    await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.POST, postId] });
-    router.push({ name: "topic-admin" });
-  },
-  onError: (e: Error) => ElMessage.error(e.message),
-});
-async function moderate(id: number, remove: boolean) {
-  const data: ModerateVars["data"] = { remove, reason: "", featured: false, pinUntil: null };
-  if (remove) {
-    try {
-      data.reason = (await ElMessageBox.prompt("移除原因", "移除帖子")).value;
-    } catch {
-      return;
-    }
-    if (!data.reason?.trim()) return;
-  } else {
-    try {
-      await ElMessageBox.confirm("设为精选？取消则为普通内容", "设为精选");
-      data.featured = true;
-    } catch {
-      data.featured = false;
-    }
-    let days;
-    try {
-      days = (
-        await ElMessageBox.prompt("置顶天数：0取消置顶，1至30天", "置顶", {
-          inputValue: "0",
-        })
-      ).value;
-    } catch {
-      return;
-    }
-    const n = Number(days);
-    if (!Number.isInteger(n) || n < 0 || n > 30) {
-      ElMessage.error("请输入0至30");
-      return;
-    }
-    if (n) {
-      data.pinUntil = dayjs(Date.now() + n * 86400000).format("YYYY-MM-DDTHH:mm:ss");
-    }
-  }
-  moderatePost({ id, data });
-}
-
 const { mutate: postComment, isPending: isPostingComment } = useMutation({
   mutationFn: (vars: CommentVars) =>
     forumService.AddComment(postId, { body: vars.body, parentId: vars.parentId }),
@@ -210,7 +158,9 @@ const { mutate: postComment, isPending: isPostingComment } = useMutation({
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
-function sendComment() {
+async function sendComment() {
+  const valid = await commentFormRef.value?.validate().catch(() => false);
+  if (!valid) return;
   postComment({ body: commentBody.value, parentId: replyTo.value });
 }
 
@@ -266,122 +216,125 @@ onMounted(() => {
 </script>
 
 <template>
-  <div v-if="user" class="forum">
+  <div v-if="user" :class="styles.forum">
     <template v-if="loadError">
-      <section class="panel empty">
-        <h2>帖子暂不可查看</h2>
-        <p>{{ loadError }}</p>
-        <button @click="closeDetail">返回广场</button>
-      </section>
+      <ErrorState
+        :error="loadError"
+        btn-text="返回广场"
+        @btn-click="closeDetail"
+      />
     </template>
 
     <template v-else-if="detail">
-      <button @click="closeDetail">← 返回广场</button>
-      <article class="panel detail">
-        <div class="row">
-          <div class="author">
-            <img class="avatar" :src="detail.avatar || '/avatar.svg'" alt="头像" />
+      <el-button @click="closeDetail">← 返回广场</el-button>
+      <article :class="styles.panel">
+        <div :class="styles.row">
+          <div :class="styles.author">
+            <el-avatar :class="styles.avatar" :size="38" :src="detail.avatar || '/avatar.svg'" />
             <div>
               <strong>{{ detail.nick }}</strong>
-              <span v-if="detail.author_role === 'EXHIBITOR'" class="badge">认证展商</span>
+              <span v-if="detail.author_role === 'EXHIBITOR'" :class="styles.badge">认证展商</span>
               <br /><small>{{ detail.created ? dayjs(detail.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
             </div>
           </div>
-          <div v-if="detail.user_id !== user.id" class="actions">
-            <button
+          <div v-if="detail.user_id !== user.id" :class="styles.actions">
+            <el-button
               :disabled="isRelating"
               @click="relation(detail.user_id, 'FOLLOW', !detail.following)"
             >
               {{ detail.following ? "已关注" : "＋ 关注" }}
-            </button>
-            <button :disabled="isRelating" @click="relation(detail.user_id, 'BLOCK', true)">
+            </el-button>
+            <el-button :disabled="isRelating" @click="relation(detail.user_id, 'BLOCK', true)">
               屏蔽作者
-            </button>
+            </el-button>
           </div>
         </div>
         <h1>{{ detail.title }}</h1>
-        <span class="tag">{{ detail.topic }}</span>
-        <span v-if="detail.featured" class="tag">精选</span>
-        <p class="body">{{ detail.body }}</p>
-        <div class="images">
-          <a
+        <span :class="styles.tag">{{ detail.topic }}</span>
+        <span v-if="detail.featured" :class="styles.tag">精选</span>
+        <p :class="styles.body">{{ detail.body }}</p>
+        <div :class="styles.images">
+          <el-image
             v-for="(src, i) in detail.images"
             :key="i"
-            :href="src"
-            target="_blank"
-            rel="noopener"
-          >
-            <img :src="src" alt="帖子配图" />
-          </a>
+            :src="src"
+            fit="contain"
+            :preview-src-list="detail.images"
+            :initial-index="i"
+            preview-teleported
+          />
         </div>
-        <section v-if="detail.event_id" class="panel">
+        <section v-if="detail.event_id" :class="styles.panel">
           <strong>关联会议：{{ detail.event_title }}</strong>
-          <p class="muted">会议服务仍受原报名审核限制。</p>
-          <button @click="open(detail.event_id)">查看会议 →</button>
+          <p :class="styles.muted">会议服务仍受原报名审核限制。</p>
+          <el-button @click="open(detail.event_id)">查看会议 →</el-button>
         </section>
-        <div class="actions">
-          <button :disabled="isToggling" @click="toggle(detail.id, 'LIKE', !detail.liked)">
+        <div :class="styles.actions">
+          <el-button :disabled="isToggling" @click="toggle(detail.id, 'LIKE', !detail.liked)">
             {{ detail.liked ? "♥ 已点赞" : "♡ 点赞" }} {{ detail.likes }}
-          </button>
-          <button :disabled="isToggling" @click="toggle(detail.id, 'SAVE', !detail.saved)">
+          </el-button>
+          <el-button :disabled="isToggling" @click="toggle(detail.id, 'SAVE', !detail.saved)">
             {{ detail.saved ? "已收藏" : "收藏" }}
-          </button>
-          <button @click="share(detail.id)">分享</button>
-          <button :disabled="isReporting" @click="report(detail.id)">举报</button>
-          <button :disabled="isToggling" @click="toggle(detail.id, 'HIDE', true)">不感兴趣</button>
-          <template v-if="user.role === 'ADMIN'">
-            <button :disabled="isModerating" @click="moderate(detail.id, false)">精选 / 置顶</button>
-            <button class="danger" :disabled="isModerating" @click="moderate(detail.id, true)">移除帖子</button>
-          </template>
+          </el-button>
+          <el-button @click="share(detail.id)">分享</el-button>
+          <el-button :disabled="isReporting" @click="report(detail.id)">举报</el-button>
+          <el-button :disabled="isToggling" @click="toggle(detail.id, 'HIDE', true)">不感兴趣</el-button>
         </div>
       </article>
 
-      <section class="panel">
-        <div class="row">
+      <section :class="styles.panel">
+        <div :class="styles.row">
           <h2>评论 · {{ comments.total }}</h2>
-          <button v-if="replyTo" @click="replyTo = null">取消回复</button>
+          <el-button v-if="replyTo" @click="replyTo = null">取消回复</el-button>
         </div>
-        <form v-if="user.role !== 'ADMIN'" @submit.prevent="sendComment">
-          <label>
-            {{ replyTo ? "回复评论#" + replyTo : "发表观点" }}
-            <textarea
+        <el-form
+          ref="commentFormRef"
+          :model="{ body: commentBody }"
+          :rules="commentRules"
+          :class="styles.form"
+          label-position="top"
+          @submit.prevent
+        >
+          <el-form-item :label="replyTo ? '回复评论#' + replyTo : '发表观点'" prop="body">
+            <el-input
               v-model="commentBody"
+              type="textarea"
+              :rows="3"
               maxlength="500"
-              required
               placeholder="友善交流，尊重不同观点"
-            ></textarea>
-          </label>
-          <button class="primary" :disabled="isPostingComment">发布评论</button>
-        </form>
+            />
+          </el-form-item>
+          <el-button type="primary" :disabled="isPostingComment" @click="sendComment">发布评论</el-button>
+        </el-form>
         <template v-if="comments.rows.length">
           <article
             v-for="c in comments.rows"
             :key="c.id"
-            class="comment"
+            :class="styles.comment"
             :id="'comment-' + c.id"
           >
-            <div class="author">
-              <img class="avatar" :src="c.avatar || '/avatar.svg'" alt="头像" />
+            <div :class="styles.author">
+              <el-avatar :class="styles.avatar" :size="38" :src="c.avatar || '/avatar.svg'" />
               <div>
                 <strong>{{ c.nick }}</strong><br /><small>{{ c.created ? dayjs(c.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
               </div>
             </div>
             <small v-if="c.reply_to">回复 {{ c.reply_to }}</small>
-            <p class="body">{{ c.body }}</p>
-            <div class="actions">
-              <button @click="replyTo = c.id">回复</button>
-              <button @click="report(detail.id, c.id)">举报</button>
-              <button v-if="c.user_id === user.id" :disabled="isRemovingComment" @click="deleteComment(c.id)">删除</button>
+            <p :class="styles.body">{{ c.body }}</p>
+            <div :class="styles.actions">
+              <el-button @click="replyTo = c.id">回复</el-button>
+              <el-button @click="report(detail.id, c.id)">举报</el-button>
+              <el-button v-if="c.user_id === user.id" :disabled="isRemovingComment" @click="deleteComment(c.id)">删除</el-button>
             </div>
           </article>
         </template>
-        <p v-else class="empty">还没有评论，来分享你的观点。</p>
-        <div class="row">
-          <button :disabled="commentPage === 1" @click="commentPage--">上一页</button>
+        <EmptyState v-else description="还没有评论，来分享你的观点" />
+        <div :class="styles.row">
+          <el-button :disabled="commentPage === 1" @click="commentPage--">上一页</el-button>
           <small>第 {{ commentPage }} 页</small>
-          <button :disabled="commentPage * 20 >= comments.total" @click="commentPage++">
+          <el-button :disabled="commentPage * 20 >= comments.total" @click="commentPage++">
             下一页
-          </button>
+          </el-button>
         </div>
       </section>
     </template>

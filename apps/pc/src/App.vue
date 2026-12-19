@@ -12,12 +12,6 @@ setupSessionQuery();
 
 const router = useRouter();
 
-// 页面切换回顶部；聊天发送仅滚动聊天区，不滚动整页。
-watch(
-  () => router.currentRoute.value.fullPath,
-  () => window.scrollTo({ top: 0, behavior: "instant" }),
-);
-
 // 访问埋点：ADMIN / EXHIBITOR 全屏工作台不上报。
 const { mutate: trackVisit } = useMutation({
   mutationFn: (page: string) => adminService.Visit({ page }),

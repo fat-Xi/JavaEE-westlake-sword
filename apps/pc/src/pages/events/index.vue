@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from "vue-router";
-import { useStoredUrlQuery } from "shared";
+import { EmptyState, useStoredUrlQuery } from "shared";
 import { useSession } from "../../composables/use-session";
 import { ref, computed, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
@@ -9,6 +9,7 @@ import dayjs from "dayjs";
 import { authService, eventService } from "../../api";
 import type { event as Event } from "api/types";
 import EventCarousel from "../../components/EventCarousel.vue";
+import styles from "./index.module.scss";
 const route = useRoute();
 const router = useRouter();
 const { user } = useSession();
@@ -48,8 +49,8 @@ const names = [
   "西湖论剑 · 数字安全未来峰会",
   "AI 原生应用与可信计算论坛",
   "云上共生 · 企业安全实践",
-  "行业交流会 · 报名待审核示例",
-  "现场签到体验日 · 正在签到",
+  "行业交流会",
+  "现场签到体验日",
 ];
 const summary = computed<Event.EventSummary>(
   () => summaryData.value ?? { talks: 0, speakers: 0 },
@@ -114,14 +115,14 @@ const listKey = computed(() =>
 );
 </script>
 <template>
-  <div class="discover-page">
-    <section v-reveal class="discover-copy">
-      <span class="eyebrow">EXPLORE · CONNECT · INSPIRE</span>
+  <div>
+    <section v-reveal :class="styles.copy">
+      <span :class="styles.eyebrow">EXPLORE · CONNECT · INSPIRE</span>
       <h1>下一次灵感，在这里发生。</h1>
-      <p>你好，{{ user?.nick }}。开启你的参会之旅 ↗</p>
+      <p>你好，{{ user?.nick }}。开启你的参会之旅</p>
     </section>
     <EventCarousel :slides="rows.slice(0, 3)" @open="(r) => open(r.id)" />
-    <div v-reveal class="discover-stats">
+    <div v-reveal :class="styles.stats">
       <div>
         <strong>{{ String(rows.length).padStart(2, "0") }}</strong
         ><span>场精选会议</span>
@@ -135,74 +136,75 @@ const listKey = computed(() =>
         ><span>个专题议程</span>
       </div>
     </div>
-    <div v-reveal class="discovery-toolbar">
+    <div v-reveal :class="styles.toolbar">
       <h2>发现值得参与的活动</h2>
-      <select v-model="sort" aria-label="活动排序">
-        <option>推荐优先</option>
-        <option>热度最高</option>
-        <option>时间最近</option>
-      </select>
+      <el-select v-model="sort" aria-label="活动排序">
+        <el-option label="推荐优先" value="推荐优先" />
+        <el-option label="热度最高" value="热度最高" />
+        <el-option label="时间最近" value="时间最近" />
+      </el-select>
     </div>
-    <nav class="discovery-filters" aria-label="活动状态">
-      <button
+    <nav :class="styles.filters" aria-label="活动状态">
+      <el-button
         v-for="name in ['全部', '未开始', '进行中', '已结束']"
         :key="name"
-        :class="{ active: status === name }"
+        :class="status === name ? styles.active : ''"
         @click="status = name"
       >
         {{ name }}
-      </button>
+      </el-button>
     </nav>
-    <div :key="listKey" class="activity-grid">
+    <div :key="listKey" :class="styles.grid">
       <article
         v-for="(event, index) in filtered"
         :key="event.id"
         v-reveal
-        class="activity-card list-enter"
+        :class="[styles.card, styles.listEnter]"
         :style="{ animationDelay: Math.floor(index / 3) * 75 + 'ms' }"
       >
-        <button
-          class="activity-cover"
-          :class="'cover-' + (event.id % 3)"
+        <el-button
+          :class="[styles.cover, styles['cover' + (event.id % 3)]]"
           @click="open(event.id)"
         >
-          <img
+          <el-image
             v-if="event.cover"
-            class="live-cover"
+            :class="styles.liveCover"
             :src="event.cover"
-            alt="会议封面"
+            fit="cover"
           />
           <small v-if="!event.cover || event.cover_title || event.meeting_type"
             >{{ topic(event) }} /
             {{ event.starts ? dayjs(event.starts).format("YYYY") : "-" }}</small
           ><span
             v-if="!event.cover || event.cover_title || event.meeting_type"
-            class="cover-caption"
+            :class="styles.caption"
             >{{ event.cover_title || topic(event) + " · 新视野" }}</span
           >
-        </button>
-        <div class="activity-body">
+        </el-button>
+        <div :class="styles.body">
           <span
-            class="badge"
-            :class="{
-              live: stage(event) === '进行中',
-              ended: stage(event) === '已结束',
-            }"
+            :class="[
+              styles.badge,
+              stage(event) === '进行中' ? styles.live : '',
+              stage(event) === '已结束' ? styles.ended : '',
+            ]"
             >{{ stage(event) }}</span
           >
           <h3>{{ event.title }}</h3>
           <p>
             {{ event.starts ? dayjs(event.starts).format("M月D日") : "-" }} · {{ event.place }}
           </p>
-          <div class="row">
+          <div :class="styles.row">
             <small>◉ {{ event.views || 0 }} 次浏览</small
-            ><button class="primary" @click="open(event.id)">查看活动 ↗</button>
+            ><el-button type="primary" @click="open(event.id)">查看活动</el-button>
           </div>
         </div>
       </article>
-      <p v-if="!filtered.length" class="empty list-enter">
-        没有匹配的会议，试试其他关键词或筛选条件。
-      </p>
+      <EmptyState
+        v-if="!filtered.length"
+        :class="styles.empty"
+        description="没有匹配的会议，试试其他关键词或筛选条件"
+      />
     </div>
   </div>
 </template>

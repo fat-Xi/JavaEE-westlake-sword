@@ -2,15 +2,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useIntervalFn } from "@vueuse/core";
 import dayjs from "dayjs";
-import { computed, nextTick, reactive, ref } from "vue";
+import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useRouter } from "vue-router";
-import { useStoredUrlQuery } from "shared";
+import { EmptyState, ErrorState, LoadingContainer, useStoredUrlQuery } from "shared";
 import { AUTH_QUERY_KEY, EXHIBITOR_QUERY_KEY } from "api/query-key";
 import type { exhibitor as Exhibitor } from "api/types";
 
 import { authService, exhibitorService } from "../../../api";
 import { cloneMeeting, useEditorDraft } from "../composables/use-editor-draft";
 import { EXHIBITOR_POLL_INTERVAL, badgeClass, posterImages, profileDisplay, unread } from "../utils";
+import styles from "./index.module.scss";
+
+const slidePositions = { center: styles.center, next: styles.next, prev: styles.prev, outside: styles.outside };
+const slideTones = ["", styles.tone1, styles.tone2];
 
 const router = useRouter();
 const queryClient = useQueryClient();
@@ -18,7 +22,12 @@ const queryClient = useQueryClient();
 // 详情页展示对象：预览模式显示编辑器草稿，否则显示已发布会议。
 const { editor } = useEditorDraft();
 
-const { data: meetingsData } = useQuery({
+const {
+  data: meetingsData,
+  isPending: meetingsPending,
+  error: meetingsError,
+  refetch: refetchMeetings,
+} = useQuery({
   queryKey: [EXHIBITOR_QUERY_KEY.MEETINGS] as const,
   queryFn: () => exhibitorService.Meetings(),
   staleTime: EXHIBITOR_POLL_INTERVAL,
@@ -40,6 +49,11 @@ const { urlQuery } = useStoredUrlQuery<{ id: number; preview: boolean }>({
 const selected = computed(() => (urlQuery.value.id > 0 ? urlQuery.value.id : null));
 const previewing = computed(() => urlQuery.value.preview);
 const activeMeeting = computed(() => meetings.value.find((m) => m.id === selected.value) || null);
+// 直接进入本路由且地址栏未指定会议时，自动落到第一个会议，避免空白页。
+watch(meetings, (list) => {
+  const first = list[0];
+  if (selected.value == null && first) urlQuery.value.id = first.id;
+});
 
 const tabs = [
   "活动详情",
@@ -124,6 +138,7 @@ const materialFilter = ref("展商介绍");
 const mapShown = reactive<Record<number, boolean>>({});
 const slideIndex = ref(0);
 const slidePaused = ref(false);
+const detailPanel = ref<HTMLElement | null>(null);
 
 const normalPolls = computed(() => (activeMeeting.value ? activeMeeting.value.polls.filter((p) => !p.surveyId) : []));
 const approvedNormalPolls = computed(() => normalPolls.value.filter((p) => p.status === "已通过"));
@@ -142,7 +157,7 @@ function pollPercent(p: Exhibitor.MeetingPoll, i: number) {
 function selectDetail(n: number) {
   detailTab.value = n;
   nextTick(() => {
-    document.querySelector(".detail-body")?.scrollIntoView({ block: "start", behavior: "smooth" });
+    detailPanel.value?.scrollIntoView({ block: "start", behavior: "smooth" });
   });
 }
 function toggleMap(i: number) {
@@ -197,22 +212,20 @@ function chooseSlide(i: number) {
 useIntervalFn(() => {
   if (!slidePaused.value && !document.hidden && window.scrollY < 250) moveSlide(1);
 }, 3500);
-
-function demoAttachment() {
-  ElMessage.info("演示附件名称；实际上传的本地文件可下载预览。");
-}
 </script>
 
 <template>
-  <div v-if="displayMeeting">
-    <div v-if="previewing" class="preview-band">
+  <LoadingContainer :loading="meetingsPending && !previewing" text="正在加载会议…">
+  <ErrorState :error="!previewing ? meetingsError : null" @btn-click="refetchMeetings()">
+  <div v-if="displayMeeting" :class="styles.page">
+    <div v-if="previewing" :class="styles.previewBand">
       <span>效果预览 · 与参会者会议页面同步</span>
-      <button @click="backToEditor()">← 返回修改</button>
+      <el-button @click="backToEditor()">← 返回修改</el-button>
     </div>
-    <button v-else class="link" @click="router.push({ name: 'exhibit-home' })">← 我发布的会议</button>
+    <el-button v-else link @click="router.push({ name: 'exhibit-home' })">← 我发布的会议</el-button>
 
-    <div class="meeting-stage">
-      <section class="event-carousel" aria-label="会议轮播" @mouseenter="slidePaused = true" @mouseleave="slidePaused = false" @focusin="slidePaused = true" @focusout="slidePaused = false">
+    <div :class="styles.meetingStage">
+      <section :class="styles.eventCarousel" aria-label="会议轮播" @mouseenter="slidePaused = true" @mouseleave="slidePaused = false" @focusin="slidePaused = true" @focusout="slidePaused = false">
         <article
           v-for="(s, i) in slides"
           :key="i"
@@ -221,127 +234,132 @@ function demoAttachment() {
           :aria-label="s.title"
           @click="chooseSlide(i)"
           @keydown.enter="chooseSlide(i)"
-          :class="['feature-slide', slidePosition(i, slides.length), 'tone-' + (s.target === 7 ? 2 : s.target)]"
+          :class="[styles.featureSlide, slidePositions[slidePosition(i, slides.length)], slideTones[s.target === 7 ? 2 : s.target]]"
         >
-          <img v-if="s.image" class="slide-image" :src="s.image" :alt="'会议海报' + (Number(i) + 1)" />
+          <el-image v-if="s.image" :class="styles.slideImage" :src="s.image" fit="cover" />
           <template v-else-if="s.target === 7">
             <h2>{{ displayMeeting.status === '未开始' ? '期待与你相聚' : s.title }}</h2>
-            <div class="wall-board" v-html="signatureNotes(displayMeeting.signatures || [])"></div>
+            <div :class="styles.wallBoard" v-html="signatureNotes(displayMeeting.signatures || [])"></div>
           </template>
           <template v-else>
-            <div class="slide-orbit"></div>
-            <div class="slide-copy">
-              <span class="eyebrow">WESTLAKE SUMMIT / {{ displayMeeting.starts ? dayjs(displayMeeting.starts).format("YYYY") : "-" }}</span>
+            <div :class="styles.slideOrbit"></div>
+            <div :class="styles.slideCopy">
+              <span :class="styles.eyebrow">WESTLAKE SUMMIT / {{ displayMeeting.starts ? dayjs(displayMeeting.starts).format("YYYY") : "-" }}</span>
               <h1>{{ s.title }}</h1>
               <p>{{ s.target === 1 ? '安排你的参会之旅' : displayMeeting.place }}</p>
-              <span v-if="s.target === 0" class="badge" :class="badgeClass(displayMeeting.status)">{{ displayMeeting.status }}</span>
+              <el-tag v-if="s.target === 0" round :type="badgeClass(displayMeeting.status)">{{ displayMeeting.status }}</el-tag>
               <p>{{ s.target === 1 ? '查看议程 ↓' : '查看活动详情 ↓' }}</p>
             </div>
           </template>
         </article>
-        <button class="carousel-arrow left" aria-label="上一张" @click="moveSlide(-1)">‹</button>
-        <button class="carousel-arrow right" aria-label="下一张" @click="moveSlide(1)">›</button>
+        <el-button :class="[styles.carouselArrow, styles.arrowLeft]" aria-label="上一张" @click="moveSlide(-1)">‹</el-button>
+        <el-button :class="[styles.carouselArrow, styles.arrowRight]" aria-label="下一张" @click="moveSlide(1)">›</el-button>
       </section>
     </div>
 
-    <div class="meeting-nav">
-      <button v-for="(t, i) in tabs" :key="t" class="tab-button" :class="{ active: detailTab === i }" @click="selectDetail(i)">{{ t }}</button>
-      <div class="actions">
+    <div :class="styles.meetingNav">
+      <el-button v-for="(t, i) in tabs" :key="t" :class="detailTab === i ? styles.tabActive : ''" @click="selectDetail(i)">{{ t }}</el-button>
+      <div :class="styles.actions">
         <template v-if="!previewing">
-          <button v-if="displayMeeting.status === '已驳回'" class="primary" @click="editMeeting()">修改会议</button>
+          <el-button v-if="displayMeeting.status === '已驳回'" type="primary" @click="editMeeting()">修改会议</el-button>
           <template v-else-if="displayMeeting.status !== '已结束'">
             <template v-if="['未开始', '待审核'].includes(displayMeeting.status)">
-              <button class="primary" @click="editMeeting()">修改会议</button>
-              <button v-if="displayMeeting.status === '待审核'" :disabled="isWithdrawing" @click="requestWithdraw()">撤销审核</button>
+              <el-button type="primary" @click="editMeeting()">修改会议</el-button>
+              <el-button v-if="displayMeeting.status === '待审核'" :disabled="isWithdrawing" @click="requestWithdraw()">撤销审核</el-button>
             </template>
-            <button v-else class="teal" :class="{ dot: unread(displayMeeting) }" @click="openInteraction(0)">互动{{ unread(displayMeeting) ? ' · ' + unread(displayMeeting) : '' }}</button>
+            <el-button v-else :class="[styles.teal, unread(displayMeeting) ? styles.dot : '']" @click="openInteraction(0)">互动{{ unread(displayMeeting) ? ' · ' + unread(displayMeeting) : '' }}</el-button>
           </template>
         </template>
       </div>
     </div>
 
-    <section :key="detailTab" class="panel detail-body screen-enter">
+    <section :key="detailTab" ref="detailPanel" :class="[styles.panel, styles.detailBody, styles.screenEnter]">
       <template v-if="detailTab === 0">
-        <span class="eyebrow">ABOUT THE SUMMIT</span>
+        <span :class="styles.eyebrow">ABOUT THE SUMMIT</span>
         <h2>{{ displayMeeting.title }}</h2>
-        <p class="muted">{{ displayMeeting.starts ? dayjs(displayMeeting.starts).format("YYYY-MM-DD HH:mm") : "-" }} · {{ displayMeeting.place }} · 预计 {{ displayMeeting.capacity }} 人</p>
-        <div class="feature-grid">
-          <article v-for="f in displayMeeting.features" :key="f.title" class="feature"><h3>{{ f.title }}</h3><p>{{ f.body }}</p></article>
+        <p :class="styles.muted">{{ displayMeeting.starts ? dayjs(displayMeeting.starts).format("YYYY-MM-DD HH:mm") : "-" }} · {{ displayMeeting.place }} · 预计 {{ displayMeeting.capacity }} 人</p>
+        <div :class="styles.featureGrid">
+          <el-card v-for="f in displayMeeting.features" :key="f.title" shadow="never"><h3>{{ f.title }}</h3><p>{{ f.body }}</p></el-card>
         </div>
-        <p class="pre">{{ displayMeeting.content }}</p>
+        <p :class="styles.pre">{{ displayMeeting.content }}</p>
       </template>
 
       <template v-else-if="detailTab === 1">
         <h2>{{ displayMeeting.status === '未开始' ? '提前了解议程，安排参会计划。' : '把感兴趣的议程，加入日程。' }}</h2>
-        <article v-for="(t, i) in displayMeeting.talks" :key="t.id || i" class="prototype-timeline">
-          <div class="agenda-time"><b>{{ dayjs(t.starts).format("HH:mm") }}</b><br /><small>— {{ dayjs(t.ends).format("HH:mm") }}</small></div>
+        <article v-for="(t, i) in displayMeeting.talks" :key="t.id || i" :class="styles.prototypeTimeline">
+          <div :class="styles.agendaTime"><b>{{ dayjs(t.starts).format("HH:mm") }}</b><br /><small>— {{ dayjs(t.ends).format("HH:mm") }}</small></div>
           <div>
-            <span class="badge">{{ agendaStatus(t) }}</span>
+            <el-tag round>{{ agendaStatus(t) }}</el-tag>
             <h3>{{ t.title }}</h3>
             <p>{{ t.room }} · 嘉宾：{{ t.speaker }} · {{ t.tags }}</p>
-            <div class="actions">
-              <button @click="toggleAgenda(Number(i))">{{ t.saved ? '✓ 已加入日程' : '＋ 加入日程' }}</button>
-              <button @click="toggleMap(Number(i))">{{ mapShown[Number(i)] ? '收起地图 ↑' : '地图导航 ↗' }}</button>
+            <div :class="styles.actions">
+              <el-button @click="toggleAgenda(Number(i))">{{ t.saved ? '✓ 已加入日程' : '＋ 加入日程' }}</el-button>
+              <el-button @click="toggleMap(Number(i))">{{ mapShown[Number(i)] ? '收起地图' : '地图导航' }}</el-button>
             </div>
-            <div class="agenda-map" v-show="mapShown[Number(i)]"></div>
+            <div :class="styles.agendaMap" v-show="mapShown[Number(i)]"></div>
           </div>
         </article>
+        <EmptyState v-if="!displayMeeting.talks.length" description="暂无议程安排" detail="在编辑器中添加会议议程，审核通过后展示" />
       </template>
 
       <template v-else-if="detailTab === 2">
-        <span class="eyebrow">LIVE &amp; REPLAY</span>
+        <span :class="styles.eyebrow">LIVE &amp; REPLAY</span>
         <h2>不错过每一个精彩瞬间。</h2>
-        <details v-for="t in displayMeeting.talks" :key="t.id" class="review-item">
-          <summary>{{ t.title }} · {{ dayjs(t.starts).format("HH:mm") }}</summary>
-          <video v-if="liveMedia(displayMeeting, t).kind === 'video'" controls preload="none" style="width: 100%; max-height: 500px" :src="liveMedia(displayMeeting, t).url"></video>
-          <iframe v-else-if="liveMedia(displayMeeting, t).kind === 'iframe'" :src="liveMedia(displayMeeting, t).url" :title="t.title" style="width: 100%; height: 460px; border: 0" sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen referrerpolicy="no-referrer"></iframe>
-          <div v-else class="empty">
-            <h3>{{ liveMedia(displayMeeting, t).ended ? (t.had_live ? '回放待管理员发布' : '会议未开放直播，暂无回放') : liveMedia(displayMeeting, t).live ? '直播未开启' : '议程未开始，直播未开启' }}</h3>
-          </div>
-        </details>
+        <el-collapse :class="styles.mediaList">
+          <el-collapse-item v-for="t in displayMeeting.talks" :key="t.id" :name="t.id">
+            <template #title>{{ t.title }} · {{ dayjs(t.starts).format("HH:mm") }}</template>
+            <video v-if="liveMedia(displayMeeting, t).kind === 'video'" controls preload="none" style="width: 100%; max-height: 500px" :src="liveMedia(displayMeeting, t).url"></video>
+            <iframe v-else-if="liveMedia(displayMeeting, t).kind === 'iframe'" :src="liveMedia(displayMeeting, t).url" :title="t.title" style="width: 100%; height: 460px; border: 0" sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen referrerpolicy="no-referrer"></iframe>
+            <EmptyState
+              v-else
+              :description="liveMedia(displayMeeting, t).ended ? (t.had_live ? '回放待管理员发布' : '会议未开放直播，暂无回放') : liveMedia(displayMeeting, t).live ? '直播未开启' : '议程未开始，直播未开启'"
+            />
+          </el-collapse-item>
+        </el-collapse>
+        <EmptyState v-if="!displayMeeting.talks.length" description="暂无直播和回放" detail="议程开放直播后，可在此查看直播与回放" />
       </template>
 
       <template v-else-if="detailTab === 3">
         <h2>从展台，到真实应用。</h2>
-        <nav class="filters">
-          <button v-for="s in ['展商介绍', '会议资讯', '成果展示']" :key="s" :class="{ active: materialFilter === s }" @click="materialFilter = s">{{ s }}</button>
+        <nav :class="styles.filters">
+          <el-button v-for="s in ['展商介绍', '会议资讯', '成果展示']" :key="s" :class="materialFilter === s ? styles.filterActive : ''" @click="materialFilter = s">{{ s }}</el-button>
         </nav>
         <template v-for="(x, i) in (displayMeeting.materials || []).filter((m: Exhibitor.MeetingMaterial) => m.type === materialFilter)" :key="i">
-          <article class="review-item">
+          <article :class="styles.reviewItem">
             <h3>{{ x.title }}</h3>
             <p>{{ x.product }}</p>
-            <details>
-              <summary>查看资料 ↗</summary>
-              <img v-if="x.image" class="preview-attachment" :src="x.image" alt="资料图片" />
-              <p class="pre">{{ x.body }}</p>
-              <div v-for="(f, j) in x.files" :key="j" class="file-item">
-                <span>▤ {{ f.name }} · {{ f.size }}</span>
-                <a v-if="f.data" :download="f.name" :href="f.data">下载</a>
-                <button v-else class="link" @click="demoAttachment">演示附件</button>
-              </div>
-            </details>
+            <el-collapse>
+              <el-collapse-item title="查看资料">
+                <el-image v-if="x.image" :class="styles.previewAttachment" :src="x.image" fit="contain" />
+                <p :class="styles.pre">{{ x.body }}</p>
+                <div v-for="(f, j) in x.files" :key="j" :class="styles.fileItem">
+                  <span>▤ {{ f.name }} · {{ f.size }}</span>
+                  <a v-if="f.data" :download="f.name" :href="f.data">下载</a>
+                </div>
+              </el-collapse-item>
+            </el-collapse>
           </article>
         </template>
-        <div v-if="!(displayMeeting.materials || []).some((m: Exhibitor.MeetingMaterial) => m.type === materialFilter)" class="empty">暂无这类资料。</div>
+        <EmptyState v-if="!(displayMeeting.materials || []).some((m: Exhibitor.MeetingMaterial) => m.type === materialFilter)" description="暂无这类资料" />
       </template>
 
       <template v-else-if="detailTab === 4">
-        <div class="interaction-feed">
-          <div class="row">
+        <div :class="styles.interactionFeed">
+          <div :class="styles.row">
             <h2>每个问题，都值得认真回答。</h2>
-            <button v-if="displayMeeting.status === '进行中' && !previewing" class="teal" :class="{ dot: unread(displayMeeting) }" @click="openInteraction(2)">回答问题 · {{ unread(displayMeeting) }}</button>
+            <el-button v-if="displayMeeting.status === '进行中' && !previewing" :class="[styles.teal, unread(displayMeeting) ? styles.dot : '']" @click="openInteraction(2)">回答问题 · {{ unread(displayMeeting) }}</el-button>
           </div>
-          <article v-for="q in displayMeeting.questions" :key="q.id" class="comment-card">
-            <span class="avatar">{{ q.name.slice(0, 1) }}</span>
+          <article v-for="q in displayMeeting.questions" :key="q.id" :class="styles.commentCard">
+            <el-avatar :class="styles.avatar" :size="36">{{ q.name.slice(0, 1) }}</el-avatar>
             <div>
               <strong>{{ q.name }}</strong>
               <small>　{{ q.time }} · {{ (displayMeeting.talks || [])[q.talk]?.title }}</small>
               <p>{{ q.body }}</p>
-              <span class="badge" :class="badgeClass(q.status)">{{ q.status }}</span>
-              <p v-if="q.answer" class="reply">展商回复：{{ q.answer }}{{ q.status === '待审核' ? '（审核通过后公开）' : '' }}</p>
+              <el-tag round :type="badgeClass(q.status)">{{ q.status }}</el-tag>
+              <p v-if="q.answer" :class="styles.reply">展商回复：{{ q.answer }}{{ q.status === '待审核' ? '（审核通过后公开）' : '' }}</p>
             </div>
           </article>
-          <div v-if="!displayMeeting.questions.length" class="empty">暂无会议提问。</div>
+          <EmptyState v-if="!displayMeeting.questions.length" description="暂无会议提问" />
         </div>
       </template>
 
@@ -349,52 +367,56 @@ function demoAttachment() {
         <template v-if="normalPolls.length">
           <template v-if="approvedNormalPolls.length">
             <template v-for="p in approvedNormalPolls" :key="p.id">
-              <h2 class="poll-title">{{ p.title }}</h2>
+              <h2 :class="styles.pollTitle">{{ p.title }}</h2>
               <small>{{ profile.nick }} · {{ p.ends ? dayjs(p.ends).format("YYYY-MM-DD HH:mm") : "-" }} 截止 · {{ pollTotal(p) }} 人参与</small>
               <h3 style="margin-top: 25px">{{ p.question }}</h3>
-              <div v-for="(o, i) in p.options" :key="i" class="result-option">
-                <div class="row"><span>{{ o }}</span><strong>{{ pollValue(p, Number(i)) }} 票 · {{ pollPercent(p, Number(i)) }}%</strong></div>
-                <progress :max="pollTotal(p) || 1" :value="pollValue(p, Number(i))"></progress>
+              <div v-for="(o, i) in p.options" :key="i" :class="styles.resultOption">
+                <div :class="styles.row"><span>{{ o }}</span><strong>{{ pollValue(p, Number(i)) }} 票 · {{ pollPercent(p, Number(i)) }}%</strong></div>
+                <el-progress :percentage="pollPercent(p, Number(i))" :stroke-width="9" :show-text="false" color="#8871dc" />
               </div>
-              <p class="muted">展商查看统计结果，不参与投票。</p>
+              <p :class="styles.muted">展商查看统计结果，不参与投票。</p>
             </template>
           </template>
-          <div v-else class="empty"><h3>暂无投票结果</h3><p>投票审核通过后将在这里展示选项与实时统计。</p></div>
+          <EmptyState v-else description="暂无投票结果" detail="投票审核通过后将在这里展示选项与实时统计" />
         </template>
-        <section v-for="v in surveyPolls" :key="v.id" class="section-block">
+        <section v-for="v in surveyPolls" :key="v.id" :class="styles.sectionBlock">
           <h2>{{ v.title }}</h2>
           <small>{{ v.people || 0 }} 人已提交</small>
-          <article v-for="(q, i) in v.questions" :key="i" class="review-item">
+          <article v-for="(q, i) in v.questions" :key="i" :class="styles.reviewItem">
             <h3>{{ Number(i) + 1 }}. {{ q.title }}</h3>
             <small>{{ q.type === 'MULTI' ? '多选' : '单选' }} · {{ q.required ? '必填' : '选填' }} · 选择 {{ q.min }} 至 {{ q.max }} 项</small>
-            <div v-for="(o, j) in q.options" :key="j" class="row"><span>{{ String.fromCharCode(65 + Number(j)) }}. {{ o }}</span><strong>{{ q.totals?.[j] || 0 }} 票</strong></div>
+            <div v-for="(o, j) in q.options" :key="j" :class="styles.row"><span>{{ String.fromCharCode(65 + Number(j)) }}. {{ o }}</span><strong>{{ q.totals?.[j] || 0 }} 票</strong></div>
           </article>
         </section>
-        <div v-if="!normalPolls.length && !surveyPolls.length" class="empty">暂无已发布投票</div>
+        <EmptyState v-if="!normalPolls.length && !surveyPolls.length" description="暂无已发布投票" />
       </template>
 
       <template v-else-if="detailTab === 6 || detailTab === 7">
-        <div class="interaction-feed">
+        <div :class="styles.interactionFeed">
           <h2>{{ detailTab === 7 ? '让相遇，留下回响。' : '在交流中，让观点碰撞。' }}</h2>
-          <div v-if="detailTab === 7" class="wall-board" v-html="signatureNotes(displayMeeting.signatures || [])"></div>
-          <article v-for="r in (detailTab === 7 ? displayMeeting.signatures : displayMeeting.comments) || []" :key="r.id" class="comment-card">
-            <img class="avatar" :src="r.avatar || '/avatar.svg'" alt="头像" />
+          <div v-if="detailTab === 7" :class="styles.wallBoard" v-html="signatureNotes(displayMeeting.signatures || [])"></div>
+          <article v-for="r in (detailTab === 7 ? displayMeeting.signatures : displayMeeting.comments) || []" :key="r.id" :class="styles.commentCard">
+            <el-avatar :class="styles.avatar" :size="36" :src="r.avatar || '/avatar.svg'" />
             <div>
               <strong>{{ r.nick }}</strong>
               <small>　{{ r.created ? dayjs(r.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
               <p v-if="detailTab === 7" :class="'font-' + (r.font && ['sans', 'serif', 'hand', 'bold', 'round', 'brush'].includes(r.font) ? r.font : 'sans')">{{ r.body }}</p>
               <p v-else>{{ r.body }}</p>
-              <span v-if="r.product" class="badge">{{ r.product }}</span>
+              <el-tag v-if="r.product" round>{{ r.product }}</el-tag>
             </div>
           </article>
-          <div v-if="!((detailTab === 7 ? displayMeeting.signatures : displayMeeting.comments) || []).length" class="empty">暂无公开记录</div>
+          <EmptyState v-if="detailTab === 6 && !(displayMeeting.comments || []).length" description="暂无公开记录" />
         </div>
       </template>
     </section>
 
-    <details v-if="!previewing" style="margin-top: 20px">
-      <summary class="muted">操作记录 · {{ (displayMeeting.log || []).length }} 条</summary>
-      <p v-for="(l, i) in displayMeeting.log || []" :key="i" class="muted">{{ l.time }}　{{ l.text }}</p>
-    </details>
+    <el-collapse v-if="!previewing" style="margin-top: 20px">
+      <el-collapse-item :title="`操作记录 · ${(displayMeeting.log || []).length} 条`">
+        <p v-for="(l, i) in displayMeeting.log || []" :key="i" :class="styles.muted">{{ l.time }}　{{ l.text }}</p>
+      </el-collapse-item>
+    </el-collapse>
   </div>
+  <EmptyState v-else-if="!previewing" description="暂无会议" detail="发布会议后，可在此查看活动详情" />
+  </ErrorState>
+  </LoadingContainer>
 </template>

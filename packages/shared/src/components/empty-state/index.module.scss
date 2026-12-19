@@ -1,0 +1,33 @@
+.root {
+  --el-empty-padding: 56px 20px;
+  --el-empty-description-margin-top: 14px;
+}
+
+.symbol {
+  font-size: 35px;
+  line-height: 1;
+  color: #b1a2e1;
+}
+
+.img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+.body {
+  text-align: center;
+}
+
+.title {
+  font-size: 17px;
+  font-weight: 600;
+  color: #8592a8;
+}
+
+.detail {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #97a3b5;
+}

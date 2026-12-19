@@ -1,0 +1,278 @@
+@keyframes heroIn {
+  from {
+    opacity: 0;
+    transform: translateY(32px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.eventCarousel {
+  display: block;
+  position: relative;
+  height: 430px;
+  min-height: 0;
+  max-width: 1280px;
+  overflow: hidden;
+  margin: 30px auto 40px;
+  border-radius: 26px;
+  animation: heroIn 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.featureSlide {
+  position: absolute;
+  width: 72%;
+  height: 100%;
+  min-height: 0;
+  left: 14%;
+  top: 0;
+  padding: 42px;
+  border-radius: 24px;
+  border: 0;
+  overflow: hidden;
+  color: white;
+  transform: translateX(0) scale(1);
+  opacity: 1;
+  z-index: 3;
+  transition:
+    transform 0.65s cubic-bezier(0.22, 0.8, 0.25, 1),
+    opacity 0.65s;
+  cursor: pointer;
+  background: linear-gradient(120deg, #111c48, #6758c5);
+
+  h1 {
+    font-size: 45px;
+    line-height: 1.3;
+    margin: 20px 0;
+    color: white;
+    white-space: pre-line;
+  }
+
+  p {
+    color: #e2e6f8;
+  }
+}
+
+.prev {
+  transform: translateX(-94%) scale(0.88);
+  opacity: 0.65;
+  z-index: 1;
+}
+
+.next {
+  transform: translateX(94%) scale(0.88);
+  opacity: 0.65;
+  z-index: 1;
+}
+
+.outside {
+  visibility: hidden;
+  pointer-events: none;
+  transform: scale(0.8);
+  opacity: 0;
+}
+
+.slideTone1 {
+  background: linear-gradient(130deg, #073c55, #21aaa3);
+}
+
+.slideTone2 {
+  background: linear-gradient(130deg, #323469, #b05f9a);
+}
+
+.slideCopy {
+  position: relative;
+  z-index: 1;
+  max-width: 85%;
+}
+
+.eyebrow {
+  font-size: 12px;
+  letter-spacing: 3px;
+  color: #9a8ce7;
+  font-weight: bold;
+}
+
+.badge {
+  display: inline-block;
+  background: #ece9ff;
+  color: #6a58c5;
+  padding: 4px 12px;
+  border-radius: 30px;
+  font-size: 12px;
+}
+
+.slideOrbit {
+  position: absolute;
+  width: 260px;
+  height: 260px;
+  border: 1px solid #b8bdff;
+  border-radius: 50%;
+  right: 20px;
+  top: 45px;
+  opacity: 0.7;
+  box-shadow:
+    inset 0 0 45px #a7a6ff66,
+    0 0 65px #a6a1fa44;
+  transform: rotate(-25deg);
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 35px -25px;
+    border: 2px solid #98dcdf99;
+    border-radius: 50%;
+    transform: rotate(40deg);
+  }
+
+  &::after {
+    inset: -25px 65px;
+    transform: rotate(25deg);
+  }
+}
+
+.livePoster {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.carouselArrow {
+  position: absolute;
+  top: 46%;
+  z-index: 5;
+  background: #ffffff14;
+  border: 0;
+  color: white;
+  font-size: 28px;
+  padding: 5px 13px;
+  border-radius: 50%;
+}
+
+.left {
+  left: 2%;
+}
+
+.right {
+  right: 2%;
+}
+
+.signatureSlide {
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  background: linear-gradient(130deg, #ddd6f3, #d0e8eb) !important;
+
+  h2 {
+    flex: 0 0 auto;
+    margin: 0 0 20px;
+    color: #25425b;
+  }
+
+  .signatureBoard {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+}
+
+.signatureBoard {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: 250px;
+  min-height: 250px;
+  padding: 28px;
+  border-radius: 20px;
+  background:
+    radial-gradient(#b4a6d655 1px, transparent 1px) 0 0 / 22px 22px,
+    linear-gradient(120deg, #eee8fc, #dfefef);
+}
+
+.signatureNote {
+  position: absolute;
+  max-width: 44%;
+  padding: 8px;
+  text-align: center;
+
+  p {
+    font-size: 23px;
+    margin: 0;
+    color: #7b60bf;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    display: none;
+  }
+}
+
+.signatureNote:nth-child(even) p {
+  color: #398e94;
+}
+
+.signatureNote:nth-child(5n + 1) {
+  left: 4%;
+  top: 12%;
+  transform: rotate(-7deg);
+}
+
+.signatureNote:nth-child(5n + 2) {
+  left: 51%;
+  top: 28%;
+  transform: rotate(6deg);
+}
+
+.signatureNote:nth-child(5n + 3) {
+  left: 13%;
+  top: 55%;
+  transform: rotate(3deg);
+}
+
+.signatureNote:nth-child(5n + 4) {
+  left: 53%;
+  top: 70%;
+  transform: rotate(-6deg);
+}
+
+.signatureNote:nth-child(5n) {
+  left: 33%;
+  top: 2%;
+  transform: rotate(-2deg);
+}
+
+@media (max-width: 650px) {
+  .eventCarousel {
+    height: 350px;
+  }
+
+  .featureSlide {
+    width: 82%;
+    left: 9%;
+    padding: 24px;
+
+    h1 {
+      font-size: 29px;
+    }
+  }
+
+  .slideOrbit {
+    right: -90px;
+    opacity: 0.3;
+  }
+
+  .signatureNote p {
+    font-size: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eventCarousel {
+    animation: none;
+  }
+}

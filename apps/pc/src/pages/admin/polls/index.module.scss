@@ -1,0 +1,164 @@
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 28px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: #9c87ef;
+  font-weight: bold;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.panel {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 4px 20px #173e4905;
+  padding: 28px;
+  margin: 0 0 22px;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin: 20px 0;
+  flex-wrap: wrap;
+}
+
+.selectMeeting {
+  width: 340px;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  margin: 0 0 22px;
+
+  :global(.el-segmented) {
+    --el-segmented-bg-color: #f0f3fa;
+    --el-segmented-item-selected-bg-color: #ebe7ff;
+    --el-segmented-item-selected-color: #6952d9;
+    --el-segmented-item-hover-color: #6952d9;
+    --el-border-radius-base: 13px;
+  }
+
+  :global(.el-segmented .el-segmented__item.is-selected) {
+    box-shadow: inset 0 0 0 1px #d1c5ff;
+  }
+}
+
+.enter {
+  animation: enter 0.4s both;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(15px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.item {
+  padding: 23px 0;
+  border-bottom: 1px solid #e7edf5;
+
+  &:last-child {
+    border: 0;
+  }
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+
+  strong {
+    margin-right: 8px;
+  }
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  margin-right: 8px;
+  background: #dcecef;
+  color: #508591;
+}
+
+.note {
+  padding: 16px;
+  background: #f7f9fc;
+  border-radius: 13px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.feature {
+  padding: 20px;
+  background: #f6f5fd;
+  border-radius: 16px;
+}
+
+.formActions {
+  margin-top: 25px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+@media (max-width: 1000px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 600px) {
+  .heading {
+    align-items: flex-start;
+  }
+
+  .heading h1 {
+    font-size: 26px;
+  }
+
+  .panel {
+    padding: 18px;
+  }
+
+  .row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .selectMeeting {
+    width: 100%;
+  }
+}

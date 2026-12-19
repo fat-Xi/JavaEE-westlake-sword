@@ -53,11 +53,11 @@ public class Setup implements CommandLineRunner {
     store.db.update(
       "INSERT INTO events(title,place,starts,ends,capacity,content,status) VALUES(?,?,?,?,?,?,'OPEN')",
       title,
-      "杭州 · 西湖交流中心（演示）",
+      "杭州 · 西湖交流中心",
       start,
       end,
       capacity,
-      "课程设计演示活动，并非真实大会安排。围绕数字安全、云安全与数据治理开展主题交流。\n报名通过后可安排个人日程、参与提问投票、下载资料并领取签到码。"
+      "围绕数字安全、云安全与数据治理开展主题交流。\n报名通过后可安排个人日程、参与提问投票、下载资料并领取签到码。"
     );
     long id = store.db.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     store.db.update(
@@ -118,26 +118,26 @@ public class Setup implements CommandLineRunner {
       store.db.update(
         "INSERT IGNORE INTO profiles(user_id,nick,company,tags) VALUES(?,?,?,?)",
         id,
-        "演示参会者",
-        "课程设计小组",
+        "参会者",
+        "企业1",
         "数据安全,云安全"
       );
     }
     LocalDateTime now = LocalDateTime.now().withSecond(0).withNano(0);
     long current = event(
-      "【演示】数字安全创新交流日",
+      "数字安全创新交流日",
       now.minusHours(1),
       now.plusHours(6),
       120
     );
     long next = event(
-      "【演示】云安全与数据治理论坛",
+      "云安全与数据治理论坛",
       now.plusDays(7),
       now.plusDays(7).plusHours(8),
       80
     );
     long past = event(
-      "【演示】安全技术公开课 · 回顾",
+      "安全技术公开课 · 回顾",
       now.minusDays(7),
       now.minusDays(7).plusHours(3),
       100
@@ -150,7 +150,7 @@ public class Setup implements CommandLineRunner {
           "INSERT INTO talks(event_id,title,speaker,room,starts,ends,tags) VALUES(?,?,?,?,?,?,?)",
           e,
           List.of("数据安全实践", "云原生防护", "安全人才交流").get(i),
-          "演示讲师" + (i + 1),
+          "讲师" + (i + 1),
           "分会场" + (i + 1),
           start,
           start.plusHours(1),
@@ -177,7 +177,7 @@ public class Setup implements CommandLineRunner {
         UUID.randomUUID().toString(),
         staff
       );
-      store.note(u, "欢迎体验演示活动，所有演示内容均非真实大会数据。");
+      store.note(u, "欢迎报名参会，会议日程与资料已开放，可在个人主页查看。");
     }
     for (String kind : List.of(
       "NEWS",
@@ -187,9 +187,9 @@ public class Setup implements CommandLineRunner {
       "WALL"
     )) {
       String title = switch (kind) {
-        case "NEWS" -> "【演示】参会指南与交通提醒";
-        case "RESULT" -> "【演示】安全实验室成果展示";
-        case "EXHIBIT" -> "【演示】青禾安全展台";
+        case "NEWS" -> "参会指南与交通提醒";
+        case "RESULT" -> "安全实验室成果展示";
+        case "EXHIBIT" -> "安全展台";
         case "COMMENT" -> "期待与大家交流数据保护经验";
         default -> "我在西湖论剑等你！";
       };
@@ -203,8 +203,19 @@ public class Setup implements CommandLineRunner {
             : member,
         kind,
         title,
-        "这是一条课程设计演示内容。欢迎体验展商展示、资讯发布与评论互动，实际项目中由管理员或展商提交，经管理员审核后公开。",
-        "演示产品：数据安全管理平台"
+        switch (kind) {
+          case "NEWS" -> "会议期间西湖交流中心周边交通便捷，建议提前 30 分钟到场签到，凭签到码领取参会资料。";
+          case "RESULT" -> "安全实验室近期在数据分类分级与访问审计方向完成多项落地验证，相关成果已在展台开放交流。";
+          case "EXHIBIT" -> "安全展台展示数据安全管理平台，覆盖数据分级分类、血缘追踪与访问审计等核心能力。";
+          case "COMMENT" -> "期待和大家交流数据保护经验，欢迎分享各自团队在隐私合规与访问控制上的做法。";
+          default -> "相聚西湖，连接每一种可能。";
+        },
+        switch (kind) {
+          case "EXHIBIT" -> "数据安全管理平台";
+          case "NEWS" -> "参会须知";
+          case "RESULT" -> "安全实验室成果";
+          default -> "";
+        }
       );
     }
     store.db.update(
@@ -212,7 +223,7 @@ public class Setup implements CommandLineRunner {
       current,
       member,
       "如何在团队项目里落实最小权限？",
-      "演示答复：按角色配置接口权限，并在后端检查用户身份和资源归属。"
+      "按角色配置接口权限，并在后端检查用户身份和资源归属。"
     );
     long q = store.db.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
     store.db.update(
@@ -224,17 +235,17 @@ public class Setup implements CommandLineRunner {
     String file = "demo-guide.txt";
     Files.writeString(
       upload.resolve(file),
-      "西湖论剑课程设计演示资料\n这是演示下载文件，并非真实大会资料。\n建议体验：报名、审核、日程、投票、签到。\n"
+      "参会指南\n1. 报名通过后可安排个人日程。\n2. 可参与提问与投票。\n3. 可下载会议资料并领取签到码。\n"
     );
     store.db.update(
       "INSERT INTO files(event_id,user_id,name,path,size) VALUES(?,?,?,?,?)",
       current,
       admin,
-      "演示参会指南.txt",
+      "参会指南.txt",
       file,
       Files.size(upload.resolve(file))
     );
-    store.log(admin, "初始化演示数据", "demo-v2，仅执行一次");
+    store.log(admin, "系统初始化", "初始化完成");
     store.db.update("INSERT INTO app_meta(name) VALUES('demo-v2')");
   }
 }

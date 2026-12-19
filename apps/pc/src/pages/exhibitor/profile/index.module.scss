@@ -1,0 +1,299 @@
+// 展商个人主页私有样式（组件内聚，不依赖任何跨文件全局类）。
+.root {
+  :global(*) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.welcome {
+  margin: 15px 0 30px;
+
+  h1 {
+    font-size: 38px;
+    letter-spacing: -1px;
+    line-height: 1.4;
+    margin: 12px 0;
+    color: #24374d;
+  }
+
+  p {
+    color: #61778d;
+  }
+}
+
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: #9782ec;
+  font-weight: bold;
+}
+
+.panel {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: none;
+
+  > :global(.el-alert),
+  > :global(.el-button) {
+    grid-column: 1 / -1;
+  }
+
+  > :global(.el-button) {
+    justify-self: end;
+  }
+}
+
+.tabs {
+  grid-column: 1;
+  display: block;
+  position: sticky;
+  top: 110px;
+  align-self: start;
+  padding: 20px;
+  background: white;
+  border: 0;
+  border-radius: 22px;
+  margin: 0;
+
+  :global(.el-button) {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    margin: 6px 0;
+    background: transparent;
+    color: #40536b;
+  }
+
+  :global(.el-button:hover) {
+    background: #f1efff;
+  }
+}
+
+.tabActive {
+  &:global(.el-button) {
+    background: #ebe8ff;
+    color: #6551e8;
+  }
+}
+
+.social {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 0 0 20px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  text-align: center;
+
+  strong {
+    display: block;
+    font-size: 25px;
+    color: #7054d9;
+  }
+
+  span {
+    font-size: 12px;
+    color: #8291a6;
+  }
+}
+
+.body {
+  grid-column: 2;
+  min-width: 0;
+  background: white;
+  border: 1px solid #e2e9f1;
+  border-radius: 24px;
+  padding: 32px;
+
+  h2 {
+    font-size: 25px;
+  }
+
+  p {
+    color: #61778d;
+  }
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+
+  :global(.el-form-item__label) {
+    margin: 0;
+  }
+}
+
+.sectionBlock {
+  border-top: 1px solid var(--line);
+  margin-top: 30px;
+  padding-top: 24px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  p {
+    margin-bottom: 5px;
+    color: #61778d;
+  }
+
+  > div {
+    min-width: 0;
+  }
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.personalRecord {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 230px;
+  gap: 24px;
+  align-items: center;
+
+  > div {
+    min-width: 0;
+  }
+
+  > .actions {
+    display: flex;
+    width: 230px;
+    min-width: 230px;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 12px;
+
+    :global(.el-button) {
+      flex: none;
+      white-space: nowrap;
+    }
+  }
+}
+
+.recordAuthor {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 16px 0;
+
+  :global(.el-avatar) {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  :global(.el-avatar img) {
+    object-fit: cover;
+  }
+
+  strong {
+    font-size: 16px;
+    color: #2b3e56;
+  }
+
+  small {
+    display: block;
+    margin-top: 3px;
+    font-size: 12px;
+    color: #8291a6;
+  }
+}
+
+.recordRole {
+  display: inline-block;
+  font-size: 11px;
+  color: #4d8290;
+  background: #e7f3f3;
+  border-radius: 6px;
+  margin-left: 8px;
+  padding: 1px 7px;
+}
+
+.reviewLabel {
+  display: inline-block;
+  margin: 4px 0 8px;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 13px;
+  background: #eef0f8;
+  color: #63738a;
+}
+
+.approved {
+  background: #e3f5ec;
+  color: #267758;
+}
+
+.pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.9;
+}
+
+@media (max-width: 760px) {
+  .row {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 650px) {
+  .panel {
+    display: block;
+  }
+
+  .tabs {
+    display: flex;
+    position: static;
+    overflow: auto;
+    padding: 8px;
+    margin: 16px 0;
+
+    :global(.el-button) {
+      width: auto;
+      white-space: nowrap;
+    }
+  }
+
+  .body {
+    padding: 20px;
+  }
+}
+
+@media (max-width: 600px) {
+  .personalRecord {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+
+    > .actions {
+      width: 100%;
+      min-width: 0;
+    }
+  }
+}

@@ -3,10 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
 import { computed, onMounted, ref } from "vue";
+import { EmptyState } from "shared";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import { badgeClass, normalizeAdminData, state } from "../utils";
+import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
 const { data: deskData } = useQuery({
@@ -59,42 +61,32 @@ const joinRows = computed(() =>
 </script>
 
 <template>
-  <div class="heading">
+  <div :class="styles.heading">
     <div>
-      <span class="eyebrow">HUIXIANG · MANAGEMENT</span>
+      <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
       <h1>参会报名，有序处理。</h1>
-      <p class="muted">审核用户的参会申请，通过或驳回后会发送消息通知。</p>
+      <p :class="styles.muted">审核用户的参会申请，通过或驳回后会发送消息通知。</p>
     </div>
   </div>
-  <section class="panel">
-    <div class="toolbar">
-      <div class="tabs">
-        <button
-          v-for="s in ['待审核', '已通过', '已驳回', '全部']"
-          :key="s"
-          :class="{ active: tab === s }"
-          @click="tab = s"
-        >
-          {{ s }}
-        </button>
+  <section :class="styles.panel">
+    <div :class="styles.toolbar">
+      <div :class="styles.tabs">
+        <el-segmented v-model="tab" :options="['待审核', '已通过', '已驳回', '全部']" />
       </div>
     </div>
-    <article v-for="j in joinRows" :key="j.id" class="item row">
+    <article v-for="j in joinRows" :key="j.id" :class="[styles.item, styles.row]">
       <div>
         <strong>{{ j.name }}</strong>
-        <span class="badge" :class="badgeClass(state(j.status))">{{ state(j.status) }}</span>
+        <el-tag round :type="badgeClass(state(j.status))">{{ state(j.status) }}</el-tag>
         <p>{{ data.events.find((e) => e.id === j.event_id)?.title || "会议已移除" }}</p>
         <small>申请时间：{{ dayjs(j.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
-        <p v-if="j.reason" class="notice">{{ j.reason }}</p>
+        <el-alert v-if="j.reason" type="warning" :title="j.reason" />
       </div>
-      <div v-if="j.status === 'PENDING'" class="actions">
-        <button class="reject" @click="joinReview(j.id, false)">驳回报名</button>
-        <button class="accept" @click="joinReview(j.id, true)">通过报名</button>
+      <div v-if="j.status === 'PENDING'" :class="styles.actions">
+        <el-button type="danger" plain @click="joinReview(j.id, false)">驳回报名</el-button>
+        <el-button type="success" plain @click="joinReview(j.id, true)">通过报名</el-button>
       </div>
     </article>
-    <div v-if="!joinRows.length" class="empty">
-      <div class="symbol">◇</div>
-      <h3>暂无符合条件的报名申请</h3>
-    </div>
+    <EmptyState v-if="!joinRows.length" description="暂无符合条件的报名申请" />
   </section>
 </template>

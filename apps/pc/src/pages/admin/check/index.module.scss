@@ -1,0 +1,118 @@
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 28px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: #9c87ef;
+  font-weight: bold;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.panel {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 4px 20px #173e4905;
+  padding: 28px;
+  margin: 0 0 22px;
+}
+
+.tableWrap {
+  overflow: auto;
+}
+
+.item {
+  padding: 23px 0;
+  border-bottom: 1px solid #e7edf5;
+
+  &:last-child {
+    border: 0;
+  }
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.formActions {
+  margin-top: 25px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin: 25px 0;
+}
+
+.form {
+  :global(.el-form-item__label) {
+    color: #24374d;
+    font-weight: 600;
+  }
+
+  :global(.el-date-editor) {
+    width: 100%;
+  }
+}
+
+.table {
+  :global(.el-table) {
+    --el-table-border-color: #e9edf6;
+    --el-table-header-bg-color: #f7f9fc;
+    --el-table-header-text-color: #8291a8;
+    --el-table-text-color: #40536b;
+  }
+
+  :global(.el-table th.el-table__cell) {
+    font-size: 12px;
+    font-weight: normal;
+    padding: 14px 12px;
+  }
+
+  :global(.el-table td.el-table__cell) {
+    padding: 19px 12px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .heading {
+    align-items: flex-start;
+  }
+
+  .heading h1 {
+    font-size: 26px;
+  }
+
+  .panel {
+    padding: 18px;
+  }
+
+  .formGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .metrics {
+    gap: 10px;
+  }
+}

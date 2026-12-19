@@ -38,7 +38,8 @@ export function useSession() {
       const me = await globalQueryClient.ensureQueryData({
         queryKey: [AUTH_QUERY_KEY.ME] as const,
         queryFn: () => authService.Me(),
-        staleTime: Infinity
+        staleTime: Infinity,
+        retry: false
       });
       auth.setUser(me);
       return me;
@@ -67,7 +68,7 @@ export function homeRoute(): RouteLocationRaw {
   if (!u) return { name: "login" };
   if (u.role === "ADMIN") return { name: "admin" };
   if (u.role === "EXHIBITOR") {
-    return u.status === "APPROVED" ? { name: "exhibit" } : { name: "mine" };
+    return u.status === "APPROVED" ? { name: "exhibit" } : { name: "exhibit-profile" };
   }
   if (u.role === "STAFF") return { name: "checkin" };
   return u.status === "APPROVED" ? { name: "events" } : { name: "mine" };

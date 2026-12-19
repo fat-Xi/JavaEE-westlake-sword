@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useMutation } from "@tanstack/vue-query";
 import dayjs from "dayjs";
+import type { UploadFile } from "element-plus";
 import { computed, nextTick, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
 
@@ -8,6 +9,8 @@ import { exhibitorService } from "../../../api";
 import type { exhibitor as Exhibitor } from "api/types";
 import { cloneMeeting, useEditorDraft } from "../composables/use-editor-draft";
 import { posterImages } from "../utils";
+import { EmptyState } from "shared";
+import styles from "./index.module.scss";
 
 const router = useRouter();
 const { editor, storeEditorDraft, deleteEditorDraft } = useEditorDraft();
@@ -17,15 +20,13 @@ const steps = [
   "会议详细信息",
   "会议议程",
   "展商资料",
-  "效果预览",
-  "发布会议",
+  "确认提交",
 ];
 const stepDescriptions = [
   "封面用于会议列表，海报用于活动详情顶部。",
   "以下内容将原样呈现在参会者的活动详情中。",
   "时间、会场、嘉宾与标签同步呈现在会议议程中。",
   "统一管理展商介绍、会议资讯、成果与附件。",
-  "",
   "提交后进入待审核，审核通过后公开展示。",
 ];
 const meetingTypeOptions = ["", "数据安全", "人工智能", "云安全", "现场体验", "行业交流", "技术论坛", "成果发布", "其他"];
@@ -56,7 +57,6 @@ const modal = reactive<{
 });
 
 function stepTo(n: number) {
-  if (n === 4) return preview();
   step.value = n;
   window.scrollTo({ top: 0, behavior: "instant" });
 }
@@ -75,28 +75,26 @@ async function imageData(f: File | undefined) {
   b.close();
   return c.toDataURL("image/jpeg", 0.8);
 }
-async function readImage(e: Event, k: "cover") {
-  const input = e.target;
-  if (!(input instanceof HTMLInputElement)) return;
+async function onCoverChange(uploadFile: UploadFile) {
+  const file = uploadFile.raw;
+  if (!file) return;
   try {
-    editor.value[k] = await imageData(input.files?.[0]);
+    editor.value.cover = await imageData(file);
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : String(err));
   }
 }
-async function readPosters(e: Event) {
-  const input = e.target;
-  if (!(input instanceof HTMLInputElement)) return;
+async function onPosterChange(uploadFile: UploadFile) {
+  const file = uploadFile.raw;
+  if (!file) return;
   try {
-    const files = [...(input.files ?? [])];
     const existing = posterImages(editor.value);
-    if (existing.length + files.length > 8) throw Error("最多上传8张海报，请先移除不需要的图片");
-    const added = await Promise.all(files.map(imageData));
-    editor.value.posters = [...existing, ...added];
+    if (existing.length >= 8) throw Error("最多上传8张海报，请先移除不需要的图片");
+    const added = await imageData(file);
+    editor.value.posters = [...existing, added];
     editor.value.poster = editor.value.posters[0] || "";
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : String(err));
-    input.value = "";
   }
 }
 function movePoster(i: number, step: number) {
@@ -155,34 +153,31 @@ function openMaterialDialog(i: number) {
     ? cloneMeeting(existing)
     : { type: editCategory.value, title: "", product: "", body: "", image: "", files: [] };
 }
-async function materialImage(e: Event) {
-  const input = e.target;
-  if (!(input instanceof HTMLInputElement)) return;
+async function onMaterialImageChange(uploadFile: UploadFile) {
+  const file = uploadFile.raw;
+  if (!file) return;
+  const d = modal.materialDraft;
+  if (!d) return;
   try {
-    const d = modal.materialDraft;
-    if (!d) return;
-    d.image = await imageData(input.files?.[0]);
+    d.image = await imageData(file);
   } catch (err) {
     ElMessage.error(err instanceof Error ? err.message : String(err));
   }
 }
-async function addFiles(e: Event) {
-  const input = e.target;
-  if (!(input instanceof HTMLInputElement)) return;
+async function onFileChange(uploadFile: UploadFile) {
+  const file = uploadFile.raw;
   const d = modal.materialDraft;
-  if (!d) return;
-  for (const file of input.files ?? []) {
-    if (file.size > 2 * 1024 * 1024) {
-      ElMessage.warning("附件过大，请选择2MB以内文件");
-      continue;
-    }
-    const data = await new Promise<string>((resolve) => {
-      const rd = new FileReader();
-      rd.onload = () => resolve(String(rd.result));
-      rd.readAsDataURL(file);
-    });
-    d.files.push({ name: file.name, size: Math.ceil(file.size / 1024) + " KB", data });
+  if (!file || !d) return;
+  if (file.size > 2 * 1024 * 1024) {
+    ElMessage.warning("附件过大，请选择2MB以内文件");
+    return;
   }
+  const data = await new Promise<string>((resolve) => {
+    const rd = new FileReader();
+    rd.onload = () => resolve(String(rd.result));
+    rd.readAsDataURL(file);
+  });
+  d.files.push({ name: file.name, size: Math.ceil(file.size / 1024) + " KB", data });
 }
 function saveMaterial() {
   const d = modal.materialDraft;
@@ -201,8 +196,12 @@ async function removeMaterial(i: number) {
   editor.value.materials.splice(i, 1);
 }
 
-function invalid(): [number, string, string] | null {
+type ValidationIssue = { step: number; field: string; label: string; text: string };
+
+function issues(): ValidationIssue[] {
   const e = editor.value;
+  if (!e) return [];
+  const list: ValidationIssue[] = [];
   for (const [k, l] of [
     ["cover", "封面图片"],
     ["poster", "海报图片"],
@@ -212,43 +211,49 @@ function invalid(): [number, string, string] | null {
     ["ends", "结束时间"],
     ["capacity", "预计人数"],
   ] as const)
-    if (!String(e[k] ?? "").trim()) return [0, k, `请完善${l}`];
-  if (e.ends <= e.starts) return [0, "ends", "结束时间须晚于开始时间"];
-  if (!Number.isInteger(Number(e.capacity)) || Number(e.capacity) < 1) return [0, "capacity", "预计人数须为正整数"];
-  if (!e.content.trim()) return [1, "content", "请填写会议介绍"];
+    if (!String(e[k] ?? "").trim()) list.push({ step: 0, field: k, label: l, text: `请完善${l}` });
+  if (String(e.starts).trim() && String(e.ends).trim() && e.ends <= e.starts) list.push({ step: 0, field: "ends", label: "结束时间顺序", text: "结束时间须晚于开始时间" });
+  if (String(e.capacity).trim() && (!Number.isInteger(Number(e.capacity)) || Number(e.capacity) < 1)) list.push({ step: 0, field: "capacity", label: "预计人数格式", text: "预计人数须为正整数" });
+  if (!e.content.trim()) list.push({ step: 1, field: "content", label: "会议介绍", text: "请填写会议介绍" });
   for (let i = 0; i < 3; i++) {
     const feature = e.features[i];
-    if (!feature) return [1, `features-${i}-title`, `请完善亮点 ${i + 1}`];
+    if (!feature) {
+      list.push({ step: 1, field: `features-${i}-title`, label: `亮点 ${i + 1}`, text: `请完善亮点 ${i + 1}` });
+      continue;
+    }
     for (const k of ["title", "body"] as const)
-      if (!feature[k].trim()) return [1, `features-${i}-${k}`, `请完善亮点 ${i + 1}`];
+      if (!feature[k].trim()) list.push({ step: 1, field: `features-${i}-${k}`, label: `亮点 ${i + 1}`, text: `请完善亮点 ${i + 1}` });
   }
-  if (!e.talks.length) return [2, "talks", "请至少添加一个议程"];
-  if (e.talks.some((t: Exhibitor.MeetingTalk) => t.starts < e.starts || t.ends > e.ends || t.ends <= t.starts))
-    return [2, "talks", "会议时间已改变，请调整议程时间范围"];
-  if (new Date(e.starts) <= new Date()) return [0, "starts", "会议开始时间须晚于当前时间"];
-  return null;
+  if (!e.talks.length) list.push({ step: 2, field: "talks", label: "议程", text: "请至少添加一个议程" });
+  else if (e.talks.some((t: Exhibitor.MeetingTalk) => t.starts < e.starts || t.ends > e.ends || t.ends <= t.starts))
+    list.push({ step: 2, field: "talks", label: "议程时间范围", text: "会议时间已改变，请调整议程时间范围" });
+  if (new Date(e.starts) <= new Date()) list.push({ step: 0, field: "starts", label: "开始时间", text: "会议开始时间须晚于当前时间" });
+  return list;
+}
+function invalid(): ValidationIssue | null {
+  return issues()[0] ?? null;
 }
 function validate() {
   const issue = invalid();
   if (!issue) return true;
-  step.value = issue[0];
+  step.value = issue.step;
   nextTick(() => {
-    const el = document.getElementById("field-" + issue[1]);
+    const el = document.getElementById("field-" + issue.field);
     if (el) {
       el.scrollIntoView({ block: "center", behavior: "instant" });
-      el.classList.add("flash");
+      if (styles.flash) el.classList.add(styles.flash);
       const note = document.createElement("p");
-      note.className = "error-note";
-      note.textContent = issue[2];
+      note.className = styles.errorNote ?? "";
+      note.textContent = issue.text;
       el.append(note);
       setTimeout(() => {
-        el.classList.remove("flash");
+        if (styles.flash) el.classList.remove(styles.flash);
         note.remove();
       }, 2800);
       const first = el.querySelector("input,textarea");
       if (first instanceof HTMLElement) first.focus({ preventScroll: true });
     }
-    ElMessage.warning(issue[2]);
+    ElMessage.warning(issue.text);
   });
   return false;
 }
@@ -271,16 +276,22 @@ function publish() {
   publishMeeting();
 }
 
-const releaseIssue = computed(() => (editor.value ? invalid() : null));
+const releaseProblems = computed(() => (editor.value ? issues() : []));
+const releaseIssue = computed(() => releaseProblems.value[0] ?? null);
 const releaseSteps = computed(() => {
   const e = editor.value;
   if (!e) return [];
+  const pending = releaseProblems.value;
+  const gaps = (s: number) => {
+    const labels = pending.filter((p) => p.step === s).map((p) => p.label);
+    return labels.filter((label, i) => labels.indexOf(label) === i);
+  };
   return [
-    ["基础信息", !!e.title && !!e.cover && !!e.poster],
-    ["会议详细信息", !!e.content && e.features.every((x: Exhibitor.MeetingFeature) => x.title && x.body)],
-    ["会议议程", e.talks.length > 0],
-    ["展商资料（选填）", true],
-  ].map(([label, ok]) => ({ label, ok }));
+    ["基础信息", !!e.title && !!e.cover && !!e.poster, gaps(0)],
+    ["会议详细信息", !!e.content && e.features.every((x: Exhibitor.MeetingFeature) => x.title && x.body), gaps(1)],
+    ["会议议程", e.talks.length > 0 && !pending.some((p) => p.step === 2), gaps(2)],
+    ["展商资料（选填）", true, [] as string[]],
+  ].map(([label, ok, gap]) => ({ label: label as string, ok: ok as boolean, gap: gap as string[] }));
 });
 
 const modalTitle = computed(() => {
@@ -299,146 +310,181 @@ function closeModal() {
 </script>
 
 <template>
-  <div v-if="editor">
-    <div class="heading">
+  <div v-if="editor" :class="styles.page">
+    <div :class="styles.heading">
       <div>
-        <span class="eyebrow">CREATE SOMETHING MEANINGFUL</span>
+        <span :class="styles.eyebrow">CREATE SOMETHING MEANINGFUL</span>
         <h1>{{ editor.id ? '修改会议' : '发布新的会议' }}</h1>
         <p>从一份想法，到一场值得参与的相聚。</p>
       </div>
     </div>
-    <div class="editor">
-      <aside class="sidebar">
-        <button v-for="(s, i) in steps" :key="s" :class="{ active: step === i, 'preview-step': i === 4, 'publish-step': i === 5 }" @click="stepTo(i)">
-          <span class="num">0{{ Number(i) + 1 }}</span>{{ s }}
-        </button>
+    <div :class="styles.editor">
+      <aside :class="styles.sidebar">
+        <el-button v-for="(s, i) in steps" :key="s" :class="[step === i ? styles.active : '']" @click="stepTo(i)">
+          <span :class="styles.num">0{{ Number(i) + 1 }}</span>{{ s }}
+        </el-button>
         <small>基础与详细信息必填<br />至少安排一个完整议程<br />审核通过后公开展示</small>
       </aside>
-      <section class="panel screen-enter">
-        <div class="section-title">
-          <span class="eyebrow">STEP 0{{ step + 1 }}</span>
+      <section :class="[styles.panel, styles.screenEnter]">
+        <div :class="styles.sectionTitle">
+          <span :class="styles.eyebrow">STEP 0{{ step + 1 }}</span>
           <h2>{{ steps[step] }}</h2>
           <p>{{ stepDescriptions[step] }}</p>
         </div>
 
-        <div v-if="step === 0" class="form-grid">
-          <div class="upload" id="field-cover">
+        <div v-if="step === 0" :class="[styles.formGrid, styles.form]">
+          <div :class="styles.upload" id="field-cover">
             <strong>封面图片 *</strong>
-            <img v-if="editor.cover" :src="editor.cover" alt="封面预览" />
-            <span v-else class="muted">＋ 选择本地图片</span>
-            <input type="file" aria-label="封面图片" accept="image/png,image/jpeg,image/webp" @change="readImage($event, 'cover')" />
+            <el-image v-if="editor.cover" :src="editor.cover" fit="cover" />
+            <span v-else :class="styles.muted">＋ 选择本地图片</span>
+            <el-upload :auto-upload="false" :show-file-list="false" accept="image/png,image/jpeg,image/webp" :on-change="onCoverChange">
+              <el-button>选择封面图片</el-button>
+            </el-upload>
             <small>用于参会者首页卡片，建议横向图片。</small>
           </div>
-          <div class="upload" id="field-poster">
+          <div :class="styles.upload" id="field-poster">
             <strong>会议轮播海报 *</strong>
-            <input type="file" multiple accept="image/png,image/jpeg,image/webp" aria-label="海报图片" @change="readPosters($event)" />
+            <el-image v-if="posterImages(editor).length" :src="posterImages(editor)[0]" fit="cover" />
+            <span v-else :class="styles.muted">＋ 选择本地图片</span>
+            <el-upload :auto-upload="false" :show-file-list="false" multiple accept="image/png,image/jpeg,image/webp" :on-change="onPosterChange">
+              <el-button>选择海报图片</el-button>
+            </el-upload>
             <small>可分批添加1—8张，每张不超过5MB；按下列顺序展示在会议轮播中。</small>
-            <div class="poster-list">
+            <div :class="styles.posterList">
               <div v-for="(p, i) in posterImages(editor)" :key="i">
-                <img :src="p" :alt="'海报' + (Number(i) + 1)" />
-                <div class="actions">
-                  <button type="button" :aria-label="'海报' + (Number(i) + 1) + '前移'" :disabled="i === 0" @click="movePoster(i, -1)">←</button>
-                  <button type="button" :aria-label="'海报' + (Number(i) + 1) + '后移'" :disabled="i === posterImages(editor).length - 1" @click="movePoster(i, 1)">→</button>
-                  <button type="button" @click="removePoster(i)">移除</button>
+                <el-image :src="p" fit="cover" />
+                <div :class="styles.actions">
+                  <el-button :aria-label="'海报' + (Number(i) + 1) + '前移'" :disabled="i === 0" @click="movePoster(i, -1)">←</el-button>
+                  <el-button :aria-label="'海报' + (Number(i) + 1) + '后移'" :disabled="i === posterImages(editor).length - 1" @click="movePoster(i, 1)">→</el-button>
+                  <el-button @click="removePoster(i)">移除</el-button>
                 </div>
               </div>
             </div>
           </div>
-          <label id="field-coverTitle">封面标题（选填）<input maxlength="120" v-model="editor.coverTitle" placeholder="留空时显示：会议类型 · 新视野" /></label>
-          <label>会议类型
-            <select aria-label="会议类型" v-model="editor.meetingType">
-              <option v-for="t in meetingTypeOptions" :key="t" :value="t">{{ t || '自动识别' }}</option>
-            </select>
-          </label>
-          <label class="wide" id="field-title">会议标题 *<input v-model="editor.title" /></label>
-          <label class="wide" id="field-place">会议地点 *<input v-model="editor.place" /></label>
-          <label id="field-starts">开始时间 *<input type="datetime-local" v-model="editor.starts" /></label>
-          <label id="field-ends">结束时间 *<input type="datetime-local" v-model="editor.ends" /></label>
-          <label id="field-capacity">预计人数 *<input type="number" min="1" v-model="editor.capacity" /></label>
+          <el-form-item id="field-coverTitle" label="封面标题（选填）">
+            <el-input v-model="editor.coverTitle" maxlength="120" placeholder="留空时显示：会议类型 · 新视野" />
+          </el-form-item>
+          <el-form-item label="会议类型">
+            <el-select v-model="editor.meetingType" placeholder="自动识别">
+              <el-option v-for="t in meetingTypeOptions" :key="t" :value="t" :label="t || '自动识别'" />
+            </el-select>
+          </el-form-item>
+          <el-form-item :class="styles.wide" id="field-title" label="会议标题 *">
+            <el-input v-model="editor.title" />
+          </el-form-item>
+          <el-form-item :class="styles.wide" id="field-place" label="会议地点 *">
+            <el-input v-model="editor.place" />
+          </el-form-item>
+          <el-form-item id="field-starts" label="开始时间 *">
+            <el-date-picker v-model="editor.starts" type="datetime" value-format="YYYY-MM-DDTHH:mm" placeholder="选择开始时间" />
+          </el-form-item>
+          <el-form-item id="field-ends" label="结束时间 *">
+            <el-date-picker v-model="editor.ends" type="datetime" value-format="YYYY-MM-DDTHH:mm" placeholder="选择结束时间" />
+          </el-form-item>
+          <el-form-item id="field-capacity" label="预计人数 *">
+            <el-input v-model="editor.capacity" type="number" min="1" />
+          </el-form-item>
         </div>
 
-        <div v-else-if="step === 1" class="form-grid">
-          <label class="wide" id="field-content">会议介绍 *<textarea v-model="editor.content"></textarea></label>
-          <div v-for="(feature, i) in editor.features" :key="i" class="wide">
+        <div v-else-if="step === 1" :class="[styles.formGrid, styles.form]">
+          <el-form-item :class="styles.wide" id="field-content" label="会议介绍 *">
+            <el-input v-model="editor.content" type="textarea" :autosize="{ minRows: 5 }" />
+          </el-form-item>
+          <div v-for="(feature, i) in editor.features" :key="i" :class="styles.wide">
             <h3 style="margin: 15px 0">亮点 0{{ Number(i) + 1 }}</h3>
-            <div class="form-grid">
-              <label :id="'field-features-' + i + '-title'">亮点标题 *<input v-model="feature.title" /></label>
-              <label :id="'field-features-' + i + '-body'">亮点说明 *<input v-model="feature.body" /></label>
+            <div :class="styles.formGrid">
+              <el-form-item :id="'field-features-' + i + '-title'" label="亮点标题 *">
+                <el-input v-model="feature.title" />
+              </el-form-item>
+              <el-form-item :id="'field-features-' + i + '-body'" label="亮点说明 *">
+                <el-input v-model="feature.body" />
+              </el-form-item>
             </div>
           </div>
         </div>
 
         <template v-else-if="step === 2">
-          <div class="row">
+          <div :class="styles.row">
             <h3>已添加 {{ editor.talks.length }} 个议程</h3>
-            <button class="primary" @click="openTalkDialog(-1)">＋ 添加议程</button>
+            <el-button type="primary" @click="openTalkDialog(-1)">＋ 添加议程</el-button>
           </div>
           <div id="field-talks">
-            <article v-for="(t, i) in editor.talks" :key="i" class="list-row">
-              <span class="time">{{ dayjs(t.starts).format("HH:mm") }}</span>
+            <article v-for="(t, i) in editor.talks" :key="i" :class="styles.listRow">
+              <span :class="styles.time">{{ dayjs(t.starts).format("HH:mm") }}</span>
               <div>
                 <h3>{{ t.title }}</h3>
                 <p>{{ t.starts ? dayjs(t.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ t.ends ? dayjs(t.ends).format("YYYY-MM-DD HH:mm") : "-" }}<br />{{ t.room }} · 嘉宾：{{ t.speaker }}<br />{{ t.tags }}</p>
               </div>
-              <div class="actions">
-                <button @click="openTalkDialog(Number(i))">修改</button>
-                <button class="danger" @click="removeTalk(Number(i))">删除</button>
+              <div :class="styles.actions">
+                <el-button @click="openTalkDialog(Number(i))">修改</el-button>
+                <el-button type="danger" plain @click="removeTalk(Number(i))">删除</el-button>
               </div>
             </article>
-            <div v-if="!editor.talks.length" class="empty">
-              <h3>还没有安排议程</h3>
-              <p>至少添加一个完整议程，才能预览和提交会议。</p>
-            </div>
+            <EmptyState
+              v-if="!editor.talks.length"
+              description="还没有安排议程"
+              detail="至少添加一个完整议程，才能预览和提交会议"
+            />
           </div>
         </template>
 
         <template v-else-if="step === 3">
-          <nav class="tabs material-tabs">
-            <button v-for="t in ['展商介绍', '会议资讯', '成果展示']" :key="t" :class="{ active: editCategory === t }" @click="editCategory = t">{{ t }} · {{ editor.materials.filter((m: Exhibitor.MeetingMaterial) => m.type === t).length }}</button>
+          <nav :class="styles.tabs">
+            <el-button v-for="t in ['展商介绍', '会议资讯', '成果展示']" :key="t" :class="[editCategory === t ? styles.active : '']" @click="editCategory = t">{{ t }} · {{ editor.materials.filter((m: Exhibitor.MeetingMaterial) => m.type === t).length }}</el-button>
           </nav>
-          <div class="row">
+          <div :class="styles.row">
             <h3>{{ editCategory }}</h3>
-            <button class="primary" @click="openMaterialDialog(-1)">＋ 添加{{ editCategory }}</button>
+            <el-button type="primary" @click="openMaterialDialog(-1)">＋ 添加{{ editCategory }}</el-button>
           </div>
-          <p class="muted">资料按所选分类展示在参会者的“展商内容”栏目，随会议一起审核。</p>
+          <p :class="styles.muted">资料按所选分类展示在参会者的“展商内容”栏目，随会议一起审核。</p>
           <template v-for="(m, i) in editor.materials" :key="i">
-            <article v-if="m.type === editCategory" class="list-row">
+            <article v-if="m.type === editCategory" :class="styles.listRow">
               <div>
-                <span class="badge">{{ m.type }}</span>
+                <el-tag round>{{ m.type }}</el-tag>
                 <h3>{{ m.title }}</h3>
                 <p>{{ m.product }} · {{ m.files.length }} 个附件</p>
               </div>
-              <div class="actions">
-                <button @click="openMaterialDialog(Number(i))">修改</button>
-                <button @click="removeMaterial(Number(i))">删除</button>
+              <div :class="styles.actions">
+                <el-button @click="openMaterialDialog(Number(i))">修改</el-button>
+                <el-button type="danger" plain @click="removeMaterial(Number(i))">删除</el-button>
               </div>
             </article>
           </template>
-          <div v-if="!editor.materials.some((m: Exhibitor.MeetingMaterial) => m.type === editCategory)" class="empty">该分类暂无资料，点击右侧按钮添加。</div>
+          <EmptyState v-if="!editor.materials.some((m: Exhibitor.MeetingMaterial) => m.type === editCategory)" description="该分类暂无资料，点击右侧按钮添加" />
         </template>
 
-        <div v-else-if="step === 4" class="release">
-          <div class="success-mark">{{ releaseIssue ? '…' : '✓' }}</div>
+        <div v-else-if="step === 4" :class="styles.release">
+          <div :class="styles.successMark">
+            <i-mdi-dots-horizontal v-if="releaseIssue" :class="styles.mark" aria-hidden="true" />
+            <i-mdi-check v-else :class="styles.mark" aria-hidden="true" />
+          </div>
           <h2>{{ releaseIssue ? '还有信息需要完善' : '准备好让这场相聚发生了吗？' }}</h2>
-          <p class="muted">会议与议程、资料将一并送审。</p>
-          <div class="steps">
+          <p :class="styles.muted">会议与议程、资料将一并送审。</p>
+          <div :class="styles.steps">
             <p v-for="(item, i) in releaseSteps" :key="i">
-              <span class="check">{{ item.ok ? '✓' : '○' }}</span>{{ item.label }}<template v-if="item.label === '会议议程'"> · {{ editor.talks.length }} 个</template>
+              <span :class="styles.check">{{ item.ok ? '✓' : '○' }}</span>{{ item.label }}<template v-if="item.label === '会议议程'"> · {{ editor.talks.length }} 个</template>
+              <small v-if="item.gap.length" :class="styles.gap">缺 {{ item.gap.join('、') }}</small>
             </p>
           </div>
-          <div v-if="editor.id && editor.status === '未开始'" class="notice">提交修改后会议将重新进入待审核，审核通过前不对参会者展示新版本。</div>
-          <div class="actions" style="justify-content: center">
-            <button @click="preview()">查看效果预览</button>
-            <button class="primary" :disabled="isPublishing" @click="publish()">{{ editor.id ? '提交修改并送审' : '发布会议并送审' }} →</button>
+          <el-alert
+            v-if="editor.id && editor.status === '未开始'"
+            type="info"
+            title="提交修改后会议将重新进入待审核，审核通过前不对参会者展示新版本。"
+          />
+          <div :class="styles.actions" style="justify-content: center">
+            <el-button @click="preview()">查看效果预览</el-button>
+            <el-button v-if="releaseIssue" type="primary" @click="validate()">去完善缺失项 →</el-button>
+            <el-button v-else type="primary" :loading="isPublishing" @click="publish()">{{ editor.id ? '提交修改并送审' : '发布会议并送审' }} →</el-button>
           </div>
-          <p><small>待审核期间可以撤销审核；未提交修改不会保存。</small></p>
+          <p v-if="releaseIssue"><small>补齐上方标注的缺失项后即可提交送审。</small></p>
+          <p v-else><small>待审核期间可以撤销审核；未提交修改不会保存。</small></p>
         </div>
 
-        <div v-if="step < 4" class="footer-actions">
+        <div v-if="step < 4" :class="styles.footerActions">
           <small>* 为必填项</small>
-          <div class="actions">
-            <button v-if="step > 0" @click="stepTo(step - 1)">上一步</button>
-            <button class="primary" @click="stepTo(step + 1)">{{ step === 3 ? '效果预览 ↗' : '下一步 →' }}</button>
+          <div :class="styles.actions">
+            <el-button v-if="step > 0" @click="stepTo(step - 1)">上一步</el-button>
+            <el-button type="primary" @click="stepTo(step + 1)">下一步 →</el-button>
           </div>
         </div>
       </section>
@@ -447,48 +493,74 @@ function closeModal() {
 
   <el-dialog v-model="modalOpen" :title="modalTitle" width="min(740px, 94vw)">
     <template v-if="modal.kind === 'talk'">
-      <form @submit.prevent="saveTalk()">
-        <div class="form-grid">
-          <label>议程标题 *<input v-model="modal.talk.title" required /></label>
-          <label>会场 *<input v-model="modal.talk.room" required /></label>
-          <label>开始时间 *<input type="datetime-local" v-model="modal.talk.starts" required /></label>
-          <label>结束时间 *<input type="datetime-local" v-model="modal.talk.ends" required /></label>
-          <label>嘉宾 *<input v-model="modal.talk.speaker" required /></label>
-          <label>兴趣标签 *<input v-model="modal.talk.tags" required /></label>
+      <el-form :class="styles.form" label-position="top" @submit.prevent>
+        <div :class="styles.formGrid">
+          <el-form-item label="议程标题 *">
+            <el-input v-model="modal.talk.title" />
+          </el-form-item>
+          <el-form-item label="会场 *">
+            <el-input v-model="modal.talk.room" />
+          </el-form-item>
+          <el-form-item label="开始时间 *">
+            <el-date-picker v-model="modal.talk.starts" type="datetime" value-format="YYYY-MM-DDTHH:mm" placeholder="选择开始时间" />
+          </el-form-item>
+          <el-form-item label="结束时间 *">
+            <el-date-picker v-model="modal.talk.ends" type="datetime" value-format="YYYY-MM-DDTHH:mm" placeholder="选择结束时间" />
+          </el-form-item>
+          <el-form-item label="嘉宾 *">
+            <el-input v-model="modal.talk.speaker" />
+          </el-form-item>
+          <el-form-item label="兴趣标签 *">
+            <el-input v-model="modal.talk.tags" />
+          </el-form-item>
         </div>
-        <p class="muted">议程时间须在会议时间范围内；标签以顿号或逗号分隔。</p>
-        <div class="footer-actions">
-          <button type="button" @click="closeModal()">取消</button>
-          <button class="primary">保存议程</button>
+        <p :class="styles.muted">议程时间须在会议时间范围内；标签以顿号或逗号分隔。</p>
+        <div :class="styles.footerActions">
+          <el-button @click="closeModal()">取消</el-button>
+          <el-button type="primary" @click="saveTalk()">保存议程</el-button>
         </div>
-      </form>
+      </el-form>
     </template>
 
     <template v-else-if="modal.kind === 'material' && modal.materialDraft">
-      <form @submit.prevent="saveMaterial()">
-        <div class="form-grid">
-          <label>内容类型
-            <select v-model="modal.materialDraft.type">
-              <option v-for="x in ['展商介绍', '会议资讯', '成果展示']" :key="x" :value="x">{{ x }}</option>
-            </select>
-          </label>
-          <label>标题 *<input v-model="modal.materialDraft.title" required /></label>
-          <label class="wide">简介 / 产品说明<input v-model="modal.materialDraft.product" /></label>
-          <label class="wide">正文 *<textarea v-model="modal.materialDraft.body" required></textarea></label>
-          <label>配图<input type="file" accept="image/*" @change="materialImage($event)" />
+      <el-form :class="styles.form" label-position="top" @submit.prevent>
+        <div :class="styles.formGrid">
+          <el-form-item label="内容类型">
+            <el-select v-model="modal.materialDraft.type">
+              <el-option v-for="x in ['展商介绍', '会议资讯', '成果展示']" :key="x" :value="x" :label="x" />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="标题 *">
+            <el-input v-model="modal.materialDraft.title" />
+          </el-form-item>
+          <el-form-item :class="styles.wide" label="简介 / 产品说明">
+            <el-input v-model="modal.materialDraft.product" />
+          </el-form-item>
+          <el-form-item :class="styles.wide" label="正文 *">
+            <el-input v-model="modal.materialDraft.body" type="textarea" :autosize="{ minRows: 4 }" />
+          </el-form-item>
+          <el-form-item label="配图">
+            <el-upload :auto-upload="false" :show-file-list="false" accept="image/*" :on-change="onMaterialImageChange">
+              <el-button>选择配图</el-button>
+            </el-upload>
             <span v-if="modal.materialDraft.image"><small>已选择图片，可重新上传替换</small></span>
-          </label>
-          <label>附件<input type="file" multiple @change="addFiles($event)" /><small>支持PDF、PPT、PPTX、DOCX、TXT，单个附件不超过2MB。</small></label>
+          </el-form-item>
+          <el-form-item label="附件">
+            <el-upload :auto-upload="false" :show-file-list="false" multiple :on-change="onFileChange">
+              <el-button>选择附件</el-button>
+            </el-upload>
+            <small>支持PDF、PPT、PPTX、DOCX、TXT，单个附件不超过2MB。</small>
+          </el-form-item>
         </div>
-        <div v-for="(f, i) in modal.materialDraft.files" :key="i" class="file-item">
+        <div v-for="(f, i) in modal.materialDraft.files" :key="i" :class="styles.fileItem">
           <span>▤ {{ f.name }} <small>{{ f.size }}</small></span>
-          <button type="button" class="link" @click="modal.materialDraft.files.splice(i, 1)">移除</button>
+          <el-button text @click="modal.materialDraft.files.splice(i, 1)">移除</el-button>
         </div>
-        <div class="footer-actions">
-          <button type="button" @click="closeModal()">取消</button>
-          <button class="primary">保存资料</button>
+        <div :class="styles.footerActions">
+          <el-button @click="closeModal()">取消</el-button>
+          <el-button type="primary" @click="saveMaterial()">保存资料</el-button>
         </div>
-      </form>
+      </el-form>
     </template>
   </el-dialog>
 </template>
