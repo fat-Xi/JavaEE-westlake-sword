@@ -99,6 +99,10 @@ function liveMedia(m: { id: number | null }, t: Exhibitor.MeetingTalk) {
 function backToEditor() {
   router.push({ name: "exhibit-editor" });
 }
+function openLive(talkId?: number) {
+  if (talkId == null) return;
+  router.push({ name: "exhibit-live", query: { live: String(talkId) } });
+}
 function openInteraction(tab: number) {
   router.push({
     name: "exhibit-interaction",
@@ -308,6 +312,10 @@ useIntervalFn(() => {
         <el-collapse :class="styles.mediaList">
           <el-collapse-item v-for="t in displayMeeting.talks" :key="t.id" :name="t.id">
             <template #title>{{ t.title }} · {{ dayjs(t.starts).format("HH:mm") }}</template>
+            <div v-if="t.id" :class="styles.liveEntry">
+              <p :class="styles.muted">作为举办方，可直接进入该议程的直播工作台开播、推流与上传回放。</p>
+              <el-button type="primary" @click="openLive(t.id)">进入直播工作台</el-button>
+            </div>
             <video v-if="liveMedia(displayMeeting, t).kind === 'video'" controls preload="none" style="width: 100%; max-height: 500px" :src="liveMedia(displayMeeting, t).url"></video>
             <iframe v-else-if="liveMedia(displayMeeting, t).kind === 'iframe'" :src="liveMedia(displayMeeting, t).url" :title="t.title" style="width: 100%; height: 460px; border: 0" sandbox="allow-scripts allow-same-origin allow-presentation" allowfullscreen referrerpolicy="no-referrer"></iframe>
             <EmptyState

@@ -217,7 +217,7 @@ export interface AdminData {
 
 /** 原始接口响应 → 视图所需数据结构（纯函数，无副作用） */
 export function normalizeAdminData(
-  payload: { desk: Admin.DeskResponse; analytics: Admin.AnalyticsResponse } | undefined,
+  payload: { desk: Admin.DeskResponse; analytics?: Admin.AnalyticsResponse | null } | undefined,
 ): AdminData {
   const desk = payload?.desk;
   const analytics = payload?.analytics ?? null;

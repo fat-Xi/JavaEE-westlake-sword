@@ -1,3 +1,106 @@
-.liveBlank {
-  min-height: 560px;
+.heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  margin-bottom: 28px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: 3px;
+  color: #9c87ef;
+  font-weight: bold;
+}
+
+.muted {
+  color: var(--muted, #718887);
+}
+
+.panel {
+  background: white;
+  border: 1px solid var(--line, #e0e5f2);
+  border-radius: 22px;
+  box-shadow: 0 4px 20px #173e4905;
+  padding: 28px;
+  margin: 0 0 22px;
+}
+
+.panelHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+
+  h2 {
+    margin: 0 0 6px;
+  }
+
+  p {
+    margin: 0;
+    font-size: 13px;
+  }
+}
+
+.tableWrap {
+  overflow: auto;
+  margin-top: 16px;
+}
+
+.recordBlock {
+  margin-top: 22px;
+
+  h3 {
+    margin: 0 0 4px;
+  }
+}
+
+.recordFeed {
+  max-height: 55vh;
+  overflow-y: auto;
+  padding: 4px 2px;
+}
+
+.recordMessage {
+  padding: 7px 0;
+  border-bottom: 1px solid #eef2f8;
+
+  &:last-child {
+    border: 0;
+  }
+
+  p {
+    margin: 4px 0 0;
+    color: #30465d;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.recordAuthor {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+
+  time {
+    color: #718887;
+    font-size: 11px;
+  }
+}
+
+.recordOrganizer {
+  font-size: 11px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  color: #6551e8;
+  background: #f1eeff;
+}
+
+@media (max-width: 900px) {
+  .panelHeading {
+    flex-direction: column;
+  }
 }

@@ -126,6 +126,7 @@ export const request: ServiceOptions<AxiosRequestConfig>["request"] = async (
     method: req.method,
     params: req.params,
     data: req.data,
+    headers: req.headers,
     ...options
   });
   return body;

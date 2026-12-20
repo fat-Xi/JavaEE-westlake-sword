@@ -1,10 +1,12 @@
 interface RequestFnParams {
   url: string;
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  /** 用对象表示的 body */
-  data?: object;
+  /** 请求体：JSON 对象、FormData，或需自定义 Content-Type 的原始字符串（如 SDP）。 */
+  data?: object | string;
   /** 用对象表示的 query 参数 */
   params?: object;
+  /** 额外请求头，用于 SDP 等非 JSON 请求体。 */
+  headers?: Record<string, string>;
 }
 
 export interface ServiceOptions<T> {
