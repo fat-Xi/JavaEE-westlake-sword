@@ -12,7 +12,8 @@ import EventCarousel from "../../components/EventCarousel.vue";
 import CommunityPage from "./components/CommunityPage.vue";
 import TicketPage from "./components/TicketPage.vue";
 import AttendeePoll from "./components/AttendeePoll.vue";
-import MediaPlayer from "./components/MediaPlayer.vue";
+import MediaPlayer from "../../components/media-player/index.vue";
+import LiveStreamPanel from "../../components/live-stream-panel/index.vue";
 import RecommendationPanel from "./components/RecommendationPanel.vue";
 import QuestionThread from "./components/QuestionThread.vue";
 import styles from "./index.module.scss";
@@ -251,6 +252,19 @@ const { data: mediaData } = useQuery({
   refetchInterval: REFRESH_INTERVAL,
 });
 const media = computed(() => mediaData.value ?? []);
+/**
+ * 弹幕准入：与后端 LiveMessages.send 一致，要求直播已开启、会议开放且在议程时段内，并存在未结束场次。
+ * media 接口已按该条件算出 live_url；awaiting_signal 是同条件下 SRS 未就绪的标记。
+ */
+const canChat = (row: {
+  live_on?: boolean;
+  live_url?: string;
+  awaiting_signal?: boolean;
+  live_session_id?: number | null;
+}) =>
+  Boolean(row.live_on) &&
+  row.live_session_id != null &&
+  (Boolean(row.live_url) || Boolean(row.awaiting_signal));
 const stage = (row: { starts: string; ends: string } | null | undefined) => {
   if (!row) return "未开始";
   const now = Date.now();
@@ -259,6 +273,16 @@ const stage = (row: { starts: string; ends: string } | null | undefined) => {
     : now >= new Date(row.ends).getTime()
       ? "已结束"
       : "正在进行";
+};
+/** 折叠标题与展开后的正文保持一致，避免「标题写直播中、正文写未开启」的矛盾。 */
+const mediaLabel = (row: Event.MediaRow) => {
+  const phase = stage(row);
+  if (phase === "已结束") return row.replay_url ? "回放" : "已结束";
+  if (phase === "正在进行") {
+    if (canChat(row)) return "● 直播";
+    return row.had_live ? "直播已结束" : "未开播";
+  }
+  return "未开始";
 };
 const { mutate: joinEvent, isPending: isJoinPending } = useMutation({
   mutationFn: () => {
@@ -403,29 +427,40 @@ watch([talksData, postsData, questionsData], async () => {
             >
               <template #title>
                 <span :class="styles.mediaToggleTitle">
-                  {{
-                    stage(item) === "已结束"
-                      ? "回放"
-                      : stage(item) === "正在进行"
-                        ? "● 直播"
-                        : "未开始"
-                  }}　{{ item.title }}　{{ dayjs(item.starts).format("HH:mm") }}
+                  {{ mediaLabel(item) }}　{{ item.title }}　{{
+                    dayjs(item.starts).format("HH:mm")
+                  }}
                 </span>
               </template>
               <template
                 v-if="stage(item) === '正在进行' && stage(event) !== '已结束'"
-                ><MediaPlayer
-                  v-if="item.live_on && item.live_url"
+              >
+                <LiveStreamPanel
+                  v-if="canChat(item)"
+                  :talk-id="item.id"
+                  :live-session-id="item.live_session_id"
                   :src="item.live_url"
-                  :title="item.title + '直播'"
+                  :title="item.title"
+                  :active="Boolean(item.live_url)"
+                  :can-send="true"
+                  :chat-enabled="canChat(item)"
+                  :status="item.awaiting_signal ? '等待信号' : '未开播'"
+                  :placeholder="
+                    item.awaiting_signal
+                      ? '举办方已开播，正在等待直播信号…'
+                      : '举办方尚未开启直播'
+                  "
                 />
-                <p v-else>直播未开启</p>
-                <p v-if="item.live_on && item.had_live">
-                  直播结束后将提供回放，请等待管理员发布。
+                <p v-else>
+                  {{
+                    item.had_live
+                      ? "本议程直播已结束，回放将在议程结束后发布。"
+                      : "举办方尚未开启本议程直播。"
+                  }}
                 </p>
-                <p v-else>会议未开放直播，暂无直播回放。</p></template
-              ><template v-else-if="stage(item) === '已结束'"
-                ><MediaPlayer
+              </template>
+              <template v-else-if="stage(item) === '已结束'">
+                <MediaPlayer
                   v-if="item.replay_url"
                   :src="item.replay_url"
                   :title="item.title + '回放'"
@@ -434,10 +469,10 @@ watch([talksData, postsData, questionsData], async () => {
                   {{
                     item.had_live
                       ? "直播已结束，回放待管理员发布"
-                      : "会议未开放直播，暂无回放"
+                      : "本议程未开放直播，暂无回放"
                   }}
-                </p></template
-              >
+                </p>
+              </template>
               <p v-else>议程未开始，直播未开启。</p>
             </el-collapse-item>
           </el-collapse>

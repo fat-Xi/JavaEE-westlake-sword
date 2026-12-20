@@ -167,7 +167,7 @@ export interface QuestionRow {
   mine: boolean;
 }
 
-/** GET /events/{id}/media 直播回放行。 */
+/** GET /events/{id}/media 议程媒体行；live_url 仅在直播真实可看时下发。 */
 export interface MediaRow {
   id: number;
   title: string;
@@ -177,6 +177,10 @@ export interface MediaRow {
   had_live: boolean;
   live_url: string;
   replay_url: string;
+  /** 当前未结束的直播场次；无直播时为 null。 */
+  live_session_id: number | null;
+  /** 直播已开启但 HLS 尚未就绪，前端应显示「等待信号」。 */
+  awaiting_signal?: boolean;
 }
 
 /** 问卷问题（后端由 questions JSON 反序列化后补充 totals/choice）。 */

@@ -20,6 +20,7 @@
     "dayjs": "catalog:frontend",
     "echarts": "catalog:frontend",
     "element-plus": "catalog:frontend",
+    "hls.js": "catalog:frontend",
     "lodash-es": "catalog:frontend",
     "pinia": "catalog:frontend",
     "pinia-plugin-persistedstate": "catalog:frontend",

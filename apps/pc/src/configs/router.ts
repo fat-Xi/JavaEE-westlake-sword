@@ -86,6 +86,7 @@ const router = createRouter({
         { path: "editor", name: "exhibit-editor", component: () => import("../pages/exhibitor/editor/index.vue") },
         { path: "detail", name: "exhibit-detail", component: () => import("../pages/exhibitor/detail/index.vue") },
         { path: "interaction", name: "exhibit-interaction", component: () => import("../pages/exhibitor/interaction/index.vue") },
+        { path: "live", name: "exhibit-live", component: () => import("../pages/exhibitor/live/index.vue") },
         { path: "ai", name: "exhibit-ai", component: () => import("../pages/exhibitor/ai/index.vue") },
         { path: "forum", name: "exhibit-forum", component: ExhibitorForum },
         {

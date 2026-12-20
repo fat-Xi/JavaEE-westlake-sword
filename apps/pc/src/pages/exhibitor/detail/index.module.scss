@@ -401,6 +401,23 @@
   }
 }
 
+.liveEntry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  padding: 14px 18px;
+  background: #eef3ff;
+  border-radius: 12px;
+
+  p {
+    margin: 0;
+    font-size: 13px;
+  }
+}
+
 .filters {
   display: flex;
   gap: 10px;

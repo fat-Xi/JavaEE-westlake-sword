@@ -12,6 +12,7 @@ catalogs:
     dayjs: ^1.11.23
     echarts: ^6.1.0
     element-plus: ^2.10.4
+    hls.js: ^1.6.17
     lodash-es: ^4.17.23
     pinia: ^3.0.4
     pinia-plugin-persistedstate: ^4.7.1
