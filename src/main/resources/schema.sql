@@ -37,6 +37,29 @@ CREATE TABLE IF NOT EXISTS talks (
  speaker VARCHAR(80) NOT NULL, room VARCHAR(80) NOT NULL, starts DATETIME NOT NULL,
  ends DATETIME NOT NULL, tags VARCHAR(200) DEFAULT '', FOREIGN KEY(event_id) REFERENCES events(id)
 );
+CREATE TABLE IF NOT EXISTS live_publications (
+ talk_id BIGINT PRIMARY KEY, token VARCHAR(36) NOT NULL, resource VARCHAR(500) NOT NULL,
+ requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(talk_id) REFERENCES talks(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS live_sessions (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT, talk_id BIGINT NOT NULL,
+ started_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ last_seen_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ ended_at DATETIME(3) NULL, end_estimated BOOLEAN NOT NULL DEFAULT FALSE,
+ KEY live_session_active(talk_id,ended_at), KEY live_session_history(talk_id,id),
+ FOREIGN KEY(talk_id) REFERENCES talks(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS live_messages (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT, talk_id BIGINT NOT NULL, user_id BIGINT NOT NULL,
+ live_session_id BIGINT NULL,
+ body VARCHAR(120) NOT NULL, created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ KEY live_message_cursor(talk_id,id), KEY live_message_sender(talk_id,user_id,created_at),
+ KEY live_message_session(live_session_id,id),
+ CONSTRAINT fk_live_message_session FOREIGN KEY(live_session_id) REFERENCES live_sessions(id) ON DELETE CASCADE,
+ FOREIGN KEY(talk_id) REFERENCES talks(id) ON DELETE CASCADE,
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS plans (
  user_id BIGINT, talk_id BIGINT, PRIMARY KEY(user_id,talk_id),
  FOREIGN KEY(user_id) REFERENCES users(id), FOREIGN KEY(talk_id) REFERENCES talks(id)

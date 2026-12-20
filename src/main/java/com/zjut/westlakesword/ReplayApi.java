@@ -28,8 +28,8 @@ public class ReplayApi {
     @RequestParam MultipartFile file,
     HttpSession s
   ) throws Exception {
-    auth.admin(s);
-    store.one("SELECT id FROM talks WHERE id=? FOR UPDATE", id);
+    var talk = store.one("SELECT event_id FROM talks WHERE id=? FOR UPDATE", id);
+    auth.liveOrganizer(s, Store.num(talk, "event_id"));
     String name = file.getOriginalFilename();
     Api.check(
       name != null &&
@@ -77,7 +77,10 @@ public class ReplayApi {
       "SELECT t.*,e.status event_status FROM talks t JOIN events e ON e.id=t.event_id WHERE t.id=?",
       id
     );
-    if (!"ADMIN".equals(auth.role(s))) {
+    String role = auth.role(s);
+    if ("EXHIBITOR".equals(role)) {
+      auth.liveOrganizer(s, Store.num(talk, "event_id"));
+    } else if (!"ADMIN".equals(role)) {
       auth.approved(s, Store.num(talk, "event_id"));
       Api.check("OPEN".equals(talk.get("event_status")), "会议未开放");
       Api.check(
