@@ -32,29 +32,74 @@ public class AiKnowledge {
         "开始",
         "结束",
         "进行中",
-        "when"
+        "when",
+        "what time",
+        "start time",
+        "date"
       )
     ),
     Map.entry(
       "venue",
-      List.of("地点", "地址", "哪里", "在哪", "地方", "会场", "位置", "where")
+      List.of(
+        "地点",
+        "地址",
+        "哪里",
+        "在哪",
+        "地方",
+        "会场",
+        "位置",
+        "where",
+        "venue",
+        "location"
+      )
     ),
     Map.entry(
       "talk",
-      List.of("议程", "嘉宾", "讲师", "主讲", "演讲", "谁", "speaker")
+      List.of(
+        "议程",
+        "嘉宾",
+        "讲师",
+        "主讲",
+        "演讲",
+        "谁",
+        "speaker",
+        "keynote",
+        "agenda",
+        "session"
+      )
     ),
     Map.entry(
       "registration",
-      List.of("报名", "审核", "资格", "注册", "registration")
+      List.of(
+        "报名",
+        "审核",
+        "资格",
+        "注册",
+        "registration",
+        "register",
+        "sign up"
+      )
     ),
-    Map.entry("plan", List.of("日程", "冲突", "收藏", "推荐")),
-    Map.entry("questions", List.of("提问", "赞同", "投票", "答复", "精选")),
-    Map.entry("materials", List.of("资料", "下载", "附件", "文件")),
+    Map.entry(
+      "plan",
+      List.of("日程", "冲突", "收藏", "推荐", "schedule", "recommend")
+    ),
+    Map.entry(
+      "questions",
+      List.of("提问", "赞同", "投票", "答复", "精选", "vote", "poll")
+    ),
+    Map.entry(
+      "materials",
+      List.of("资料", "下载", "附件", "文件", "download", "materials")
+    ),
     Map.entry(
       "overview",
       List.of("介绍", "简介", "主题", "内容", "讲什么", "讨论什么")
     ),
-    Map.entry("exhibit", List.of("展商", "展览", "产品")),
+    Map.entry(
+      "exhibit",
+      List.of("展商", "展览", "产品", "exhibitor", "vendor")
+    ),
     Map.entry("news", List.of("资讯", "新闻", "公告")),
     Map.entry("result", List.of("成果", "白皮书", "案例"))
   );
@@ -380,8 +425,16 @@ public class AiKnowledge {
   }
 
   static List<Source> rank(String question, List<Source> documents) {
-    String normalized = normalize(question);
-    Set<String> query = terms(question);
+    String normalized = normalize(question)
+      .replace("人工智能", "人工智能 ai")
+      .replace("大语言模型", "大模型")
+      .replace("cybersecurity", "网络安全")
+      .replace("artificial intelligence", "人工智能")
+      .replace("large language model", "大模型")
+      .replace("主讲人", "嘉宾")
+      .replace("举办地", "地点")
+      .replace("入场核验", "签到");
+    Set<String> query = terms(normalized);
     Set<String> intents = new HashSet<>();
     INTENTS.forEach((kind, aliases) -> {
       if (aliases.stream().anyMatch(normalized::contains)) intents.add(kind);

@@ -44,7 +44,7 @@ const modules = [
   ["reports", "评论举报"],
   ["wall", "签名墙审批"],
   ["check", "发布签到"],
-  ["live", "启动直播"],
+  ["live", "直播审查"],
   ["forum", "广场管理"],
   ["logs", "日志管理"],
   ["stats", "运营看板"],

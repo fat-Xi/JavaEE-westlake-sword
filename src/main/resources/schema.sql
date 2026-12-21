@@ -242,3 +242,17 @@ CREATE TABLE IF NOT EXISTS forum_follows(user_id BIGINT NOT NULL,author_id BIGIN
 CREATE TABLE IF NOT EXISTS forum_blocks(user_id BIGINT NOT NULL,author_id BIGINT NOT NULL,PRIMARY KEY(user_id,author_id),FOREIGN KEY(user_id) REFERENCES users(id),FOREIGN KEY(author_id) REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS forum_reads(user_id BIGINT NOT NULL,post_id BIGINT NOT NULL,created DATETIME DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(user_id,post_id),FOREIGN KEY(user_id) REFERENCES users(id),FOREIGN KEY(post_id) REFERENCES forum_posts(id));
 CREATE TABLE IF NOT EXISTS forum_reports(id BIGINT PRIMARY KEY AUTO_INCREMENT,user_id BIGINT NOT NULL,post_id BIGINT NOT NULL,comment_id BIGINT NULL,reason VARCHAR(200) NOT NULL,status VARCHAR(20) NOT NULL DEFAULT 'PENDING',decision VARCHAR(200) NOT NULL DEFAULT '',created DATETIME DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(user_id) REFERENCES users(id),FOREIGN KEY(post_id) REFERENCES forum_posts(id),FOREIGN KEY(comment_id) REFERENCES forum_comments(id));
+
+CREATE TABLE IF NOT EXISTS ai_conversations (
+ id CHAR(36) PRIMARY KEY, user_id BIGINT NOT NULL, title VARCHAR(100) NOT NULL,
+ updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+ INDEX ai_owner_time(user_id,updated_at),
+ FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS ai_messages (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT, conversation_id CHAR(36) NOT NULL,
+ event_id BIGINT NULL, question VARCHAR(500) NOT NULL, response MEDIUMTEXT NOT NULL,
+ restricted_events TEXT NOT NULL, created_at DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),
+ INDEX ai_messages_order(conversation_id,id),
+ FOREIGN KEY(conversation_id) REFERENCES ai_conversations(id) ON DELETE CASCADE
+);

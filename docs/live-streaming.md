@@ -11,7 +11,7 @@ docker compose -f infra/srs/compose.yml up -d
 mvn spring-boot:run
 ~~~
 
-另开一个 PowerShell，在项目的 `web` 目录启动 Vite，再访问 `http://127.0.0.1:5173`。
+另开一个 PowerShell，在项目根目录启动 Vite，再访问 `http://127.0.0.1:5173`。
 
 ~~~powershell
 pnpm install --frozen-lockfile
