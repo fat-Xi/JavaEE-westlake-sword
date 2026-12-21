@@ -33,6 +33,12 @@ watch(
   },
 );
 const search = computed(() => urlQuery.value.q);
+const { data: liveEvents } = useQuery({
+  queryKey: ["live-events"],
+  queryFn: () => eventService.LiveEvents(),
+  refetchInterval: 8000,
+  select: ids => new Set(ids),
+});
 const { data: eventsData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.LIST] as const,
   queryFn: () => eventService.Events(),
@@ -172,6 +178,7 @@ const listKey = computed(() =>
             :src="event.cover"
             fit="cover"
           />
+          <span v-if="liveEvents?.has(event.id)" class="activity-live-label">正在直播</span>
           <small v-if="!event.cover || event.cover_title || event.meeting_type"
             >{{ topic(event) }} /
             {{ event.starts ? dayjs(event.starts).format("YYYY") : "-" }}</small
@@ -208,3 +215,19 @@ const listKey = computed(() =>
     </div>
   </div>
 </template>
+<style scoped>
+.activity-live-label {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  right: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #c82143;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+  box-shadow: 0 2px 6px #41061533;
+}
+</style>
