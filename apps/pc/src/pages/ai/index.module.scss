@@ -74,6 +74,83 @@
   animation: prototypeAiBody 0.65s ease both;
 }
 
+.loader {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.historyBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 18px;
+  border-bottom: 1px solid #e6e9f4;
+  color: #54627c;
+  font-size: 13px;
+
+  :global(.el-button) {
+    min-height: 30px;
+    padding: 4px 9px;
+    font-size: 12px;
+    border-radius: 9px;
+  }
+}
+
+.historySelect {
+  flex: 0 0 auto;
+  width: min(15rem, 60vw);
+  min-width: 104px;
+}
+
+.speechSettings {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 12px;
+
+  :global(.el-checkbox) {
+    margin-right: 0;
+    font-size: 12px;
+  }
+}
+
+.speechLink {
+  min-height: 30px;
+  padding: 4px 9px;
+  border: 0;
+  background: transparent;
+  color: #6049d8;
+  font-size: 12px;
+}
+
+.rateSelect {
+  flex: 0 0 auto;
+  width: 84px;
+}
+
+.conversationList {
+  max-height: 48vh;
+  overflow: auto;
+  margin-top: 10px;
+  padding: 8px 0;
+  border-block: 1px solid #e6e9f4;
+
+  :global(.el-checkbox) {
+    display: flex;
+    height: auto;
+    min-height: 38px;
+    margin: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 .feed {
   flex: 1;
   overflow: auto;
@@ -162,6 +239,33 @@
   }
 }
 
+.resultLinks {
+  display: grid;
+  gap: 7px;
+  margin-top: 8px;
+
+  a {
+    display: grid;
+    gap: 4px;
+    padding: 11px 14px;
+    background: white;
+    border: 1px solid #dcdff7;
+    border-radius: 12px;
+    color: #5245ba;
+    text-decoration: none;
+    white-space: normal;
+
+    &:hover {
+      border-color: #7868df;
+    }
+  }
+
+  span {
+    font-size: 12px;
+    color: #52637a;
+  }
+}
+
 .replyActions {
   display: flex;
   align-items: center;
@@ -191,9 +295,23 @@
     }
   }
 
+  .replyText {
+    min-height: 30px;
+    padding: 4px 9px;
+    font-size: 12px;
+    border-radius: 9px;
+  }
+
   .error {
     color: #914737;
   }
+}
+
+.skip {
+  min-height: 30px;
+  padding: 4px 9px;
+  font-size: 12px;
+  border-radius: 9px;
 }
 
 .speechLoading {
@@ -332,6 +450,10 @@
 @media (max-width: 640px) {
   .shortcuts {
     justify-content: flex-start;
+    margin-left: 0;
+  }
+
+  .speechSettings {
     margin-left: 0;
   }
 }
