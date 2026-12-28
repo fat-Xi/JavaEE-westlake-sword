@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.time.LocalDateTime;
 import java.util.*;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
+
 
 class AiParticipantTests {
 
@@ -122,7 +122,7 @@ class AiParticipantTests {
 
   @Test
   void personalRegistrationAlwaysBindsSessionUserNotQuestionText() {
-    var jdbc = new JdbcTemplate() {
+    var jdbc = new MybatisDb() {
       @Override
       public List<Map<String, Object>> queryForList(
         String sql,
@@ -157,7 +157,7 @@ class AiParticipantTests {
   @Test
   void agendaAnswersUseRankedSessionRecommendationsWithinScope() {
     var start = LocalDateTime.of(2026, 11, 16, 10, 0);
-    var jdbc = new JdbcTemplate() {
+    var jdbc = new MybatisDb() {
       @Override
       public List<Map<String, Object>> queryForList(
         String sql,
@@ -234,7 +234,7 @@ class AiParticipantTests {
 
   @Test
   void personalListQuestionsUseSessionRecordsAndRespectFilters() {
-    var jdbc = new JdbcTemplate() {
+    var jdbc = new MybatisDb() {
       @Override
       public List<Map<String, Object>> queryForList(
         String sql,
@@ -288,7 +288,7 @@ class AiParticipantTests {
   @Test
   void meetingFactsUsePublishedRecordsAndExplainMissingScope() {
     var start = LocalDateTime.of(2026, 11, 16, 10, 0);
-    var jdbc = new JdbcTemplate() {
+    var jdbc = new MybatisDb() {
       @Override
       public List<Map<String, Object>> queryForList(
         String sql,

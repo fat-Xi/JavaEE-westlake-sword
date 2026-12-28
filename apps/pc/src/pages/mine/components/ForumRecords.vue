@@ -126,10 +126,10 @@ function remove(p: Forum.ForumPost) {
         <p :class="styles.forumSnippet">{{ p.body }}</p>
         <div :class="styles.forumThumbs">
           <el-image
-            v-for="(image, i) in p.images.slice(0, 3)"
+            v-for="(image, i) in p.images"
             :key="i"
             :src="image"
-            fit="cover"
+            fit="contain"
           />
         </div>
         <div :class="styles.forumCounts">

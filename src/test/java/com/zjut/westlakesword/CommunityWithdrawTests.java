@@ -5,12 +5,12 @@ import static org.mockito.Mockito.*;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import org.springframework.jdbc.core.JdbcTemplate;
+
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.web.server.ResponseStatusException;
 
 class CommunityWithdrawTests {
-  final JdbcTemplate db = mock(JdbcTemplate.class);
+  final MybatisDb db = mock(MybatisDb.class);
   final Auth auth = mock(Auth.class);
   final MockHttpSession session = new MockHttpSession();
 

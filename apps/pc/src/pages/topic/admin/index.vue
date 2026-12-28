@@ -33,13 +33,6 @@ const { user } = useSession();
 
 const newTopicName = ref("");
 
-// 话题统计 + 广场运营数据现拉现用。
-const { data: topicsData } = useQuery({
-  queryKey: [FORUM_QUERY_KEY.TOPICS] as const,
-  queryFn: () => forumService.Topics(),
-});
-const topics = computed(() => topicsData.value ?? []);
-
 const { data: adminData } = useQuery({
   queryKey: [FORUM_QUERY_KEY.ADMIN] as const,
   queryFn: () => forumService.Admin(),
@@ -159,22 +152,6 @@ function topicState(name: string, active: boolean) {
     </div>
 
     <section :class="styles.panel">
-      <h2>广场运营</h2>
-      <div :class="styles.metrics">
-        <div><small>公开帖子</small><strong>{{ admin.stats.posts }}</strong></div>
-        <div><small>发帖账号</small><strong>{{ admin.stats.authors }}</strong></div>
-        <div><small>评论</small><strong>{{ admin.stats.comments }}</strong></div>
-        <div><small>点赞</small><strong>{{ admin.stats.likes }}</strong></div>
-        <div><small>收藏</small><strong>{{ admin.stats.saves }}</strong></div>
-        <div><small>待处理举报</small><strong>{{ admin.stats.reports }}</strong></div>
-      </div>
-      <h3>话题互动分布 · 最近7天</h3>
-      <p v-for="t in topics" :key="t.id">
-        {{ t.name }}：{{ t.posts }} 帖子 / {{ t.likes }} 赞 / {{ t.comments }} 评论
-      </p>
-    </section>
-
-    <section :class="styles.panel">
       <h2>待审帖子 / 修订 · {{ admin.pending.length }}</h2>
       <template v-if="pendingList.length">
         <article v-for="p in pendingList" :key="p.id" :class="styles.comment">
@@ -192,7 +169,7 @@ function topicState(name: string, active: boolean) {
               v-for="(src, i) in p.draft.images"
               :key="i"
               :src="src"
-              fit="cover"
+              fit="contain"
               :preview-src-list="p.draft.images"
               :initial-index="i"
               preview-teleported

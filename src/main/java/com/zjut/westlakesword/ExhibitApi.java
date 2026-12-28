@@ -789,6 +789,10 @@ public class ExhibitApi {
     HttpSession s
   ) {
     auth.admin(s);
+    applyMeeting(id,review,auth.id(s));
+  }
+
+  void applyMeeting(long id,Review review,long operator) {
     var m = store.one(
       "SELECT * FROM exhibit_meetings WHERE id=? FOR UPDATE",
       id
@@ -808,7 +812,7 @@ public class ExhibitApi {
           "」被驳回：" +
           review.reason()
       );
-      store.log(auth.id(s), "驳回展商会议", "meeting", id);
+      store.log(operator, "驳回展商会议", "meeting", id);
       return;
     }
     var d = data(m.get("payload"));
@@ -986,7 +990,7 @@ public class ExhibitApi {
       Store.num(m, "user_id"),
       "会议审核通过并发布：" + str(d, "title")
     );
-    store.log(auth.id(s), "审核发布展商会议", "meeting", id);
+    store.log(operator, "审核发布展商会议", "meeting", id);
   }
 
   @PostMapping("/exhibit-review/interactions/{id}")
@@ -997,6 +1001,10 @@ public class ExhibitApi {
     HttpSession s
   ) {
     auth.admin(s);
+    applyInteraction(id,review,auth.id(s));
+  }
+
+  void applyInteraction(long id,Review review,long operator) {
     var r = store.one("SELECT * FROM exhibit_reviews WHERE id=?", id);
     var m = store.one(
       "SELECT * FROM exhibit_meetings WHERE id=? FOR UPDATE",
@@ -1015,7 +1023,7 @@ public class ExhibitApi {
         Store.num(m, "user_id"),
         "互动申请「" + r.get("kind") + "」被驳回：" + review.reason()
       );
-      store.log(auth.id(s), "驳回展商互动", "meeting", Store.num(m, "id"));
+      store.log(operator, "驳回展商互动", "meeting", Store.num(m, "id"));
       return;
     }
     Api.check(
@@ -1097,7 +1105,7 @@ public class ExhibitApi {
         label +
         "申请审核通过，已发布"
     );
-    store.log(auth.id(s), "审核发布展商互动", "meeting", Store.num(m, "id"));
+    store.log(operator, "审核发布展商互动", "meeting", Store.num(m, "id"));
   }
 
   @PostMapping("/exhibitor/meetings/{id}/plans/{talk}")

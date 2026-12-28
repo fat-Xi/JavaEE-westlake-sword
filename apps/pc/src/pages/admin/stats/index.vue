@@ -1,15 +1,13 @@
 <script setup lang="ts">
+import ForumOperations from "../../ForumOperations.vue";
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
-import { computed, onMounted } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
-import { EmptyState } from "shared";
 
-import { adminService } from "../../../api";
+import { adminService, api } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { duration, growth, normalizeAdminData, pendingTotal, ROLES as roles } from "../utils";
-import MetricCard from "../components/metric-card/index.vue";
-import styles from "./index.module.scss";
+import { normalizeAdminData, pendingTotal } from "../utils";
 
 const { data: deskData } = useQuery({
   queryKey: [ADMIN_QUERY_KEY.DESK],
@@ -31,166 +29,127 @@ onMounted(() => {
   trackVisit("admin/stats");
 });
 
-const approvedMeetings = computed(() => data.value.meetings.filter((m) => m.status === "已通过"));
-const pendingAll = computed(() => pendingTotal(data.value));
-const signTotal = computed(() => data.value.sessions.reduce((s, c) => s + c.count, 0));
 
-const chartPoints = computed(() => {
-  const max = Math.max(...data.value.traffic, 1);
-  return data.value.traffic.map((v, i) => ({
-    x: 40 + i * 68,
-    y: 170 - (v / max) * 130,
-    labelY: 155 - (v / max) * 130,
-    v,
-    day: i === 6 ? "今天" : 6 - i + "天前",
-  }));
+type Topic = { id: number; name: string; posts: number; comments: number; likes: number };
+type Operations = {
+  traffic: {day: string; views: number}[];
+  joins: {total: number; approved: number; pending: number; rejected: number};
+  attendance: {marks: number; people: number};
+  submissions: number;
+  topics: Topic[];
+  pendingReports: number;
+};
+const period = ref("30");
+const periods: [string, string][] = [["7","近 7 天"],["30","近 30 天"],["6m","近 6 个月"],["12m","近 12 个月"],["all","全部历史"]];
+const { data: report, isPending, isError, refetch } = useQuery({
+  queryKey: computed(() => ["operations", period.value] as const),
+  queryFn: async ({queryKey}) => await api("/admin/operations?period=" + queryKey[1]) as Operations,
+  refetchInterval: REFRESH_INTERVAL,
 });
-const chartPolyline = computed(() => chartPoints.value.map((p) => `${p.x},${p.y}`).join(" "));
-
-const maxMeetingViews = computed(() => Math.max(...approvedMeetings.value.map((m) => m.views), 1));
-const maxUserCount = computed(() => Math.max(data.value.users.length, 1));
-
-function roleCount(r: string): number {
-  return data.value.users.filter((u) => u.role === r).length;
-}
-
-function go(key: string) {
-  if (key === "forum") router.push({ name: "admin-topic" });
-}
+const meetings = computed(() => [...data.value.events].sort((a,b) => (b.views ?? 0)-(a.views ?? 0)));
+const maxViews = computed(() => Math.max(1, ...meetings.value.map(m => m.views ?? 0)));
+const views = computed(() => report.value?.traffic.reduce((n,r) => n+r.views,0) ?? 0);
+const points = computed(() => {
+  const rows = report.value?.traffic ?? [];
+  const max = rows.reduce((n,r) => Math.max(n,r.views),1);
+  const start = Date.parse(rows[0]?.day ?? "");
+  const span = Math.max(1,Date.parse(rows.at(-1)?.day ?? "") - start);
+  return rows.map(r => ({...r,x:rows.length===1?250:45+410*(Date.parse(r.day)-start)/span,y:155-115*r.views/max}));
+});
 </script>
 
 <template>
-  <div :class="styles.heading">
-    <div>
-      <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
-      <h1>用数据，看见每一次连接。</h1>
-      <p :class="styles.muted">实时业务统计 · 来源于会议、账户、内容、签到和浏览记录。</p>
+  <div class="ops">
+    <div class="heading ops-head">
+      <div><h1>运营看板</h1><p class="muted">访问、参会与广场互动</p></div>
+      <label>统计周期
+        <el-select v-model="period" aria-label="统计周期"><el-option v-for="[value,label] in periods" :key="value" :value="value" :label="label" /></el-select>
+      </label>
     </div>
+    <p v-if="isPending" role="status">正在读取运营数据…</p>
+    <p v-else-if="isError" role="alert">运营数据读取失败。 <el-button @click="refetch()">重试</el-button></p>
+    <template v-else-if="report">
+      <div class="dashboard-metrics">
+        <el-card shadow="never" class="dashboard-metric"><small>全站浏览次数</small><strong>{{ views.toLocaleString() }}</strong></el-card>
+        <el-card shadow="never" class="dashboard-metric"><small>报名申请</small><strong>{{ report.joins.total }}</strong></el-card>
+        <el-card shadow="never" class="dashboard-metric"><small>签到账号</small><strong>{{ report.attendance.people }}</strong><small>周期内按账号去重</small></el-card>
+        <el-card shadow="never" class="dashboard-metric"><small>待处理审批</small><strong>{{ pendingTotal(data) }}</strong><small>当前积压 · 不受周期影响</small></el-card>
+      </div>
+
+      <div class="ops-grid">
+        <el-card shadow="never" class="dashboard-card">
+          <h2>全站浏览趋势</h2>
+          <p class="muted">按日期展示已记录的访问次数</p>
+          <svg v-if="points.length" class="trend" viewBox="0 0 500 200" role="img" aria-label="周期内浏览趋势">
+            <path d="M45 155 H455 M45 98 H455 M45 40 H455" stroke="#e7e2f3" />
+            <polyline :points="points.map(p => p.x + ',' + p.y).join(' ')" fill="none" stroke="#785bd8" stroke-width="3" />
+            <circle v-for="p in points" :key="p.day" :cx="p.x" :cy="p.y" r="4" fill="#785bd8" tabindex="0" :aria-label="p.day + ' · ' + p.views"><title>{{ p.day }} · {{ p.views }} 次</title></circle>
+            <text x="45" y="183">{{ points[0]?.day }}</text>
+            <text v-if="points.length > 1" x="455" y="183" text-anchor="end">{{ points.at(-1)?.day }}</text>
+          </svg>
+          <p v-else class="muted">此周期暂无浏览记录</p>
+        </el-card>
+        <el-card shadow="never" class="dashboard-card">
+          <h2>会议累计浏览</h2>
+          <div class="meeting-scroll" tabindex="0" aria-label="会议浏览量排行榜">
+            <div v-for="m in meetings" :key="m.id" class="ops-bar">
+              <span :title="m.title">{{ m.title }}</span>
+              <el-progress :aria-label="m.title" :percentage="Math.min(100, 100 * (m.views ?? 0) / (maxViews))" :show-text="false" :stroke-width="8" color="#785bd8" />
+              <strong>{{ m.views ?? 0 }}</strong>
+            </div>
+            <p v-if="!meetings.length" class="muted">暂无会议</p>
+          </div>
+          <p class="muted">单场会议历史累计 · 不受周期影响</p>
+        </el-card>
+        <el-card shadow="never" class="dashboard-card">
+          <h2>报名审核分布</h2>
+          <p class="muted">周期内提交的申请，按当前状态统计</p>
+          <div v-for="[label,count] in [['已通过',report.joins.approved],['待审核',report.joins.pending],['已驳回',report.joins.rejected]]" :key="label" class="ops-bar">
+            <span>{{label}}</span><el-progress :aria-label="String(label)" :percentage="Math.min(100, 100 * (Number(count)) / (Math.max(1,report.joins.total)))" :show-text="false" :stroke-width="8" color="#785bd8" /><strong>{{count}}</strong>
+          </div>
+          <el-button @click="router.push({ name: 'admin-joins' })">查看报名审批</el-button>
+        </el-card>
+        <el-card shadow="never" class="dashboard-card">
+          <h2>现场与反馈</h2>
+          <div class="dashboard-metrics">
+          <el-card shadow="never" class="dashboard-metric"><small>签到核销人次</small><strong>{{report.attendance.marks}}</strong><small>按议程累计</small></el-card>
+          <el-card shadow="never" class="dashboard-metric"><small>问卷提交份数</small><strong>{{report.submissions}}</strong></el-card>
+          </div>
+        </el-card>
+      </div>
+
+      <ForumOperations />
+    </template>
   </div>
-  <div :class="styles.metrics">
-    <MetricCard label="公开会议" :value="approvedMeetings.length" :detail="'共 ' + data.meetings.length + ' 场会议记录'" />
-    <MetricCard label="平台账户" :value="data.users.length" detail="当前未删除账户" />
-    <MetricCard label="全站累计浏览" :value="data.siteViews.toLocaleString()" :detail="'从 ' + (data.trackingSince || '本次启用') + ' 开始记录'" />
-    <MetricCard label="待处理审批" :value="pendingAll" detail="全部待处理审批合计" />
-  </div>
-
-  <div :class="styles.grid">
-    <el-card :class="styles.panel" shadow="never">
-      <div :class="styles.row">
-        <h2>近7天网站浏览趋势</h2>
-        <el-tag round>PV</el-tag>
-      </div>
-      <svg :class="styles.chart" viewBox="0 0 500 220" role="img" aria-label="近7天网站浏览量">
-        <polyline :points="chartPolyline" fill="none" stroke="#8a73e3" stroke-width="3" />
-        <template v-for="p in chartPoints" :key="p.x">
-          <circle :cx="p.x" :cy="p.y" r="4" fill="#8a73e3" />
-          <text :x="p.x" :y="p.labelY" text-anchor="middle">{{ p.v }}</text>
-          <text :x="p.x" y="200" text-anchor="middle">{{ p.day }}</text>
-        </template>
-      </svg>
-      <small>访问次数，非去重人数；不等于下方会议浏览量之和。</small>
-    </el-card>
-
-    <el-card :class="styles.panel" shadow="never">
-      <h2>各会议累计浏览量</h2>
-      <div v-for="m in approvedMeetings" :key="m.id" :class="styles.barRow">
-        <span :class="styles.barLabel" :title="m.title.split(' · ')[0]">{{ m.title.split(" · ")[0] }}</span>
-        <el-progress :percentage="(m.views / maxMeetingViews) * 100" :stroke-width="13" :format="() => String(m.views)" />
-      </div>
-      <small>会议浏览量来自会议详情访问记录。</small>
-    </el-card>
-
-    <el-card :class="styles.panel" shadow="never">
-      <h2>账户类型分布</h2>
-      <div v-for="r in ['参会者', '展商', '工作人员', '管理员']" :key="r" :class="styles.barRow">
-        <span :class="styles.barLabel">{{ r }}</span>
-        <el-progress :percentage="(roleCount(r) / maxUserCount) * 100" :stroke-width="13" :format="() => `${roleCount(r)} 人`" />
-      </div>
-    </el-card>
-
-    <el-card :class="styles.panel" shadow="never">
-      <h2>现场与内容概览</h2>
-      <div :class="styles.metricsTwo">
-        <MetricCard label="签到场次" :value="data.sessions.length" />
-        <MetricCard label="已核销人次" :value="signTotal" />
-        <MetricCard label="公开评论" :value="data.items.filter((i) => i.kind === 'comments' && i.status === '已通过').length" />
-        <MetricCard label="公开签名" :value="data.items.filter((i) => i.kind === 'wall' && i.status === '已通过').length" />
-      </div>
-      <small>核销按场次累计，跨议程不作去重人数。</small>
-    </el-card>
-  </div>
-
-  <template v-if="data.analytics">
-    <el-card :class="styles.panel" shadow="never">
-      <h2>访问与参与概览</h2>
-      <p :class="styles.muted">
-        访问会话及活跃时长从 {{ data.analytics.engagement?.since || "本次启用" }} 开始采集；页面可见且最近60秒有操作才计时，每15秒采样。会话超过30分钟无采样后重新计算，多标签页分别计算。
-      </p>
-      <div :class="styles.metrics">
-        <MetricCard label="今日访问会话" :value="data.analytics.today.visits" :detail="'今日去重账号 ' + data.analytics.today.visitors" />
-        <MetricCard label="近期活跃账号" :value="data.analytics.online" detail="最近45秒采样，非精确在线人数" />
-        <MetricCard label="平均活跃访问时长" :value="duration(data.analytics.engagement.average)" :detail="'共 ' + data.analytics.engagement.visits + ' 个实测会话'" />
-        <MetricCard label="累计活跃时长" :value="duration(data.analytics.engagement.seconds)" detail="不含隐藏及长时间无操作" />
-      </div>
-    </el-card>
-
-    <el-card :class="styles.panel" shadow="never">
-      <h2>完整7天浏览对比</h2>
-      <p>统计截至昨日，避免拿今日未完成的数据比较。</p>
-      <div :class="styles.metrics">
-        <MetricCard label="最近7天PV" :value="data.analytics.pvPeriods.current" :detail="'上一周期 ' + data.analytics.pvPeriods.previous" />
-        <MetricCard label="较前7天环比" :value="growth(data.analytics.pvPeriods.current, data.analytics.pvPeriods.previous, data.analytics.pvPeriods.since, 'prev')" detail="相邻两个完整7天" />
-        <MetricCard label="去年同期同比" :value="growth(data.analytics.pvPeriods.current, data.analytics.pvPeriods.yearly, data.analytics.pvPeriods.since, 'yearly')" detail="去年对应7个自然日" />
-      </div>
-    </el-card>
-
-    <div :class="styles.grid">
-      <el-card :class="styles.panel" shadow="never">
-        <h2>参会报名</h2>
-        <div :class="styles.metrics">
-          <MetricCard label="申请记录" :value="data.analytics.joins.total" />
-          <MetricCard label="已通过" :value="data.analytics.joins.approved" />
-          <MetricCard label="待审核" :value="data.analytics.joins.pending" />
-          <MetricCard label="已驳回" :value="data.analytics.joins.rejected" />
-        </div>
-      </el-card>
-      <el-card :class="styles.panel" shadow="never">
-        <h2>签到与问卷</h2>
-        <div :class="styles.metrics">
-          <MetricCard label="核销人次" :value="data.analytics.attendance.marks" />
-          <MetricCard label="签到去重账号" :value="data.analytics.attendance.people" />
-          <MetricCard label="已审核问卷" :value="data.analytics.surveys.questionnaires" />
-          <MetricCard label="问卷提交份数" :value="data.analytics.surveys.submissions" />
-        </div>
-      </el-card>
-      <el-card :class="styles.panel" shadow="never">
-        <h2>角色访问分布</h2>
-        <div v-for="r in data.analytics.roles" :key="r.role" :class="styles.row">
-          <strong>{{ roles[r.role] || r.role }}</strong>
-          <span>{{ r.visits }} 会话 · {{ r.visitors }} 账号 · 平均{{ duration(r.average) }}</span>
-        </div>
-        <EmptyState v-if="!data.analytics.roles.length" description="尚无访问采样" />
-      </el-card>
-      <el-card :class="styles.panel" shadow="never">
-        <h2>近7天实测访问</h2>
-        <div v-for="r in data.analytics.recentVisits" :key="r.day" :class="styles.row">
-          <strong>{{ r.day }}</strong>
-          <span>{{ r.visits }} 会话 · {{ r.visitors }} 账号 · 平均{{ duration(r.average) }}</span>
-        </div>
-        <EmptyState v-if="!data.analytics.recentVisits.length" description="尚无访问采样" />
-      </el-card>
-    </div>
-  </template>
-
-  <el-card v-if="data.analytics?.forum" :class="styles.panel" shadow="never">
-    <h2>热点广场</h2>
-    <div :class="styles.metrics">
-      <MetricCard label="公开帖子" :value="data.analytics.forum.posts" />
-      <MetricCard label="发帖账号" :value="data.analytics.forum.authors" />
-      <MetricCard label="公开评论" :value="data.analytics.forum.comments" />
-      <MetricCard label="点赞" :value="data.analytics.forum.likes" />
-      <MetricCard label="待处理举报" :value="data.analytics.forum.pending_reports" />
-    </div>
-    <el-button @click="go('forum')">进入广场管理</el-button>
-  </el-card>
 </template>
+
+<style scoped>
+.dashboard-card { min-width:0; border-radius:18px; border-color:#e0deed; }
+.dashboard-metrics { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%, 155px),1fr)); gap:12px; }
+.dashboard-metric { border-radius:14px; background:#f8f6fe; border-color:#ebe5f7; }
+.dashboard-metric :deep(.el-card__body) { display:grid; gap:6px; padding:16px; }
+.dashboard-metric strong { font-size:28px; line-height:1.15; color:#5943a6; }
+.dashboard-metric small { color:#64748b; }
+.ops-head label { display:flex; gap:8px; align-items:center; }
+.ops-head :deep(.el-select) { width:140px; }
+.ops-bar { grid-template-columns:minmax(0, 9em) minmax(36px, 1fr) 3em !important; }
+.ops-bar span { overflow-wrap:anywhere; }
+
+.meeting-scroll { max-height: 235px; overflow-y: auto; padding-right: 10px; }
+.ops-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin-top:18px; }
+.ops-grid .panel { margin:0; min-width:0; }
+.ops h2 { margin:0 0 8px; }
+.ops-head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+.ops select { padding:9px 12px; border:1px solid #d9d0ed; border-radius:10px; background:#faf8ff; color:inherit; }
+.meeting-select { display:grid; gap:8px; margin:16px 0; }
+.meeting-select select { width:100%; min-width:0; }
+.meeting-result { display:grid; align-content:center; gap:6px; min-height:130px; border-radius:15px; padding:18px; background:#f4f0fc; }
+.meeting-result strong { color:#6249b4; font-size:clamp(30px,5vw,52px); }
+.trend { display:block; width:100%; height:205px; }
+.trend text { fill:#64748b; font-size:12px; }
+.ops-bar { display:grid; grid-template-columns:minmax(5em,9em) 1fr 3em; align-items:center; gap:10px; margin:14px 0; }
+.ops-bar progress { width:100%; height:12px; accent-color:#785bd8; }
+.ops-bar strong { text-align:right; }
+.forum-ops { margin-top:18px; }
+@media(max-width:760px) { .ops-grid { grid-template-columns:1fr; } }
+</style>

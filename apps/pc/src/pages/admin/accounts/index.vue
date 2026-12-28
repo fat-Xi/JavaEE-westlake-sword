@@ -7,7 +7,7 @@ import { EmptyState } from "shared";
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import { useSession } from "../../../composables/use-session";
-import { badgeClass, normalizeAdminData } from "../utils";
+import { useApprovalLabels, badgeClass, normalizeAdminData } from "../utils";
 import type { AdminUserView } from "../utils";
 import MetricCard from "../components/metric-card/index.vue";
 import styles from "./index.module.scss";
@@ -127,6 +127,7 @@ function userDetail(id: string | number) {
   userModal.user = data.value.users.find((u) => u.id === id) ?? null;
   userModal.open = true;
 }
+const approvalLabel = useApprovalLabels();
 </script>
 
 <template>
@@ -167,7 +168,7 @@ function userDetail(id: string | number) {
         <!-- @vue-generic {AdminUserView} -->
         <el-table-column label="审核状态" width="110">
           <template #default="{ row }">
-            <el-tag round :type="badgeClass(row.status)">{{ row.status }}</el-tag>
+            <el-tag round :type="badgeClass(row.status)">{{ approvalLabel("account", row.id, row.status) }}</el-tag>
           </template>
         </el-table-column>
         <!-- @vue-generic {AdminUserView} -->

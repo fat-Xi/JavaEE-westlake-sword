@@ -344,6 +344,7 @@ public class ForumApi {
     @RequestBody Toggle t,
     HttpSession s
   ) {
+    writer(s);
     publicPost(id, s);
     Api.check(
       Set.of("LIKE", "SAVE", "HIDE").contains(t.kind()),
@@ -447,6 +448,7 @@ public class ForumApi {
     @RequestBody Toggle t,
     HttpSession s
   ) {
+    writer(s);
     long uid = user(s);
     Api.check(uid != id, "不能对自己操作");
     store.one(
@@ -476,6 +478,7 @@ public class ForumApi {
     @RequestBody Report r,
     HttpSession s
   ) {
+    writer(s);
     publicPost(id, s);
     Store.word(r.reason(), 200, "举报原因");
     if (r.commentId() != null) store.one(
@@ -623,6 +626,10 @@ public class ForumApi {
     HttpSession s
   ) {
     auth.admin(s);
+    applyReview(id, r, auth.id(s));
+  }
+
+  void applyReview(long id, Decision r, long operator) {
     var p = store.one("SELECT * FROM forum_posts WHERE id=? FOR UPDATE", id);
     Api.check(
       "PENDING".equals(p.get("status")) || p.get("draft") != null,
@@ -661,7 +668,7 @@ public class ForumApi {
         id
     );
     store.log(
-      auth.id(s),
+      operator,
       r.pass() ? "广场审核通过" : "广场驳回申请",
       id + " · " + Objects.toString(r.reason(), "")
     );
@@ -736,6 +743,10 @@ public class ForumApi {
     HttpSession s
   ) {
     auth.admin(s);
+    applyReport(id, d, auth.id(s));
+  }
+
+  void applyReport(long id, ReportDecision d, long operator) {
     Store.word(d.reason(), 200, "处理说明");
     var r = store.one("SELECT * FROM forum_reports WHERE id=? FOR UPDATE", id);
     Api.check("PENDING".equals(r.get("status")), "举报已处理");
@@ -758,7 +769,7 @@ public class ForumApi {
       );
       note(
         recipient,
-        auth.id(s),
+        operator,
         Store.num(r, "post_id"),
         "广场内容举报处理：" + d.reason()
       );
@@ -770,10 +781,10 @@ public class ForumApi {
     );
     note(
       Store.num(r, "user_id"),
-      auth.id(s),
+      operator,
       Store.num(r, "post_id"),
       "举报已处理：" + d.reason()
     );
-    store.log(auth.id(s), "广场举报处理", id + " · " + d.reason());
+    store.log(operator, "广场举报处理", id + " · " + d.reason());
   }
 }

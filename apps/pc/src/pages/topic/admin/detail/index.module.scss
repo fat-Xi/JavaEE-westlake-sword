@@ -124,3 +124,23 @@
     padding: 18px;
   }
 }
+.images:not(.formImages) {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr));
+  gap: 12px;
+  max-width: 760px;
+  > :global(.el-image) {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 4 / 3;
+    background: #f0edf7;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  > :global(.el-image) :global(.el-image__inner) {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    border-radius: 0;
+  }
+}

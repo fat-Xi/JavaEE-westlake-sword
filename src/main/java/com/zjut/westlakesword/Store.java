@@ -2,7 +2,7 @@ package com.zjut.westlakesword;
 
 import java.util.*;
 import org.springframework.http.HttpStatus;
-import org.springframework.jdbc.core.JdbcTemplate;
+
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -10,9 +10,9 @@ import org.springframework.web.server.ResponseStatusException;
 @Component
 public class Store {
 
-  public final JdbcTemplate db;
+  public final MybatisDb db;
 
-  public Store(JdbcTemplate db) {
+  public Store(MybatisDb db) {
     this.db = db;
   }
 

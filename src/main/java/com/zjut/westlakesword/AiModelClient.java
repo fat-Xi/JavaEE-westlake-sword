@@ -122,8 +122,23 @@ public class AiModelClient {
     return parse(content, sources);
   }
 
+  String reviewContent(String prompt, String evidence, List<String> images) {
+    if (!configured()) throw new Unavailable("not_configured");
+    if (images.isEmpty()) return complete(prompt, evidence, 600, timeout, true);
+    var parts = new ArrayList<Map<String,Object>>();
+    parts.add(Map.of("type","text","text",evidence));
+    for (String image : images) {
+      parts.add(Map.of("type","image_url","image_url",Map.of("url",image)));
+    }
+    return complete(prompt, parts, 600, timeout, true);
+  }
+
   private String complete(String prompt, String user, int tokens, int seconds) {
-    var payload = Map.of(
+    return complete(prompt, user, tokens, seconds, false);
+  }
+
+  private String complete(String prompt, Object user, int tokens, int seconds, boolean review) {
+    var payload = new HashMap<String, Object>(Map.of(
       "model",
       model,
       "messages",
@@ -135,7 +150,12 @@ public class AiModelClient {
       tokens,
       "stream",
       false
-    );
+    ));
+    if (review) {
+      payload.put("thinking", Map.of("type", "disabled"));
+      payload.put("response_format", Map.of("type", "json_object"));
+      payload.put("temperature", 0);
+    }
     try {
       var request = HttpRequest.newBuilder(
         URI.create(baseUrl + "/chat/completions")

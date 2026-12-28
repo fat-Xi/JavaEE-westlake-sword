@@ -127,10 +127,47 @@ public class AnalyticsApi {
     d.put(
       "recentVisits",
       store.db.queryForList(
-        "SELECT DATE_FORMAT(MIN(started),'%m-%d') day,COUNT(*) visits,COUNT(DISTINCT user_id) visitors,ROUND(AVG(active_seconds)) average FROM analytics_visits WHERE started>=DATE_SUB(CURDATE(),INTERVAL 6 DAY) GROUP BY DATE(started) ORDER BY DATE(started)"
+        "SELECT DATE_FORMAT(MIN(started),'%Y-%m-%d') day,COUNT(*) visits,COUNT(DISTINCT user_id) visitors,ROUND(AVG(active_seconds)) average FROM analytics_visits GROUP BY DATE(started) ORDER BY DATE(started)"
       )
     );
     d.put("forum",store.one("SELECT (SELECT COUNT(*) FROM forum_posts WHERE status='OPEN') posts,(SELECT COUNT(DISTINCT user_id) FROM forum_posts WHERE status='OPEN') authors,(SELECT COUNT(*) FROM forum_comments WHERE status='OPEN') comments,(SELECT COUNT(*) FROM forum_actions WHERE kind='LIKE') likes,(SELECT COUNT(*) FROM forum_reports WHERE status='PENDING') pending_reports"));
     return d;
+  }
+
+  @GetMapping("/admin/operations")
+  public Map<String,Object> operations(@RequestParam(defaultValue="30") String period,HttpSession session) {
+    auth.admin(session);
+    LocalDate today=LocalDate.now();
+    LocalDate from=switch(period) {
+      case "7" -> today.minusDays(6);
+      case "30" -> today.minusDays(29);
+      case "6m" -> today.minusMonths(6).plusDays(1);
+      case "12m" -> today.minusMonths(12).plusDays(1);
+      case "all" -> LocalDate.of(1970,1,1);
+      default -> throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST);
+    };
+    LocalDate end=today.plusDays(1);
+    String bucket=Set.of("6m","12m","all").contains(period)?"%Y-%m":"%Y-%m-%d";
+    return Map.of(
+      "traffic",store.db.queryForList("SELECT DATE_FORMAT(day,?) day,SUM(views) views FROM site_views WHERE day>=? AND day<? GROUP BY 1 ORDER BY 1",bucket,from,end),
+      "joins",store.one("SELECT COUNT(*) total,COALESCE(SUM(status='APPROVED'),0) approved,COALESCE(SUM(status='PENDING'),0) pending,COALESCE(SUM(status='REJECTED'),0) rejected FROM joins WHERE created>=? AND created<?",from,end),
+      "attendance",store.one("SELECT COUNT(*) marks,COUNT(DISTINCT user_id) people FROM marks WHERE checked>=? AND checked<?",from,end),
+      "submissions",store.count("SELECT COUNT(*) FROM survey_answers WHERE created>=? AND created<?",from,end),
+      "topics",store.db.queryForList("""
+        SELECT t.id,t.name,
+          (SELECT COUNT(*) FROM forum_posts p WHERE p.topic_id=t.id AND p.status='OPEN' AND p.created>=? AND p.created<?) posts,
+          (SELECT COUNT(*) FROM forum_comments c JOIN forum_posts p ON p.id=c.post_id WHERE p.topic_id=t.id AND p.status='OPEN' AND c.status='OPEN' AND c.created>=? AND c.created<?) comments,
+          (SELECT COUNT(*) FROM forum_actions a JOIN forum_posts p ON p.id=a.post_id WHERE p.topic_id=t.id AND p.status='OPEN' AND a.kind='LIKE' AND a.created>=? AND a.created<?) likes
+        FROM forum_topics t ORDER BY t.id
+        """,from,end,from,end,from,end),
+      "forum",store.one("""
+        SELECT
+          (SELECT COUNT(DISTINCT user_id) FROM forum_posts
+            WHERE status='OPEN' AND created>=? AND created<?) authors,
+          (SELECT COUNT(*) FROM forum_actions a JOIN forum_posts p ON p.id=a.post_id
+            WHERE p.status='OPEN' AND a.kind='SAVE' AND a.created>=? AND a.created<?) saves
+        """,from,end,from,end),
+      "pendingReports",store.count("SELECT COUNT(*) FROM forum_reports WHERE status='PENDING'")
+    );
   }
 }

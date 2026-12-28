@@ -7,7 +7,7 @@ const globalQueryClientConfig: QueryClientConfig = {
   }),
   defaultOptions: {
     queries: {
-      retry: 2,
+      retry: (count, error: any) => ![401, 403].includes(Number(error?.status ?? error?.code)) && count < 1,
       staleTime: 0
     }
   }

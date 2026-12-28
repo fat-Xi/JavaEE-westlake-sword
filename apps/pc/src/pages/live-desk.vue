@@ -1,0 +1,12 @@
+<script setup>
+import {ref,computed,onMounted,onBeforeUnmount} from "vue";
+import {api} from "@/api";
+const props=defineProps({admin:Boolean});
+const rows=ref([]), selected=ref(""),error=ref(""),busy=ref(false);
+const current=computed(()=>rows.value.find(r=>r.id===Number(selected.value)));
+const label=s=>({NONE:"未申请",PENDING:"待审核",APPROVED:"已通过",REJECTED:"已驳回"}[s]||s);
+async function load(){try{rows.value=await api(props.admin?"/admin/live-applications":"/exhibitor/live-applications");}catch(e){error.value=e.message;}}
+async function send(id,pass){if(busy.value)return;busy.value=true;error.value="";try{let reason="";if(props.admin&&!pass){reason=window.prompt("请输入驳回原因")||"";if(!reason.trim())return;}await api((props.admin?"/admin/live-applications/":"/exhibitor/live-applications/")+id,"POST",props.admin?{pass,reason}:{});await load();}catch(e){error.value=e.message;}finally{busy.value=false;}}
+let timer;onMounted(()=>{load();timer=setInterval(load,10000);});onBeforeUnmount(()=>clearInterval(timer));
+</script>
+<template><section class="panel"><h2>{{admin?'直播审核':'直播工作台'}}</h2><p>{{admin?'审核展商提交的议程直播申请。':'选择本人已发布且正在进行的会议议程，审核通过后进入直播。'}}</p><p v-if="error" role="alert">{{error}}</p><template v-if="!admin"><label>会议与议程<select v-model="selected"><option value="">请选择正在进行的议程</option><option v-for="r in rows" :key="r.id" :value="r.id">{{r.event_title}} · {{r.title}}</option></select></label><p v-if="!rows.length">暂无本人正在进行的会议议程。</p><article v-if="current"><h3>{{current.title}}</h3><p>{{current.starts}} 至 {{current.ends}}</p><p>{{label(current.approval_status)}} {{current.reason}}</p><a v-if="current.approval_status==='APPROVED'" :href="`?live=${current.id}`" target="_blank" rel="noopener" class="btn">进入直播</a><button v-else-if="current.approval_status!=='PENDING'" :disabled="busy" @click="send(current.id)">提交直播申请</button></article></template><template v-else><p v-if="!rows.length">暂无直播申请。</p><article v-for="r in rows" :key="r.talk_id" class="section-block"><h3>{{r.event_title}} · {{r.title}}</h3><p>申请展商：{{r.name}} · {{r.starts}} 至 {{r.ends}}</p><p>{{label(r.status)}} {{r.reason}}</p><template v-if="r.status==='PENDING'"><button :disabled="busy" @click="send(r.talk_id,true)">通过</button><button :disabled="busy" @click="send(r.talk_id,false)">驳回</button></template><a v-if="r.status==='APPROVED'" :href="`?live=${r.talk_id}`" target="_blank" rel="noopener">查看直播</a></article></template></section></template>

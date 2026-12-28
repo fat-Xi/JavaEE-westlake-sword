@@ -65,6 +65,7 @@ const router = createRouter({
         { path: "check", name: "admin-check", component: () => import("../pages/admin/check/index.vue") },
         { path: "live", name: "admin-live", component: () => import("../pages/admin/live/index.vue") },
         { path: "logs", name: "admin-logs", component: () => import("../pages/admin/logs/index.vue") },
+        { path: "ai-approvals", name: "admin-ai-approvals", component: () => import("../pages/admin/AiApprovals.vue") },
         { path: "stats", name: "admin-stats", component: () => import("../pages/admin/stats/index.vue") },
         { path: "topic", name: "admin-topic", component: TopicAdmin },
         {

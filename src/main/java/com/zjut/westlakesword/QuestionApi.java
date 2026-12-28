@@ -30,7 +30,8 @@ public class QuestionApi {
     @PathVariable long id,
     HttpSession s
   ) {
-    auth.approved(s, id);
+    if ("ADMIN".equals(auth.role(s))) auth.admin(s);
+    else auth.approved(s, id);
     store.one("SELECT id FROM events WHERE id=? AND status='OPEN'", id);
     long user = auth.id(s);
     var rows = store.db.queryForList(
@@ -243,6 +244,10 @@ public class QuestionApi {
     HttpSession s
   ) {
     auth.need(s, "review");
+    applyReview(id, r, auth.id(s));
+  }
+
+  void applyReview(long id, Review r, long operator) {
     String reason = r.pass() ? "" : Store.word(r.reason(), 200, "驳回原因");
     var question = store.one(
       "SELECT * FROM questions WHERE id=? FOR UPDATE",
@@ -264,7 +269,7 @@ public class QuestionApi {
       Store.num(question, "user_id"),
       r.pass() ? "你的会议提问已通过审核" : "你的会议提问未通过审核：" + reason
     );
-    store.log(auth.id(s), "问题审核", id + ":" + status);
+    store.log(operator, "问题审核", id + ":" + status);
   }
 
   @PutMapping("/review/questions/{id}/state")

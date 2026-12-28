@@ -256,3 +256,37 @@ CREATE TABLE IF NOT EXISTS ai_messages (
  INDEX ai_messages_order(conversation_id,id),
  FOREIGN KEY(conversation_id) REFERENCES ai_conversations(id) ON DELETE CASCADE
 );
+
+CREATE TABLE IF NOT EXISTS live_approvals (
+ talk_id BIGINT PRIMARY KEY, user_id BIGINT NOT NULL,
+ status VARCHAR(20) NOT NULL DEFAULT 'PENDING', reason VARCHAR(500) NOT NULL DEFAULT '',
+ requested_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, reviewed_at DATETIME NULL,
+ FOREIGN KEY(talk_id) REFERENCES talks(id)
+);
+
+CREATE TABLE IF NOT EXISTS ai_approval_records (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT, target_type VARCHAR(30) NOT NULL, target_id BIGINT NOT NULL,
+ decision VARCHAR(12) NOT NULL, rule_code VARCHAR(12) NOT NULL, reason VARCHAR(500) NOT NULL,
+ evidence VARCHAR(500) NOT NULL, model_name VARCHAR(200) NOT NULL, rule_version VARCHAR(20) NOT NULL,
+ elapsed_ms BIGINT NOT NULL, model_used BOOLEAN NOT NULL, operator_id BIGINT NOT NULL,
+ created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS ai_approval_settings (
+ id INT PRIMARY KEY, enabled BOOLEAN NOT NULL, operator_id BIGINT NULL
+);
+INSERT IGNORE INTO ai_approval_settings(id,enabled) VALUES(1,TRUE);
+UPDATE ai_approval_settings SET enabled=TRUE WHERE id=1 AND operator_id IS NULL;
+
+CREATE TABLE IF NOT EXISTS ai_approval_details (
+ record_id BIGINT PRIMARY KEY,
+ version_key CHAR(64) NOT NULL,
+ mode VARCHAR(16) NOT NULL,
+ applied BOOLEAN NOT NULL,
+ parent_id BIGINT NULL,
+ rule_text VARCHAR(500) NOT NULL,
+ target_label VARCHAR(255) NOT NULL,
+ INDEX ix_ai_parent(parent_id),
+ FOREIGN KEY(record_id) REFERENCES ai_approval_records(id) ON DELETE CASCADE
+);
+DELETE FROM ai_approval_records WHERE target_type='simulation';

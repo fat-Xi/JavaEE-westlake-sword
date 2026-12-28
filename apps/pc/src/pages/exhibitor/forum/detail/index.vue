@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { locateAndHighlight } from "@/utils/location-highlight";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import dayjs from "dayjs";
 import type { FormInstance, FormRules } from "element-plus";
@@ -189,7 +190,7 @@ async function locateComment(postId: number, commentId: number) {
       commentPage.value = pageNo;
       await nextTick();
       const node = document.getElementById("comment-" + commentId);
-      node?.scrollIntoView({ block: "center" });
+      locateAndHighlight(node);
       node?.animate(
         [{ background: "#ece4ff" }, { background: "transparent" }],
         { duration: 1800, iterations: 2 },

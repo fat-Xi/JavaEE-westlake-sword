@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { locateAndHighlight } from "@/utils/location-highlight";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useIntervalFn } from "@vueuse/core";
 import dayjs from "dayjs";
@@ -161,7 +162,7 @@ function pollPercent(p: Exhibitor.MeetingPoll, i: number) {
 function selectDetail(n: number) {
   detailTab.value = n;
   nextTick(() => {
-    detailPanel.value?.scrollIntoView({ block: "start", behavior: "smooth" });
+    locateAndHighlight(detailPanel.value, { block: "start", behavior: "smooth" });
   });
 }
 function toggleMap(i: number) {

@@ -7,7 +7,7 @@ import { EmptyState } from "shared";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { badgeClass, normalizeAdminData, posterImages } from "../utils";
+import { useApprovalLabels, badgeClass, normalizeAdminData, posterImages } from "../utils";
 import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
@@ -96,6 +96,7 @@ watch(data, () => {
   if (detailId.value && !data.value.meetings.some((m) => m.id === detailId.value))
     detailId.value = null;
 });
+const approvalLabel = useApprovalLabels();
 </script>
 
 <template>
@@ -107,7 +108,7 @@ watch(data, () => {
         <h1>{{ currentMeeting.title }}</h1>
         <p :class="styles.muted">{{ currentMeeting.owner }} 提交 · 全部资料随会议一起审核</p>
       </div>
-      <el-tag round :type="badgeClass(currentMeeting.status)">{{ currentMeeting.status }}</el-tag>
+      <el-tag round :type="badgeClass(currentMeeting.status)">{{ approvalLabel("meeting", currentMeeting.requestId, currentMeeting.status) }}</el-tag>
     </div>
     <section :class="styles.panel">
       <div :class="styles.tabs" style="margin-bottom: 25px">
@@ -214,7 +215,7 @@ watch(data, () => {
         <el-button type="danger" plain @click="rejectMeeting(currentMeeting.id)">驳回并说明原因</el-button>
         <el-button type="success" plain @click="reviewMeeting(currentMeeting.id, true)">审核通过并发布</el-button>
       </div>
-      <el-tag v-else round :type="badgeClass(currentMeeting.status)">{{ currentMeeting.status }}</el-tag>
+      <el-tag v-else round :type="badgeClass(currentMeeting.status)">{{ approvalLabel("meeting", currentMeeting.requestId, currentMeeting.status) }}</el-tag>
     </section>
   </template>
 
@@ -238,7 +239,7 @@ watch(data, () => {
           <h2>{{ m.coverTitle }}</h2>
         </div>
         <div :class="styles.cardBody">
-          <el-tag round :type="badgeClass(m.status)">{{ m.status }}</el-tag>
+          <el-tag round :type="badgeClass(m.status)">{{ approvalLabel("meeting", m.requestId, m.status) }}</el-tag>
           <h3>{{ m.title }}</h3>
           <p>{{ m.owner }} · {{ m.place }}</p>
           <p>{{ dayjs(m.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(m.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>

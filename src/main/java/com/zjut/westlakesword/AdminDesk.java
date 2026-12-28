@@ -94,7 +94,7 @@ public class AdminDesk {
     d.put(
       "traffic",
       store.db.queryForList(
-        "SELECT DATE_FORMAT(day,'%Y-%m-%d') day,views FROM site_views WHERE day>=DATE_SUB(CURDATE(),INTERVAL 6 DAY) ORDER BY day"
+        "SELECT DATE_FORMAT(day,'%Y-%m-%d') day,views FROM site_views ORDER BY day"
       )
     );
     d.put(

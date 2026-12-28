@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { highlightLocation } from "@/utils/location-highlight";
 import { useSession } from "../../../composables/use-session";
 import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
@@ -18,8 +19,6 @@ const { user } = useSession();
 const queryClient = useQueryClient();
 const focusPost = ref<number | null>(props.post ?? null);
 const feed = ref<HTMLElement | null>(null);
-const flashId = ref<number | null>(null);
-let flashTimer: ReturnType<typeof setTimeout> | undefined;
 let disposed = false;
 const { data: postsData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.POSTS, props.meetingId] as const,
@@ -124,21 +123,14 @@ async function locatePost() {
     top: window.scrollY + rect.top - offset,
     behavior: "instant",
   });
-  clearTimeout(flashTimer);
-  flashId.value = null;
-  await nextTick();
-  flashId.value = id;
+  highlightLocation(target);
   focusPost.value = null;
-  flashTimer = setTimeout(() => {
-    flashId.value = null;
-  }, 1800);
 }
 watch(focusPost, () => {
   if (focusPost.value) locatePost();
 });
 onBeforeUnmount(() => {
   disposed = true;
-  clearTimeout(flashTimer);
 });
 
 function toggleTag(tag: string) {
@@ -308,7 +300,6 @@ watch(
           :key="p.id"
           :class="[
             styles.commentCard,
-            flashId === p.id ? styles.recordFlash : '',
             !wall && parentOf(p.reply_to_id) != null ? styles.commentReplyCard : '',
           ]"
         >
@@ -429,7 +420,6 @@ watch(
           v-for="p in privateRows"
           :id="'post-' + p.id"
           :key="p.id"
-          :class="flashId === p.id ? styles.recordFlash : ''"
         >
           <p :class="'font-' + p.font">{{ p.body }}</p>
           <small>

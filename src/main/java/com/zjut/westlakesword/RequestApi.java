@@ -234,7 +234,11 @@ public class RequestApi {
     HttpSession s
   ) {
     auth.admin(s);
-    var r = readable(id, s, true);
+    applyReview(id,f,auth.id(s));
+  }
+
+  void applyReview(long id,Review f,long operator) {
+    var r = store.one("SELECT * FROM requests WHERE id=? FOR UPDATE",id);
     Api.check("PENDING".equals(r.get("status")), "申请不在待审核状态");
     if (!f.pass()) Store.word(f.reason(), 200, "驳回原因");
     store.db.update(
@@ -250,7 +254,9 @@ public class RequestApi {
         "」" +
         (f.pass() ? "审核通过，等待管理员创建活动" : "已驳回：" + f.reason())
     );
-    history(id, s, f.pass() ? "办会资料通过" : "驳回：" + f.reason());
+    String action=f.pass() ? "办会资料通过" : "驳回：" + f.reason();
+    store.db.update("INSERT INTO request_history(request_id,user_id,action) VALUES(?,?,?)",id,operator,action);
+    store.log(operator,action,id);
   }
 
   @PostMapping("/{id}/create")

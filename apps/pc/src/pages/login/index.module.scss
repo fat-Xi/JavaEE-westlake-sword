@@ -1,5 +1,7 @@
 .authApp {
-  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   background: #f2f6fb;
   color: #24374d;
 }
@@ -17,10 +19,13 @@
 }
 
 .authMain {
-  width: min(1320px, 94%);
-  max-width: 1200px;
-  min-height: 65vh;
-  margin: 30px auto 70px;
+  width: min(960px, 100%);
+  box-sizing: border-box;
+  flex: 1;
+  display: grid;
+  align-content: safe center;
+  padding: 28px 20px;
+  margin: 0 auto;
 }
 
 .brand {
@@ -71,7 +76,7 @@
   overflow: hidden;
   border: 1px solid #dfe4f1;
   background: white;
-  margin: 55px 0;
+  margin: 0;
   box-shadow: 0 22px 70px #443c7510;
 }
 
@@ -80,7 +85,7 @@
   background:
     radial-gradient(circle at 80% 15%, #b9aff5, transparent 52%),
     linear-gradient(145deg, #e8e3fb, #e4f0f2);
-  padding: 55px;
+  padding: clamp(28px, 4vw, 46px);
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -94,7 +99,7 @@
   }
 
   h1 {
-    font-size: 40px;
+    font-size: clamp(26px, 3.4vw, 36px);
     color: #35365f;
     line-height: 1.5;
   }
@@ -108,7 +113,9 @@
   background: white;
   border: 0;
   border-radius: 0;
-  padding: 45px;
+  padding: clamp(26px, 4vw, 40px);
+  box-sizing: border-box;
+  align-self: center;
   box-shadow: none;
   max-width: none;
   width: 100%;
@@ -157,4 +164,9 @@
   .login {
     padding: 28px;
   }
+}
+@media (max-width: 620px) {
+  .authMain { padding: 20px 14px; }
+  .loginLayout { grid-template-columns: minmax(0, 1fr); }
+  .loginIntro { display: none; }
 }

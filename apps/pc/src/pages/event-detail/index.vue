@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { locateAndHighlight } from "@/utils/location-highlight";
 // 未通过报名者仅加载基本信息；受限资料和视频由后端再次核验。
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import dayjs from "dayjs";
@@ -209,7 +210,7 @@ const tabs = computed<[string, string][]>(() => {
 });
 watch(tab, async () => {
   await nextTick();
-  contentArea.value?.scrollIntoView({ behavior: "smooth", block: "start" });
+  locateAndHighlight(contentArea.value, { behavior: "smooth", block: "start" });
 });
 function showContent(slide: { target?: string }) {
   tab.value = slide.target || "intro";
@@ -307,6 +308,16 @@ const { mutate: togglePlan, isPending: isPlanPending } = useMutation({
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
+function locateLinkedContent() {
+  const hash = location.hash;
+  const id = /^#(?:post|question|talk)-[0-9]+$/.test(hash)
+    ? hash.slice(1)
+    : approved.value && urlQuery.value.talk
+      ? "talk-" + urlQuery.value.talk
+      : "";
+  if (id) locateAndHighlight(document.getElementById(id));
+}
+
 // 活动与报名态就绪后，执行一次性的 tab 校正与深链定位。
 let initialized = false;
 watch(
@@ -321,20 +332,14 @@ watch(
     if (urlQuery.value.talk && approved.value) tab.value = "talks";
     if (urlQuery.value.attendance && approved.value) ticketOpen.value = true;
     await nextTick();
-    if (/^#(?:post|question|talk)-[0-9]+$/.test(location.hash))
-      document
-        .getElementById(location.hash.slice(1))
-        ?.scrollIntoView({ block: "center" });
+    locateLinkedContent();
   },
   { immediate: true },
 );
 // 受限内容（议程/内容/提问）就绪后，补齐哈希深链滚动。
 watch([talksData, postsData, questionsData], async () => {
   await nextTick();
-  if (/^#(?:post|question|talk)-[0-9]+$/.test(location.hash))
-    document
-      .getElementById(location.hash.slice(1))
-      ?.scrollIntoView({ block: "center" });
+  locateLinkedContent();
 });
 </script>
 <template>

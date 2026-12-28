@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { locateAndHighlight } from "@/utils/location-highlight";
 import { useMutation } from "@tanstack/vue-query";
 import dayjs from "dayjs";
 import type { UploadFile } from "element-plus";
@@ -240,14 +241,12 @@ function validate() {
   nextTick(() => {
     const el = document.getElementById("field-" + issue.field);
     if (el) {
-      el.scrollIntoView({ block: "center", behavior: "instant" });
-      if (styles.flash) el.classList.add(styles.flash);
+      locateAndHighlight(el);
       const note = document.createElement("p");
       note.className = styles.errorNote ?? "";
       note.textContent = issue.text;
       el.append(note);
       setTimeout(() => {
-        if (styles.flash) el.classList.remove(styles.flash);
         note.remove();
       }, 2800);
       const first = el.querySelector("input,textarea");
@@ -564,3 +563,8 @@ function closeModal() {
     </template>
   </el-dialog>
 </template>
+<style scoped>
+/* 发布/修改会议与全站使用同一浅灰背景，不叠加绿色底。 */
+.editor, .heading { background: transparent; }
+.editor .panel { background: #fff; }
+</style>

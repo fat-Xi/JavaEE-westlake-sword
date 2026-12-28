@@ -143,8 +143,9 @@
   flex-wrap: wrap;
 
   :global(.el-image) {
-    width: 100px;
-    height: 80px;
+    width: min(185px, 100%);
+    height: 125px;
+    background: #f0edf7;
     border-radius: 12px;
     overflow: hidden;
   }
@@ -152,7 +153,7 @@
   :global(.el-image__inner) {
     width: 100%;
     height: 100%;
-    object-fit: cover;
+    object-fit: contain;
   }
 }
 

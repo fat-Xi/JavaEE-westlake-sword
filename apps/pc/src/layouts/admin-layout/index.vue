@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
 
-import { adminService, authService } from "../../api";
+import { adminService, api, authService } from "../../api";
 import { REFRESH_INTERVAL } from "../../constants/refresh-interval";
 import { useSession } from "../../composables/use-session";
 import { normalizeAdminData, pendingCount } from "../../pages/admin/utils";
@@ -24,6 +24,16 @@ const { data: deskData } = useQuery({
   refetchInterval: REFRESH_INTERVAL,
 });
 const data = computed(() => normalizeAdminData(deskData.value));
+
+const { data: queueCounts } = useQuery({
+  queryKey: ["admin-approval-pending-counts"],
+  queryFn: async () => await api("/admin/ai-approvals/pending-counts") as Record<string, number>,
+  refetchInterval: REFRESH_INTERVAL,
+});
+
+function badge(key: string) {
+  return queueCounts.value?.[key] ?? pendingCount(data.value, key);
+}
 
 const { mutate: logout } = useMutation({
   mutationFn: () => authService.Logout(),
@@ -47,6 +57,7 @@ const modules = [
   ["live", "直播审查"],
   ["forum", "广场管理"],
   ["logs", "日志管理"],
+  ["ai-approvals", "AI 初审"],
   ["stats", "运营看板"],
 ] as const;
 
@@ -85,7 +96,7 @@ function onSelect(key: string) {
 
     <el-menu :class="styles.nav" mode="horizontal" :default-active="page" :ellipsis="false" @select="onSelect">
       <el-menu-item v-for="[k, n] in modules" :key="k" :index="k">
-        <el-badge :value="pendingCount(data, k)" :max="99" :hidden="!pendingCount(data, k)">
+        <el-badge :value="badge(k)" :max="99" :hidden="!badge(k)">
           {{ n }}
         </el-badge>
       </el-menu-item>

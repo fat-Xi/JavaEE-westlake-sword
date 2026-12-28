@@ -369,10 +369,10 @@ onMounted(() => {
           </p>
           <div :class="styles.images">
             <el-image
-              v-for="(src, i) in p.images.slice(0, 3)"
+              v-for="(src, i) in p.images"
               :key="i"
               :src="src"
-              fit="cover"
+              fit="contain"
               loading="lazy"
               :preview-src-list="p.images"
               :initial-index="i"
@@ -477,7 +477,7 @@ onMounted(() => {
         </el-form-item>
         <div :class="[styles.images, styles.formImages]">
           <div v-for="(src, i) in editing.images" :key="i">
-            <el-image :src="src" fit="cover" />
+            <el-image :src="src" fit="contain" />
             <el-button text type="danger" @click="removeImage(i)">移除</el-button>
           </div>
         </div>

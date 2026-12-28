@@ -1,3 +1,5 @@
+import { useQuery } from "@tanstack/vue-query";
+import { api } from "../../api";
 /** admin 工作台共享的纯工具函数与静态常量（无状态、无副作用） */
 import dayjs from "dayjs";
 import type { admin as Admin, exhibitor as Exhibitor } from "api/types";
@@ -382,4 +384,13 @@ export function pendingCount(data: AdminData, key: string): number {
 /** 全部待处理审批合计 */
 export function pendingTotal(data: AdminData): number {
   return ADMIN_MODULES.reduce((s, k) => s + pendingCount(data, k), 0);
+}
+export function useApprovalLabels() {
+  const { data } = useQuery({
+    queryKey: ["admin-ai-pending-labels"],
+    queryFn: async () => await api("/admin/ai-approvals/pending-labels") as Record<string, string>,
+    refetchInterval: 10000,
+  });
+  return (type: string, id: number | string | undefined, status: string | undefined) =>
+    data.value?.[type + ":" + id] ?? status;
 }

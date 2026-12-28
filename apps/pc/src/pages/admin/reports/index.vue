@@ -6,7 +6,7 @@ import { computed, onMounted, ref } from "vue";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { badgeClass, normalizeAdminData, REPORT_LABELS as reportLabels } from "../utils";
+import { useApprovalLabels, badgeClass, normalizeAdminData, REPORT_LABELS as reportLabels } from "../utils";
 import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
@@ -80,6 +80,7 @@ const reportRows = computed(() =>
       tab.value === "全部" || (tab.value === "待审核") === (report.status === "PENDING"),
   ),
 );
+const approvalLabel = useApprovalLabels();
 </script>
 
 <template>
@@ -97,7 +98,7 @@ const reportRows = computed(() =>
     <article v-for="report in reportRows" :key="report.id" :class="styles.item">
       <div :class="styles.row">
         <strong>{{ report.event_title }}</strong>
-        <el-tag round :type="badgeClass(reportLabels[report.status])">{{ reportLabels[report.status] }}</el-tag>
+        <el-tag round :type="badgeClass(reportLabels[report.status])">{{ approvalLabel("comment-report", report.id, reportLabels[report.status]) }}</el-tag>
       </div>
       <p :class="styles.muted">
         评论作者 {{ report.author }} · 举报人 {{ report.reporter }} · {{ dayjs(report.created).format("YYYY/MM/DD HH:mm:ss") }}

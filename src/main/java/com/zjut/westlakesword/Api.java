@@ -30,11 +30,11 @@ public class Api {
     return Map.of(
       "talks",
       store.count(
-        "SELECT COUNT(*) FROM talks t JOIN events e ON e.id=t.event_id WHERE e.status='OPEN'"
+        "SELECT COUNT(*) AS total FROM talks t JOIN events e ON e.id=t.event_id WHERE e.status='OPEN'"
       ),
       "speakers",
       store.count(
-        "SELECT COUNT(DISTINCT t.speaker) FROM talks t JOIN events e ON e.id=t.event_id WHERE e.status='OPEN'"
+        "SELECT COUNT(DISTINCT NULLIF(TRIM(t.speaker), '')) AS total FROM talks t JOIN events e ON e.id=t.event_id WHERE e.status='OPEN'"
       )
     );
   }
@@ -482,7 +482,7 @@ public class Api {
   @GetMapping("/notes")
   public List<Map<String, Object>> notes(HttpSession session) {
     return store.db.queryForList(
-      "SELECT * FROM notes WHERE user_id=? ORDER BY id DESC LIMIT 100",
+      "SELECT * FROM notes WHERE user_id=? ORDER BY id DESC LIMIT 1",
       auth.id(session)
     );
   }

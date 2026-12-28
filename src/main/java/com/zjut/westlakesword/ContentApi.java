@@ -43,7 +43,8 @@ public class ContentApi {
 
   @GetMapping("/events/{id}/posts")
   public List<Map<String, Object>> posts(@PathVariable long id, HttpSession s) {
-    auth.approved(s, id);
+    if ("ADMIN".equals(auth.role(s))) auth.admin(s);
+    else auth.approved(s, id);
     store.one("SELECT id FROM events WHERE id=? AND status='OPEN'", id);
     long viewer = auth.id(s);
     var rows = store.db.queryForList(
@@ -308,6 +309,10 @@ public class ContentApi {
     HttpSession s
   ) {
     auth.need(s, "review");
+    applyReview(id, r, auth.id(s));
+  }
+
+  void applyReview(long id, Review r, long operator) {
     var row = store.one("SELECT * FROM posts WHERE id=? FOR UPDATE", id);
     Api.check("PENDING".equals(row.get("status")), "该申请已处理");
     if (!r.pass()) Store.word(r.reason(), 200, "原因");
@@ -324,7 +329,7 @@ public class ContentApi {
         "」" +
         (r.pass() ? "审核通过" : "被驳回：" + r.reason())
     );
-    store.log(auth.id(s), "内容审核", id);
+    store.log(operator, "内容审核", id);
   }
 
   @GetMapping("/likes")
@@ -393,6 +398,10 @@ public class ContentApi {
     HttpSession s
   ) {
     auth.admin(s);
+    applyReport(id, decision, auth.id(s));
+  }
+
+  void applyReport(long id, ReportDecision decision, long operator) {
     Api.check(decision.remove() != null, "请选择保留或删除评论");
     var reference = store.one(
       "SELECT post_id FROM comment_reports WHERE id=?",
@@ -412,13 +421,13 @@ public class ContentApi {
     if (decision.remove()) {
       String reason = Store.word(decision.reason(), 200, "删除理由");
       removeCommentThread(event, post, reason, true);
-      store.log(auth.id(s), "处理评论举报并删除", id);
+      store.log(operator, "处理评论举报并删除", id);
     } else {
       store.db.update(
         "UPDATE comment_reports SET status='KEPT',reviewed_at=NOW() WHERE id=?",
         id
       );
-      store.log(auth.id(s), "处理评论举报并保留", id);
+      store.log(operator, "处理评论举报并保留", id);
     }
   }
 

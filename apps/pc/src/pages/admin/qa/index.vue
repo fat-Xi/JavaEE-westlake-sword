@@ -7,7 +7,7 @@ import { EmptyState } from "shared";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { badgeClass, normalizeAdminData, REVIEW_LABELS } from "../utils";
+import { useApprovalLabels, badgeClass, normalizeAdminData, REVIEW_LABELS } from "../utils";
 import type { AdminItemView } from "../utils";
 import styles from "./index.module.scss";
 
@@ -159,6 +159,7 @@ function manageQuestion(id: string | number, action: "featured" | "closed") {
   if (!question) return;
   manageQuestionMutation({ sourceId: question.sourceId, action, enabled: !question[action] });
 }
+const approvalLabel = useApprovalLabels();
 </script>
 
 <template>
@@ -227,7 +228,7 @@ function manageQuestion(id: string | number, action: "featured" | "closed") {
                   {{ i.role }}{{ i.role === "展商" ? "回答" : "提问" }}
                 </el-tag>
               </div>
-              <el-tag round :type="badgeClass(i.status)">{{ i.status }}</el-tag>
+              <el-tag round :type="badgeClass(i.status)">{{ approvalLabel("question", i.id, i.status) }}</el-tag>
             </div>
             <p v-if="i.talk" :class="styles.muted">
               议程：{{ data.talks.find((t) => t.id === i.talk)?.title }}

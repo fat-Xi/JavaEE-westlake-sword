@@ -7,7 +7,7 @@ import { EmptyState } from "shared";
 
 import { adminService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { badgeClass, normalizeAdminData, state } from "../utils";
+import { useApprovalLabels, badgeClass, normalizeAdminData, state } from "../utils";
 import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
@@ -58,6 +58,7 @@ async function joinReview(id: string | number, pass: boolean) {
 const joinRows = computed(() =>
   data.value.joins.filter((j) => tab.value === "全部" || state(j.status) === tab.value),
 );
+const approvalLabel = useApprovalLabels();
 </script>
 
 <template>
@@ -77,7 +78,7 @@ const joinRows = computed(() =>
     <article v-for="j in joinRows" :key="j.id" :class="[styles.item, styles.row]">
       <div>
         <strong>{{ j.name }}</strong>
-        <el-tag round :type="badgeClass(state(j.status))">{{ state(j.status) }}</el-tag>
+        <el-tag round :type="badgeClass(state(j.status))">{{ approvalLabel("join", j.id, state(j.status)) }}</el-tag>
         <p>{{ data.events.find((e) => e.id === j.event_id)?.title || "会议已移除" }}</p>
         <small>申请时间：{{ dayjs(j.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
         <el-alert v-if="j.reason" type="warning" :title="j.reason" />

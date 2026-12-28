@@ -43,7 +43,7 @@ const { data: eventsData } = useQuery({
   queryKey: [EVENT_QUERY_KEY.LIST] as const,
   queryFn: () => eventService.Events(),
 });
-const { data: summaryData } = useQuery({
+const { data: summaryData, isError: summaryFailed } = useQuery({
   queryKey: [EVENT_QUERY_KEY.SUMMARY] as const,
   queryFn: () => eventService.EventsSummary(),
 });
@@ -134,11 +134,11 @@ const listKey = computed(() =>
         ><span>场精选会议</span>
       </div>
       <div>
-        <strong>{{ String(summary.speakers || 0).padStart(2, "0") }}</strong
+        <strong>{{ summaryData ? String(summary.speakers).padStart(2, "0") : summaryFailed ? "—" : "…" }}</strong
         ><span>位行业嘉宾</span>
       </div>
       <div>
-        <strong>{{ String(summary.talks || 0).padStart(2, "0") }}</strong
+        <strong>{{ summaryData ? String(summary.talks).padStart(2, "0") : summaryFailed ? "—" : "…" }}</strong
         ><span>个专题议程</span>
       </div>
     </div>

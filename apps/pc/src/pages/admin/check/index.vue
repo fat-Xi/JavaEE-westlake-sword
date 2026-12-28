@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import { highlightLocation } from "@/utils/location-highlight";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
-import { computed, onMounted, reactive } from "vue";
+import { computed, onMounted, reactive, ref } from "vue";
 import { EmptyState } from "shared";
 
 import { adminService } from "../../../api";
@@ -124,6 +125,12 @@ async function checkResult(id: string | number) {
 }
 
 /** 依据议程 id 定位其签到场次并打开结果弹窗（找不到则忽略） */
+const resultAnchor = ref<HTMLElement | null>(null);
+
+function highlightCheckResult() {
+  highlightLocation(resultAnchor.value);
+}
+
 function openCheckResult(talkId: number) {
   const s = data.value.sessions.find((s) => s.talk === talkId);
   if (s) checkResult(s.id);
@@ -240,7 +247,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
     <EmptyState v-if="!checkRequests.length" description="暂无待审核签到申请" />
   </section>
 
-  <el-dialog v-model="modalOpen" :title="modalTitle" width="min(700px, 92vw)">
+  <el-dialog v-model="modalOpen" :title="modalTitle" width="min(700px, 92vw)" @opened="highlightCheckResult">
     <template v-if="modal.kind === 'publishCheck' && modal.talk">
       <h3>{{ modal.talk.title }}</h3>
       <p :class="styles.muted">{{ modal.talk.room }} · {{ dayjs(modal.talk.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(modal.talk.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
@@ -272,6 +279,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
     </template>
 
     <template v-else-if="modal.kind === 'checkResult' && modal.result">
+      <h3 ref="resultAnchor">{{ modal.result.t.title }}</h3>
       <p>{{ dayjs(modal.result.s.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(modal.result.s.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
       <div :class="styles.metrics" style="grid-template-columns: 1fr 1fr">
         <MetricCard label="实际核销" :value="modal.result.rows.length" />
