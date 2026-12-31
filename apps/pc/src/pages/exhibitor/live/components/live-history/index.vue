@@ -113,7 +113,6 @@ function messageTime(value: string) {
     <div :class="styles.heading">
       <div>
         <h2>直播记录</h2>
-        <p :class="styles.muted">每场直播结束后自动归档，可回看当场的互动弹幕。</p>
       </div>
       <el-button :loading="recordsFetching" @click="refetchRecords()">刷新</el-button>
     </div>
@@ -123,19 +122,15 @@ function messageTime(value: string) {
       <EmptyState
         v-if="!records.length"
         description="暂无直播记录"
-        detail="结束一场直播后会自动归档到这里"
       />
       <div v-else :class="styles.list">
         <article v-for="row in records" :key="row.id" :class="styles.record">
           <div :class="styles.recordHeading">
             <div>
-              <strong v-if="row.id">{{ recordTime(row) }}</strong>
-              <strong v-else>旧版弹幕</strong>
-              <p :class="styles.muted">
-                <template v-if="row.id">
-                  {{ row.end_estimated ? "结束时间约为 " : "" }}{{ recordDuration(row) || "时长未记录" }}
-                </template>
-                <template v-else>早期消息按议程保存，未记录场次时间与时长。</template>
+              <strong v-if="recordTime(row)">{{ recordTime(row) }}</strong>
+              <strong v-else-if="!row.id">旧版弹幕</strong>
+              <p v-if="recordDuration(row)" :class="styles.muted">
+                {{ row.end_estimated ? "结束时间约为 " : "" }}{{ recordDuration(row) }}
               </p>
             </div>
             <el-button size="small" @click="toggle(row)">

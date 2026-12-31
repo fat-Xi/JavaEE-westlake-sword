@@ -104,6 +104,29 @@ const { data: myData } = useQuery({
 const joins = computed(() => myData.value?.joins ?? []);
 const subs = computed(() => myData.value?.subs ?? []);
 const plans = computed(() => myData.value?.plans ?? []);
+const planConflicts = computed(() => {
+  const conflict = new Set<number>();
+  const rows = plans.value
+    .map((row) => ({
+      id: row.id,
+      from: dayjs(row.starts).valueOf(),
+      to: dayjs(row.ends).valueOf(),
+    }))
+    .filter((row) => Number.isFinite(row.from) && Number.isFinite(row.to));
+  for (let i = 0; i < rows.length; i += 1) {
+    const a = rows[i];
+    if (!a) continue;
+    for (let j = i + 1; j < rows.length; j += 1) {
+      const b = rows[j];
+      if (!b) continue;
+      if (a.from < b.to && b.from < a.to) {
+        conflict.add(a.id);
+        conflict.add(b.id);
+      }
+    }
+  }
+  return conflict;
+});
 const posts = computed(() => myData.value?.posts ?? []);
 type RecordItem = {
   id: number;
@@ -163,16 +186,21 @@ function openRecord(record: RecordItem) {
 }
 const password = ref({ oldPassword: "", password: "" });
 const { mutate: saveProfile, isPending: isSaving } = useMutation({
-  mutationFn: (p: Auth.Profile) => authService.UpdateProfile(p),
-  onSuccess: async () => {
+  mutationFn: ({ p }: { p: Auth.Profile; resubmit: boolean }) =>
+    authService.UpdateProfile(p),
+  onSuccess: async (_, { resubmit }) => {
     await refresh();
     queryClient.invalidateQueries({ queryKey: [AUTH_QUERY_KEY.PROFILE] });
-    ElMessage.success("个人资料已保存");
+    ElMessage.success(resubmit ? "已保存并重新提交审核" : "个人资料已保存");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
 function save() {
-  if (profile.value) saveProfile(profile.value);
+  if (profile.value)
+    saveProfile({
+      p: profile.value,
+      resubmit: user.value?.status === "REJECTED",
+    });
 }
 type ActVars = { kind: "forum" | "community"; id: number };
 const { mutate: act, isPending: isActing } = useMutation({
@@ -191,7 +219,7 @@ function remove(record: RecordItem) {
   ElMessageBox.confirm(
     record.kind === "COMMENT"
       ? "删除这条评论及它下面的所有回复？"
-      : "确定删除这条记录？删除后会议页面也会同步移除。",
+      : "确定删除这条记录？",
     "删除",
   )
     .then(() => act({ kind: "community", id: record.id }))
@@ -207,10 +235,7 @@ const { mutate: withdrawRecord, isPending: isWithdrawing } = useMutation({
   onError: (e: Error) => ElMessage.error(e.message),
 });
 function withdraw(record: RecordItem) {
-  ElMessageBox.confirm(
-    "撤销后该内容将退出审核并移除，需要时可重新发布。确定撤销？",
-    "撤销",
-  )
+  ElMessageBox.confirm("撤销后该内容将退出审核并移除，需要时可重新发布。", "撤销审核")
     .then(() => withdrawRecord(record))
     .catch(() => {});
 }
@@ -234,7 +259,7 @@ const { mutate: changePassword, isPending: isChangingPassword } = useMutation({
   mutationFn: () => authService.ChangePassword(password.value),
   onSuccess: () => {
     window.dispatchEvent(new Event("session-ended"));
-    ElMessage.success("密码已修改，请重新登录");
+    ElMessage.success("密码已修改，已退出登录");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -265,12 +290,12 @@ async function refreshRecords() {
       <el-alert
         v-if="user.status === 'PENDING'"
         type="info"
-        title="账号已注册，身份资料正在等待管理员审核。审核通过前仅能查看和完善个人资料，暂不能报名或进入会议服务。"
+        title="账号正在等待身份审核。"
       />
       <el-alert
         v-else-if="user.status === 'REJECTED'"
         type="warning"
-        :title="`身份审核未通过：${user.reason || '请补充资料'}。修改个人资料并保存后可重新提交审核。`"
+        :title="user.reason ? `身份审核未通过：${user.reason}` : '身份审核未通过'"
       />
       <el-button @click="refreshProfileAndAll">刷新资料与审核状态</el-button>
       <div :class="styles.tabs">
@@ -325,13 +350,12 @@ async function refreshRecords() {
         />
         <template v-if="tab === 'profile'">
           <h2>个人资料</h2>
-          <p>账号与身份由系统管理，其余资料可按需更新。</p>
           <el-form label-position="top" @submit.prevent>
             <div :class="[styles.formGrid, styles.lockedFields]">
-              <el-form-item label="账号（不可修改）">
+              <el-form-item label="账号">
                 <el-input :model-value="user.name" disabled />
               </el-form-item>
-              <el-form-item label="角色（不可修改）">
+              <el-form-item label="角色">
                 <el-input model-value="参会者" disabled />
               </el-form-item>
             </div>
@@ -340,7 +364,7 @@ async function refreshRecords() {
               :disabled="isSaving"
               @click="save"
             >
-              保存个人信息
+              {{ user.status === "REJECTED" ? "保存并重新提交审核" : "保存个人信息" }}
             </el-button>
           </el-form>
           <div :class="styles.sectionBlock">
@@ -374,7 +398,7 @@ async function refreshRecords() {
           ><el-button :disabled="isMarkingRead" @click="markAllRead()">全部已读</el-button>
           <div v-for="note in notes" :key="note.id" :class="styles.row">
             <span>{{ note.seen ? "已读" : "未读" }} · {{ note.body }}</span
-            ><small>{{ note.created ? dayjs(note.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
+            ><small v-if="note.created">{{ dayjs(note.created).format("YYYY-MM-DD HH:mm") }}</small>
           </div>
           <EmptyState v-if="!notes.length" description="暂无消息" /></template
         >
@@ -390,7 +414,11 @@ async function refreshRecords() {
           >
             <div>
               <h3>{{ row.title }}</h3>
-              <p>{{ states[row.status] }} {{ row.reason }}</p>
+              <p>
+                {{ states[row.status]
+                }}<template v-if="row.status === 'REJECTED' && row.reason">
+                  · 驳回原因：{{ row.reason }}</template>
+              </p>
             </div>
             <div :class="styles.actions">
               <el-button @click="open(row.event_id)">查看会议</el-button
@@ -417,9 +445,8 @@ async function refreshRecords() {
           ><div v-for="row in subs" :key="row.id" :class="styles.row">
             <div>
               <h3>{{ row.title }}</h3>
-              <p>
-                {{ row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "-" }} ·
-                {{ row.status === "OPEN" ? "已开放" : "会议已关闭" }}
+              <p v-if="row.starts || row.status">
+                {{ [row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "", row.status === "OPEN" ? "已开放" : "会议已关闭"].filter(Boolean).join(" · ") }}
               </p>
             </div>
             <div :class="styles.actions">
@@ -433,17 +460,23 @@ async function refreshRecords() {
           <EmptyState v-if="!subs.length" description="暂无订阅记录" /></template
         >
         <template v-if="tab === 'plans'"
-          ><p>跨会议日程自动检测时间冲突；前往会议议程添加安排。</p>
-          <div v-for="row in plans" :key="row.id" :class="styles.row">
+          ><div
+            v-for="row in plans"
+            :key="row.id"
+            :class="[styles.row, planConflicts.has(row.id) ? styles.conflict : '']"
+          >
             <div>
               <h3>{{ row.title }}</h3>
-              <p>
-                {{ row.event_title }} · {{ row.room }} · {{ row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "-" }}
+              <p v-if="row.event_title || row.room || row.starts">
+                {{ [row.event_title, row.room, row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" · ") }}
               </p>
             </div>
-            <el-button @click="removePlan(row.id)">
-              移除日程
-            </el-button>
+            <div :class="styles.actions">
+              <el-tag v-if="planConflicts.has(row.id)" type="warning" round>时间冲突</el-tag>
+              <el-button @click="removePlan(row.id)">
+                移除日程
+              </el-button>
+            </div>
           </div>
           <EmptyState v-if="!plans.length" description="尚未添加个人日程" /></template
         >
@@ -470,13 +503,6 @@ async function refreshRecords() {
               {{ label }}
             </el-button>
           </div>
-          <p :class="styles.muted">
-            {{
-              tab === "comments"
-                ? "按来源查看会议评论与广场评论。"
-                : "查看会议签名及其审核状态。"
-            }}
-          </p>
           <article
             v-for="record in records"
             :key="(record.source || 'meeting') + record.id"
@@ -494,11 +520,7 @@ async function refreshRecords() {
                     v-if="record.author_role === 'EXHIBITOR'"
                     :class="styles.recordRole"
                     >展商</span
-                  ><small>{{
-                    record.source === "forum"
-                      ? "原帖发布者 · 热点广场"
-                      : "会议评论发布者"
-                  }}</small>
+                  >
                 </div>
               </div>
               <h3>{{ record.event_title }}</h3>
@@ -519,9 +541,8 @@ async function refreshRecords() {
               >
                 {{ record.body }}
               </p>
-              <small
-                >{{ record.created ? dayjs(record.created).format("YYYY/MM/DD HH:mm") : "-" }} {{ record.reason }}</small
-              >
+              <small v-if="record.created">{{ dayjs(record.created).format("YYYY/MM/DD HH:mm") }}</small>
+              <small v-if="record.status === 'REJECTED' && record.reason">驳回原因：{{ record.reason }}</small>
             </div>
             <div :class="styles.actions">
               <el-button
@@ -552,7 +573,7 @@ async function refreshRecords() {
           </article>
           <EmptyState
             v-if="!records.length"
-            description="尚无发表记录，请在已通过报名的会议内提交"
+            description="尚无发表记录"
           />
         </template>
       </div>

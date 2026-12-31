@@ -18,6 +18,7 @@ interface ModerateVars {
     featured: boolean;
     pinUntil: string | null;
   };
+  result: string;
 }
 
 const router = useRouter();
@@ -50,49 +51,85 @@ const comments = computed(() => commentsData.value ?? { rows: [], total: 0 });
 const { mutate: moderatePost, isPending: isModerating } = useMutation({
   mutationFn: (vars: ModerateVars) =>
     forumService.ModeratePost(vars.id, vars.data),
-  onSuccess: async () => {
+  onSuccess: async (_data, vars) => {
     await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.ADMIN] });
     await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.POST, postId] });
-    router.push({ name: "admin-topic" });
+    ElMessage.success(vars.result);
+    if (vars.data.remove) router.push({ name: "admin-topic" });
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
-async function moderate(id: number, remove: boolean) {
-  const data: ModerateVars["data"] = { remove, reason: "", featured: false, pinUntil: null };
-  if (remove) {
-    try {
-      data.reason = (await ElMessageBox.prompt("移除原因", "移除帖子")).value;
-    } catch {
-      return;
-    }
-    if (!data.reason?.trim()) return;
-  } else {
-    try {
-      await ElMessageBox.confirm("设为精选？取消则为普通内容", "设为精选");
-      data.featured = true;
-    } catch {
-      data.featured = false;
-    }
-    let days;
-    try {
-      days = (
-        await ElMessageBox.prompt("置顶天数：0取消置顶，1至30天", "置顶", {
-          inputValue: "0",
-        })
-      ).value;
-    } catch {
-      return;
-    }
-    const n = Number(days);
-    if (!Number.isInteger(n) || n < 0 || n > 30) {
-      ElMessage.error("请输入0至30");
-      return;
-    }
-    if (n) {
-      data.pinUntil = dayjs(Date.now() + n * 86400000).format("YYYY-MM-DDTHH:mm:ss");
-    }
+function moderate(data: ModerateVars["data"], result: string) {
+  if (!detail.value) return;
+  moderatePost({ id: detail.value.id, data, result });
+}
+function toggleFeatured() {
+  if (!detail.value) return;
+  moderate(
+    {
+      remove: false,
+      reason: "",
+      featured: !detail.value.featured,
+      pinUntil: detail.value.pin_until,
+    },
+    detail.value.featured ? "已取消精选" : "已设为精选",
+  );
+}
+async function togglePin() {
+  if (!detail.value) return;
+  if (detail.value.pin_until) {
+    moderate(
+      { remove: false, reason: "", featured: detail.value.featured, pinUntil: null },
+      "已取消置顶",
+    );
+    return;
   }
-  moderatePost({ id, data });
+  let days: string;
+  try {
+    days = (
+      await ElMessageBox.prompt("请输入置顶天数", "置顶", {
+        inputValue: "7",
+        inputValidator: (v: string) => {
+          const n = Number(v);
+          return (
+            (Number.isInteger(n) && n >= 1 && n <= 30) || "请输入 1 至 30 天"
+          );
+        },
+      })
+    ).value;
+  } catch {
+    return;
+  }
+  moderate(
+    {
+      remove: false,
+      reason: "",
+      featured: detail.value.featured,
+      pinUntil: dayjs(Date.now() + Number(days) * 86400000).format(
+        "YYYY-MM-DDTHH:mm:ss",
+      ),
+    },
+    `已置顶 ${days} 天`,
+  );
+}
+async function removePost() {
+  if (!detail.value) return;
+  let reason: string;
+  try {
+    reason = (await ElMessageBox.prompt("请输入移除原因", "移除帖子")).value;
+  } catch {
+    return;
+  }
+  if (!reason?.trim()) return;
+  moderate(
+    {
+      remove: true,
+      reason,
+      featured: detail.value.featured,
+      pinUntil: detail.value.pin_until,
+    },
+    "帖子已移除",
+  );
 }
 
 function closeDetail() {
@@ -115,17 +152,23 @@ function closeDetail() {
             <div>
               <strong>{{ detail.nick }}</strong>
               <span v-if="detail.author_role === 'EXHIBITOR'" :class="styles.badge">认证展商</span>
-              <br /><small>{{ detail.created ? dayjs(detail.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
+              <br v-if="detail.created" /><small v-if="detail.created">{{ dayjs(detail.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
             </div>
           </div>
           <div :class="styles.actions">
-            <el-button :disabled="isModerating" @click="moderate(detail.id, false)">精选 / 置顶</el-button>
-            <el-button :class="styles.danger" :disabled="isModerating" @click="moderate(detail.id, true)">移除帖子</el-button>
+            <el-button :disabled="isModerating" @click="toggleFeatured()">
+              {{ detail.featured ? "取消精选" : "设为精选" }}
+            </el-button>
+            <el-button :disabled="isModerating" @click="togglePin()">
+              {{ detail.pin_until ? "取消置顶" : "置顶" }}
+            </el-button>
+            <el-button :class="styles.danger" :disabled="isModerating" @click="removePost()">移除帖子</el-button>
           </div>
         </div>
         <h1>{{ detail.title }}</h1>
         <span :class="styles.tag">{{ detail.topic }}</span>
         <span v-if="detail.featured" :class="styles.tag">精选</span>
+        <span v-if="detail.pin_until" :class="styles.tag">置顶至 {{ dayjs(detail.pin_until).format("MM/DD") }}</span>
         <p :class="styles.body">{{ detail.body }}</p>
         <div :class="styles.images">
           <el-image
@@ -138,7 +181,7 @@ function closeDetail() {
             preview-teleported
           />
         </div>
-        <section v-if="detail.event_id" :class="styles.panel">
+        <section v-if="detail.event_title" :class="styles.panel">
           <strong>关联会议：{{ detail.event_title }}</strong>
         </section>
       </article>
@@ -156,7 +199,7 @@ function closeDetail() {
             <div :class="styles.author">
               <el-avatar :class="styles.avatar" :size="38" :src="c.avatar || '/avatar.svg'" />
               <div>
-                <strong>{{ c.nick }}</strong><br /><small>{{ c.created ? dayjs(c.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
+                <strong>{{ c.nick }}</strong><br v-if="c.created" /><small v-if="c.created">{{ dayjs(c.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
               </div>
             </div>
             <small v-if="c.reply_to">回复 {{ c.reply_to }}</small>

@@ -72,7 +72,7 @@ const { mutate: submitSurvey, isPending: isSubmitting } = useMutation({
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
-function submit(v: Event.SurveyRow) {
+async function submit(v: Event.SurveyRow) {
   error.value = "";
   const a = answers.value[v.id];
   if (!a) return;
@@ -84,6 +84,11 @@ function submit(v: Event.SurveyRow) {
       error.value = `第${i + 1}题${q.required ? "必填，" : ""}作答时需选择${q.min}至${q.max}项`;
       return;
     }
+  }
+  try {
+    await ElMessageBox.confirm("提交后不可修改，确定提交这份问卷？", "提交问卷");
+  } catch {
+    return;
   }
   submitSurvey({ v, a });
 }
@@ -97,17 +102,13 @@ function submit(v: Event.SurveyRow) {
       <div :class="styles.pollTitleBlock">
         <h2>{{ v.title }}</h2>
         <small
-          >{{ v.questions.length }} 道题 · {{ v.people }} 人已提交 ·
-          {{ v.starts ? dayjs(v.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ v.ends ? dayjs(v.ends).format("YYYY-MM-DD HH:mm") : "-" }} ·
-          {{ v.submitted ? "已提交" : state(v) }}</small
+          >{{ [v.questions.length + " 道题", v.people + " 人已提交", [v.starts ? dayjs(v.starts).format("YYYY-MM-DD HH:mm") : "", v.ends ? dayjs(v.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — "), v.submitted ? "已提交" : state(v)].filter(Boolean).join(" · ") }}</small
         >
       </div>
       <article v-for="(q, i) in v.questions" :key="i" :class="styles.surveyQuestion">
-        <h3>{{ Number(i) + 1 }}. {{ q.title }}</h3>
+        <h3>{{ [Number(i) + 1, q.title].filter(Boolean).join(". ") }}</h3>
         <p :class="styles.muted">
-          {{ q.type === "MULTI" ? "多选" : "单选" }} ·
-          {{ q.required ? "必填" : "选填" }} · 选择 {{ q.min }} 至
-          {{ q.max }} 项
+          {{ [q.type === "MULTI" ? "多选" : "单选", q.required ? "必填" : "选填", q.type === "MULTI" ? `选择 ${q.min} 至 ${q.max} 项` : ""].filter(Boolean).join(" · ") }}
         </p>
         <el-radio-group
           v-if="q.type === 'SINGLE'"

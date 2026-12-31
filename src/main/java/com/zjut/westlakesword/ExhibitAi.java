@@ -30,7 +30,7 @@ public class ExhibitAi {
     Api.check(busy.add(user), "已有问题正在处理中");
     boolean acquired = slots.tryAcquire();
     try {
-      Api.check(acquired, "问答服务繁忙，请稍后重试");
+      Api.check(acquired, "问答服务繁忙");
       if (
         question.matches(".*(其他展商|别人的|手机号|密码|参会者名单).*")
       ) return Map.of(

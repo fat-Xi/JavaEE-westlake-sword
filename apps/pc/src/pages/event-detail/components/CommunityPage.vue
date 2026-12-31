@@ -181,9 +181,7 @@ const { mutate: publishPost, isPending: isSending } = useMutation({
     rating.value = "";
     queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.POSTS, props.meetingId] });
     queryClient.invalidateQueries({ queryKey: [USER_QUERY_KEY.POSTS_MINE] });
-    ElMessage.success(
-      wall.value ? "签名已提交，审核通过后公开。" : "评论已发布",
-    );
+    ElMessage.success(wall.value ? "签名已提交" : "评论已发布");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -253,7 +251,7 @@ const { mutate: submitReport, isPending: isReporting } = useMutation({
   onSuccess: () => {
     queryClient.invalidateQueries({ queryKey: [EVENT_QUERY_KEY.POSTS, props.meetingId] });
     reportOpen.value = false;
-    ElMessage.success("举报已提交，管理员将在审核后处理。");
+    ElMessage.success("举报已提交");
   },
   onError: (e: Error) => {
     reportError.value = e.message;
@@ -280,7 +278,6 @@ watch(
     <div ref="feed" :class="styles.interactionFeed">
       <div :class="styles.interactionHeader">
         <h2>{{ wall ? "让相遇，留下回响。" : "在交流中，让观点碰撞。" }}</h2>
-        <small v-if="wall">与顶部轮播同步</small>
       </div>
       <div v-if="wall" :class="styles.signatureBoard">
         <article
@@ -291,7 +288,7 @@ watch(
         >
           <p :class="'font-' + p.font">{{ p.body }}</p>
         </article>
-        <EmptyState v-if="!publicRows.length" description="留下你的第一份祝福" />
+        <EmptyState v-if="!publicRows.length" description="暂无签名" />
       </div>
       <template v-if="true"
         ><article
@@ -317,7 +314,7 @@ watch(
             >
               删除</el-button
             ><strong>{{ p.nick || p.name }}</strong
-            ><small>{{ p.created ? dayjs(p.created).format("YYYY/MM/DD HH:mm") : "-" }}</small>
+            ><small v-if="p.created">{{ dayjs(p.created).format("YYYY/MM/DD HH:mm") }}</small>
             <div
               v-if="p.reply_to_id || p.title === '评论回复'"
               :class="styles.replyContext"
@@ -411,7 +408,7 @@ watch(
         </article>
         <EmptyState
           v-if="!wall && !publicRows.length"
-          description="暂无公开评论，欢迎交流"
+          description="暂无公开评论"
         /></template
       >
       <div v-if="wall && privateRows.length" :class="styles.pendingPosts">
@@ -424,8 +421,8 @@ watch(
           <p :class="'font-' + p.font">{{ p.body }}</p>
           <small>
             {{ p.reply_to_id || p.title === "评论回复" ? "回复 · " : ""
-            }}{{ states[p.status] }} ·
-            {{ p.reason || "审核后展示" }}
+            }}{{ states[p.status] }}
+            <template v-if="p.reason"> · 驳回原因：{{ p.reason }}</template>
           </small>
         </article>
       </div>
@@ -467,7 +464,7 @@ watch(
           required
           :maxlength="wall ? 120 : 2000"
           :aria-label="wall ? '签名内容' : '评论内容'"
-          :placeholder="wall ? '留下你的姓名或祝福…' : '分享你的参会感受…'"
+          :placeholder="wall ? '填写签名…' : '填写评论…'"
         /><el-button
           type="primary"
           :disabled="isSending || !body.trim()"
@@ -476,11 +473,6 @@ watch(
           {{ wall ? "留下签名" : "发布评论" }}
         </el-button>
       </div>
-      <small>{{
-        wall
-          ? "白板仅展示签名内容，不显示昵称"
-          : "议程可多选 · 评价词单选 · 评论发布后公开"
-      }}</small>
     </el-form>
     <el-dialog
       v-if="!wall"

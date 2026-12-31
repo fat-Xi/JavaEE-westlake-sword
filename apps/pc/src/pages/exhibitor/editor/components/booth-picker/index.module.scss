@@ -1,0 +1,90 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  background: #f7f8fd;
+  border: 1px dashed #c4cce0;
+  border-radius: 15px;
+}
+
+/* 布局根类里有 `.app h1,h2,h3,p { margin: 0 }` 基线（特异性 0,1,1），
+   故 h3 与 p 自身的 margin 必须用复合选择器提优先级，否则会被基线压掉。 */
+.root .head h3 {
+  margin: 0;
+  color: #24374d;
+  font-size: 15px;
+}
+
+.head {
+  small {
+    display: block;
+    margin-top: 6px;
+    color: #8290a6;
+    font-size: 12px;
+    line-height: 1.6;
+  }
+}
+
+.selects {
+  display: flex;
+  gap: 12px;
+
+  :global(.el-select) {
+    width: 200px;
+  }
+
+  :global(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 4px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 140px 1fr 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid #dce3f0;
+  border-radius: 12px;
+
+  :global(.el-date-editor) {
+    width: 100%;
+  }
+
+  :global(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+.name {
+  font-weight: 600;
+  color: #24374d;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conflict {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #d98324;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.warn {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #d64545;
+  font-size: 12px;
+  line-height: 1.6;
+}

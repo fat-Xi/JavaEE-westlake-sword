@@ -25,6 +25,15 @@ export interface MeetingTalk {
   replay_url?: string;
   live_on?: boolean;
   had_live?: boolean;
+  /** 议程绑定的馆内会议室图元 id；未绑定为 null */
+  mapShapeId?: number | null;
+}
+
+/** 已选展位与占用时段（payload 的 booths 项，已通过会议以库中占用回填）。 */
+export interface MeetingBooth {
+  shapeId: number;
+  starts: string;
+  ends: string;
 }
 
 /** 会议资料附件（base64 内联，size 为前端展示用大小字符串）。 */
@@ -150,6 +159,14 @@ export interface MeetingView {
   features: MeetingFeature[];
   talks: MeetingTalk[];
   materials: MeetingMaterial[];
+  /** 会场绑定的场馆 id；为空表示只填了文本地点、未选场馆。 */
+  venueId?: number | null;
+  /** 会场绑定的建筑 id（冗余便利字段，可由展位反查）。 */
+  buildingId?: number | null;
+  /** 会场绑定的楼层 id（冗余便利字段）。 */
+  floorId?: number | null;
+  /** 已选展位与占用时段。 */
+  booths?: MeetingBooth[];
   id: number;
   eventId: number | null;
   status: string;
@@ -218,4 +235,12 @@ export interface MeetingSaveRequest {
   features: MeetingFeature[];
   talks: MeetingTalk[];
   materials: MeetingMaterial[];
+  /** 会场绑定的场馆 id（选填）。 */
+  venueId?: number | null;
+  /** 会场绑定的建筑 id（选填）。 */
+  buildingId?: number | null;
+  /** 会场绑定的楼层 id（选填）。 */
+  floorId?: number | null;
+  /** 已选展位与占用时段（选填）。 */
+  booths?: MeetingBooth[];
 }

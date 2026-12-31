@@ -22,6 +22,8 @@ export interface Event {
   cover_title?: string;
   meeting_type?: string;
   features?: string | null;
+  /** 会场级场馆绑定（Upgrade 增量列）；为空表示未设置会场位置。 */
+  venue_id?: number | null;
   /** GET /events、/events/{id} 补充 event_info.views。 */
   views?: number;
   /** GET /meetings/{id}、/admin/events 补充 event_info 直播回放。 */
@@ -49,6 +51,8 @@ export interface Talk {
   replay_url?: string;
   live_on?: boolean;
   had_live?: boolean;
+  /** 议程绑定的馆内图元 id（会议室），未绑定为 null */
+  map_shape_id?: number | null;
 }
 
 /** GET /events/{id} 活动详情。 */

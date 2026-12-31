@@ -155,7 +155,7 @@ public class AiVoiceApi {
           System.nanoTime() > deadline
         ) {
           throw new AiVoiceClient.Failure(
-            "录音已超过 30 秒或格式无效，请重新录制"
+            "录音已超过 30 秒或格式无效"
           );
         }
         upstream.send(frame);
@@ -169,12 +169,12 @@ public class AiVoiceApi {
       try {
         if (
           !"finish".equals(message) || received == 0
-        ) throw new AiVoiceClient.Failure("没有录到声音，请重新录制");
+        ) throw new AiVoiceClient.Failure("没有录到声音");
         auth.member(session);
         String text = upstream.finish();
         auth.member(session);
         if (text.isBlank()) throw new AiVoiceClient.Failure(
-          "没有识别到语音，请重新录制"
+          "没有识别到语音"
         );
         send(socket, Map.of("text", text));
         close(socket);
@@ -245,7 +245,7 @@ public class AiVoiceApi {
     ) {
       throw new ResponseStatusException(
         HttpStatus.BAD_REQUEST,
-        "请重新录制有效的语音"
+        "录音无效"
       );
     }
     if (audio.getSize() > AiVoiceClient.MAX_RECORDING_BYTES) {
@@ -264,7 +264,7 @@ public class AiVoiceApi {
       auth.member(session);
       if (text.isBlank()) throw new ResponseStatusException(
         HttpStatus.UNPROCESSABLE_ENTITY,
-        "没有识别到语音，请重新录制"
+        "没有识别到语音"
       );
       return Map.of("text", text);
     });
@@ -360,7 +360,7 @@ public class AiVoiceApi {
       error instanceof ResponseStatusException response &&
       response.getReason() != null
     ) return response.getReason();
-    return "实时语音连接中断，请重试";
+    return "实时语音连接中断";
   }
 
   private <T> T withVoiceSlot(HttpSession session, Supplier<T> action) {
@@ -384,7 +384,7 @@ public class AiVoiceApi {
       active.remove(user);
       throw new ResponseStatusException(
         HttpStatus.TOO_MANY_REQUESTS,
-        "语音服务繁忙，请稍后重试"
+        "语音服务繁忙"
       );
     }
     return () -> {

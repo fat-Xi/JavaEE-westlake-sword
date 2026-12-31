@@ -64,6 +64,12 @@ const router = createRouter({
         { path: "wall", name: "admin-wall", component: () => import("../pages/admin/wall/index.vue") },
         { path: "check", name: "admin-check", component: () => import("../pages/admin/check/index.vue") },
         { path: "live", name: "admin-live", component: () => import("../pages/admin/live/index.vue") },
+        { path: "venues", name: "admin-venues", component: () => import("../pages/admin/venues/index.vue") },
+        {
+          path: "venues/:id/map",
+          name: "admin-venues-map",
+          component: () => import("../pages/admin/venue-editor/index.vue"),
+        },
         { path: "logs", name: "admin-logs", component: () => import("../pages/admin/logs/index.vue") },
         { path: "ai-approvals", name: "admin-ai-approvals", component: () => import("../pages/admin/AiApprovals.vue") },
         { path: "stats", name: "admin-stats", component: () => import("../pages/admin/stats/index.vue") },

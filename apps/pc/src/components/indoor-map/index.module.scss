@@ -1,0 +1,388 @@
+.root {
+  width: 100%;
+}
+
+.canvasWrap {
+  position: relative;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #f2f5f9;
+  border: 1px solid #e2e8f2;
+}
+
+/* 画布本体：接收滚轮与拖拽，溢出裁掉，网格背景在无底图时提供尺度感 */
+.canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+/* 米制网格：线间距随缩放自适应（1/2/5/10 米），只铺楼层范围。
+   旧实现是 CSS background-size: 20px 的屏幕像素网格，缩放时网格不动、与米制图元脱钩，
+   拖到楼层外也照样铺满，看起来像「无尽的旧式网格」。 */
+.gridLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  shape-rendering: crispEdges;
+
+  line {
+    stroke-width: var(--grid-hairline, 1px);
+  }
+}
+
+.gridMinor line {
+  stroke: rgba(112, 85, 232, 0.1);
+}
+
+.gridMajor line {
+  stroke: rgba(112, 85, 232, 0.24);
+}
+
+/* 五层共同的变换容器：底图与几何共用同一矩阵，缩放平移永不错位。
+   不能加 will-change/translate3d——那会把整层提升为合成层，只按初始倍率栅格化一次，
+   放大即等于位图拉伸，矢量图元与网格都会变糊。 */
+.viewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.backdrop {
+  z-index: 0;
+}
+
+/* 房间：浅色填充 + 细边，底图上仍可辨识 */
+.room {
+  fill: rgba(255, 255, 255, 0.72);
+  stroke: #9aa7bd;
+  stroke-width: 0.25;
+}
+
+.booth {
+  fill: rgba(112, 85, 232, 0.14);
+  stroke: #7055e8;
+  stroke-width: 0.2;
+}
+
+.boothOccupied {
+  fill: rgba(240, 148, 51, 0.3);
+  stroke: #e07a1f;
+  stroke-width: 0.2;
+}
+
+/* 维修中：灰底 + 斜纹，与「空闲」「占用」都能区分 */
+.boothMaintenance {
+  fill: #cfd6e2;
+  stroke: #97a2b5;
+  stroke-width: 0.2;
+}
+
+.wall {
+  stroke: #35405a;
+  stroke-width: 0.4;
+  stroke-linecap: round;
+}
+
+.door {
+  stroke: #2fa36b;
+  stroke-width: 0.5;
+  stroke-dasharray: 0.8 0.6;
+  stroke-linecap: round;
+}
+
+/* 交互层压在几何层之上：热区透明，只承担命中 */
+.interaction {
+  z-index: 2;
+}
+
+.hotArea {
+  fill: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  outline: none;
+}
+
+/* 维修中的展位不可选：灰底斜纹已经表达状态，光标同步表达不可点 */
+.hotAreaDisabled {
+  cursor: not-allowed;
+}
+
+.selected {
+  fill: rgba(112, 85, 232, 0.16);
+  stroke: #7055e8;
+  stroke-width: 0.5;
+  pointer-events: none;
+}
+
+/* 多选描边：已选展位用绿色实线，与「当前点中」的紫色区分 */
+.picked {
+  fill: rgba(47, 163, 107, 0.22);
+  stroke: #2fa36b;
+  stroke-width: 0.5;
+  pointer-events: none;
+}
+
+/* 呼吸描边：定位高亮，用动画而不只是颜色，缩小后也能看见 */
+.focus {
+  fill: transparent;
+  stroke: #e04f4f;
+  stroke-width: 0.7;
+  pointer-events: none;
+  animation: focusBreath 1.6s ease-in-out infinite;
+}
+
+@keyframes focusBreath {
+  0%,
+  100% {
+    stroke-opacity: 0.35;
+  }
+  50% {
+    stroke-opacity: 1;
+  }
+}
+
+/* 文字层：DOM + 反向缩放，任何 k 下字号恒定 */
+.labels {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.label {
+  position: absolute;
+  transform-origin: center;
+  white-space: nowrap;
+  font-size: 12px;
+  line-height: 1.2;
+  color: #35405a;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.72);
+}
+
+/* 图标层覆盖全画布，容器须穿透，否则会吞掉下层热区的点击 */
+.pins {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.pin {
+  position: absolute;
+  transform-origin: center;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid #d5dcea;
+  border-radius: 50%;
+  background: #fff;
+  color: #4a5a78;
+  font-size: 16px;
+  cursor: pointer;
+
+  &:hover {
+    border-color: #7055e8;
+    color: #7055e8;
+  }
+}
+
+.pinActive {
+  border-color: #7055e8;
+  color: #7055e8;
+  box-shadow: 0 0 0 2px rgba(112, 85, 232, 0.25);
+}
+
+/* 编辑器绘制中的图标：只作视觉参考，必须让指针事件穿透到画布 */
+.pinInert {
+  pointer-events: none;
+  cursor: default;
+}
+
+.pinDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+/* 有向点位图元的指向箭头：贴在图标外侧、随图标一起旋转 */
+.pinArrow {
+  position: absolute;
+  right: -9px;
+  width: 0;
+  height: 0;
+  border-top: 4px solid transparent;
+  border-bottom: 4px solid transparent;
+  border-left: 7px solid currentColor;
+}
+
+/* 空态：楼层没图元时覆盖画布，但仍保留网格背景 */
+.empty {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+
+.toolbar {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 6;
+  display: flex;
+  gap: 8px;
+
+  :global(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+/* 纯图标按钮：与编辑器工具条同一套尺寸，工具类控件不占画布 */
+.iconButton {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+
+  :global(.el-icon) {
+    margin: 0;
+  }
+
+  :global(svg) {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* 开关类按钮的激活态：用主色描边与浅底，表达「当前已开启」 */
+.toolActive {
+  color: #7055e8;
+  border-color: #7055e8;
+  background: rgba(112, 85, 232, 0.1);
+}
+
+.scale {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #5b6b86;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.scaleBar {
+  height: 3px;
+  border-left: 1px solid #5b6b86;
+  border-right: 1px solid #5b6b86;
+  border-bottom: 1px solid #5b6b86;
+}
+
+.scaleText {
+  white-space: nowrap;
+}
+
+/* 信息卡：叠在画布右上角，避免挤压画布尺寸 */
+.card {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  width: 220px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid #e2e8f2;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(40, 88, 75, 0.08);
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.cardName {
+  font-weight: 600;
+  color: #1f2430;
+  font-size: 14px;
+}
+
+.cardKind {
+  color: #8892a6;
+  font-size: 12px;
+}
+
+.state {
+  margin: 0 0 6px;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  display: inline-block;
+}
+
+.IDLE {
+  color: #4a5a78;
+  background: #eef1f7;
+}
+
+.OCCUPIED {
+  color: #b26a12;
+  background: #fdf0e1;
+}
+
+.MAINTENANCE {
+  color: #6b7280;
+  background: #eceff3;
+}
+
+.note {
+  margin: 0 0 6px;
+  color: #5b6b86;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.occupied {
+  margin: 0;
+  padding-left: 16px;
+  color: #b26a12;
+  font-size: 12px;
+  line-height: 1.7;
+}

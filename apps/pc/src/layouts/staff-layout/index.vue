@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/vue-query";
 
 import { authService } from "../../api";
 import { homeRoute, useSession } from "../../composables/use-session";
+import { EmptyState } from "shared";
 
 import styles from "./index.module.scss";
 
@@ -70,15 +71,14 @@ function go(key: string) {
       <span v-else :class="styles.muted">连接会议，让协作更简单</span>
     </header>
     <main :class="styles.main">
-      <p
+      <EmptyState
         v-if="user && user.status !== 'APPROVED'"
-        :class="styles.empty"
-      >
-        工作人员权限尚未开通，请联系管理员。
-      </p>
-      <template v-else-if="route.name === 'checkin' && !can('checkin')">
-        <p :class="styles.empty">管理员尚未授权签到核销，请联系管理员。</p>
-      </template>
+        description="工作人员权限尚未开通，请联系管理员开通"
+      />
+      <EmptyState
+        v-else-if="route.name === 'checkin' && !can('checkin')"
+        description="尚未授权签到核销，请联系管理员开通"
+      />
       <router-view v-else />
     </main>
   </div>

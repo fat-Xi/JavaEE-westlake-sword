@@ -38,7 +38,11 @@ public class Upgrade implements CommandLineRunner {
     column("events", "cover_title", "VARCHAR(120) NOT NULL DEFAULT ''");
     column("events", "meeting_type", "VARCHAR(30) NOT NULL DEFAULT ''");
     column("events", "features", "TEXT");
+    // 会场级场馆绑定；为空表示会议未设置会场位置。
+    column("events", "venue_id", "BIGINT NULL");
     column("requests", "poll_title", "VARCHAR(120) NOT NULL DEFAULT ''");
+    // 议程绑定馆内房间/展位图元；为空表示议程未绑定具体位置。
+    column("talks", "map_shape_id", "BIGINT NULL");
     column("questions", "talk_id", "BIGINT NULL");
     column("questions", "featured", "BOOLEAN NOT NULL DEFAULT FALSE");
     column("questions", "closed", "BOOLEAN NOT NULL DEFAULT FALSE");
@@ -55,6 +59,10 @@ public class Upgrade implements CommandLineRunner {
         "ALTER TABLE questions ADD CONSTRAINT fk_questions_talk FOREIGN KEY(talk_id) REFERENCES talks(id)"
       );
     }
+    // 建筑定位点取高德已标注 POI，而非从手描轮廓推断重心；旧数据默认 0 表示尚未选点。
+    column("map_buildings", "poi_lng", "DECIMAL(10,6) NOT NULL DEFAULT 0");
+    column("map_buildings", "poi_lat", "DECIMAL(10,6) NOT NULL DEFAULT 0");
+    column("map_buildings", "poi_name", "VARCHAR(120) NOT NULL DEFAULT ''");
     column("posts", "anonymous", "BOOLEAN NOT NULL DEFAULT FALSE");
     column("posts", "font", "VARCHAR(20) NOT NULL DEFAULT 'sans'");
     column("posts", "reply_to_id", "BIGINT NULL");

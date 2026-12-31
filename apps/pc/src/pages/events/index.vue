@@ -70,18 +70,6 @@ const rows = computed(() =>
 );
 const status = ref("全部"),
   sort = ref("推荐优先");
-function topic(row: Event.Event) {
-  if (row.meeting_type) return row.meeting_type;
-  return row.title.includes("AI")
-    ? "人工智能"
-    : row.title.includes("云")
-      ? "云安全"
-      : row.title.includes("签到")
-        ? "现场体验"
-        : row.title.includes("交流")
-          ? "行业交流"
-          : "数据安全";
-}
 function stage(row: Event.Event) {
   const now = Date.now();
   return new Date(row.ends).getTime() <= now
@@ -179,13 +167,12 @@ const listKey = computed(() =>
             fit="cover"
           />
           <span v-if="liveEvents?.has(event.id)" class="activity-live-label">正在直播</span>
-          <small v-if="!event.cover || event.cover_title || event.meeting_type"
-            >{{ topic(event) }} /
-            {{ event.starts ? dayjs(event.starts).format("YYYY") : "-" }}</small
+          <small v-if="event.meeting_type || event.starts"
+            >{{ [event.meeting_type, event.starts ? dayjs(event.starts).format("YYYY") : ""].filter(Boolean).join(" / ") }}</small
           ><span
-            v-if="!event.cover || event.cover_title || event.meeting_type"
+            v-if="event.cover_title"
             :class="styles.caption"
-            >{{ event.cover_title || topic(event) + " · 新视野" }}</span
+            >{{ event.cover_title }}</span
           >
         </el-button>
         <div :class="styles.body">
@@ -198,9 +185,7 @@ const listKey = computed(() =>
             >{{ stage(event) }}</span
           >
           <h3>{{ event.title }}</h3>
-          <p>
-            {{ event.starts ? dayjs(event.starts).format("M月D日") : "-" }} · {{ event.place }}
-          </p>
+          <p v-if="event.starts || event.place">{{ [event.starts ? dayjs(event.starts).format("M月D日") : "", event.place].filter(Boolean).join(" · ") }}</p>
           <div :class="styles.row">
             <small>◉ {{ event.views || 0 }} 次浏览</small
             ><el-button type="primary" @click="open(event.id)">查看活动</el-button>
@@ -210,7 +195,7 @@ const listKey = computed(() =>
       <EmptyState
         v-if="!filtered.length"
         :class="styles.empty"
-        description="没有匹配的会议，试试其他关键词或筛选条件"
+        description="没有匹配的会议"
       />
     </div>
   </div>

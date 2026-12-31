@@ -32,6 +32,11 @@ const liveTalks = computed(() =>
   ),
 );
 
+/** 议程所属会议标题；会议行缺失时返回空串，由模板整段隐藏 */
+function meetingTitle(event: number): string {
+  return data.value.meetings.find((m) => m.id === event)?.title || "";
+}
+
 const selected = ref<AdminTalkView | null>(null);
 
 const statusKey = computed(() => [LIVE_QUERY_KEY.STATUS, selected.value?.id ?? 0] as const);
@@ -101,6 +106,17 @@ function liveState(t: AdminTalkView) {
   return t.live_on ? "直播中" : "未开播";
 }
 
+/** 审查页画面状态：由议程时段与推流进度直接给出，不再额外解释「为何不能开播」。 */
+const streamState = computed(() => {
+  const current = selected.value;
+  const state = status.value;
+  if (!current || !state) return "未开播";
+  if (state.publishing) return "连接中";
+  if (!state.reachable) return "直播服务暂不可用";
+  if (state.inProgress) return "未开播";
+  return stage(current) === "已结束" ? "议程已结束" : "未到直播时间";
+});
+
 function liveBadge(t: AdminTalkView): "success" | "info" | "warning" {
   if (new Date(t.ends) <= new Date()) return "info";
   return t.live_on ? "success" : "warning";
@@ -115,14 +131,13 @@ function leave() {
 }
 
 function recordTime(record: Live.LiveRecord) {
-  if (!record.started_at) return "旧版弹幕记录";
-  const end = record.ended_at ? dayjs(record.ended_at).format("HH:mm:ss") : "未记录";
-  return `${dayjs(record.started_at).format("YYYY/MM/DD HH:mm:ss")} — ${end}`;
+  if (!record.started_at) return "";
+  return [dayjs(record.started_at).format("YYYY/MM/DD HH:mm:ss"), record.ended_at ? dayjs(record.ended_at).format("HH:mm:ss") : ""].filter(Boolean).join(" — ");
 }
 
 function durationText(record: Live.LiveRecord) {
   const seconds = Number(record.duration_seconds ?? 0);
-  if (!seconds) return "—";
+  if (!seconds) return "";
   const m = Math.floor(seconds / 60);
   const s = seconds % 60;
   return m ? `${m}分${s}秒` : `${s}秒`;
@@ -134,7 +149,6 @@ function durationText(record: Live.LiveRecord) {
     <div>
       <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
       <h1>直播有序，内容可溯。</h1>
-      <p :class="styles.muted">管理员仅可查看直播画面与互动，推流与结束由举办方操作。</p>
     </div>
   </div>
 
@@ -145,9 +159,8 @@ function durationText(record: Live.LiveRecord) {
       <div :class="styles.panelHeading">
         <div>
           <h2>{{ selected.title }}</h2>
-          <p :class="styles.muted">
-            {{ data.meetings.find((m) => m.id === selected?.event)?.title }} · {{ selected.room }} ·
-            {{ dayjs(selected.starts).format("YYYY/MM/DD HH:mm") }} — {{ dayjs(selected.ends).format("HH:mm") }}
+          <p v-if="data.meetings.find((m) => m.id === selected?.event)?.title || selected.room || selected.starts || selected.ends" :class="styles.muted">
+            {{ [data.meetings.find((m) => m.id === selected?.event)?.title, selected.room, [selected.starts ? dayjs(selected.starts).format("YYYY/MM/DD HH:mm") : "", selected.ends ? dayjs(selected.ends).format("HH:mm") : ""].filter(Boolean).join(" — ")].filter(Boolean).join(" · ") }}
           </p>
         </div>
         <el-button @click="leave()">返回议程列表</el-button>
@@ -156,25 +169,6 @@ function durationText(record: Live.LiveRecord) {
       <ErrorState :error="statusError" :show-btn="false" />
 
       <template v-if="status">
-        <el-alert
-          v-if="!status.inProgress"
-          type="info"
-          :title="stage(selected) === '已结束' ? '议程已结束，仅可查看历史场次与回放。' : '议程未在进行时间内，暂不能开播。'"
-          :closable="false"
-        />
-        <el-alert
-          v-else-if="!status.reachable"
-          type="warning"
-          title="直播服务暂不可用，举办方可能无法开播。"
-          :closable="false"
-        />
-        <el-alert
-          v-else-if="status.publishing && !status.liveUrl"
-          type="warning"
-          title="举办方正在连接推流，画面就绪后自动开放观看。"
-          :closable="false"
-        />
-
         <LiveStreamPanel
           :talk-id="selected.id"
           :live-session-id="status.liveSessionId"
@@ -183,20 +177,20 @@ function durationText(record: Live.LiveRecord) {
           :active="Boolean(status.liveUrl)"
           :can-send="false"
           :chat-enabled="false"
-          :status="status.publishing ? '连接中' : '未开播'"
-          :placeholder="status.publishing ? '举办方正在连接推流…' : '等待举办方开播'"
+          :status="streamState"
+          :placeholder="'等待直播画面'"
         />
 
         <div :class="styles.recordBlock">
           <h3>历史直播场次</h3>
-          <p :class="styles.muted">每场直播结束后自动归档，可查看当场的互动弹幕。</p>
           <LoadingContainer :loading="recordsLoading" text="正在读取历史场次…">
             <ErrorState :error="recordsError" :show-btn="false" />
             <el-table v-if="records.length" :data="records">
               <!-- @vue-generic {Live.LiveRecord} -->
               <el-table-column label="场次">
                 <template #default="{ row }">
-                  <strong>#{{ row.id || "旧版" }}</strong>
+                  <strong v-if="row.id">#{{ row.id }}</strong>
+                  <strong v-else>旧版</strong>
                 </template>
               </el-table-column>
               <!-- @vue-generic {Live.LiveRecord} -->
@@ -216,7 +210,7 @@ function durationText(record: Live.LiveRecord) {
                 </template>
               </el-table-column>
             </el-table>
-            <EmptyState v-else-if="!recordsError" description="暂无历史直播场次" detail="议程开播并结束后，场次会在此归档" />
+            <EmptyState v-else-if="!recordsError" description="暂无历史直播场次" />
           </LoadingContainer>
         </div>
       </template>
@@ -224,30 +218,28 @@ function durationText(record: Live.LiveRecord) {
 
     <section v-else :class="styles.panel">
       <h2>会议议程</h2>
-      <p :class="styles.muted">选择议程进入直播审查，可查看实时画面、现场互动与历史场次。</p>
       <div :class="styles.tableWrap">
         <el-table v-if="liveTalks.length" :data="liveTalks">
           <!-- @vue-generic {AdminTalkView} -->
           <el-table-column label="会议 / 议程">
             <template #default="{ row }">
-              <small>{{ data.meetings.find((m) => m.id === row.event)?.title }}</small>
-              <br /><strong>{{ row.title }}</strong>
+              <small v-if="meetingTitle(row.event)">{{ meetingTitle(row.event) }}</small>
+              <br v-if="meetingTitle(row.event)" /><strong>{{ row.title }}</strong>
             </template>
           </el-table-column>
           <!-- @vue-generic {AdminTalkView} -->
           <el-table-column label="时间 / 会场">
             <template #default="{ row }">
-              {{ dayjs(row.starts).format("YYYY/MM/DD HH:mm") }} — {{ dayjs(row.ends).format("HH:mm") }}<br />
-              <small>{{ row.room }}</small>
+              <span v-if="row.starts || row.ends">{{ [row.starts ? dayjs(row.starts).format("YYYY/MM/DD HH:mm") : "", row.ends ? dayjs(row.ends).format("HH:mm") : ""].filter(Boolean).join(" — ") }}</span><br v-if="row.room && (row.starts || row.ends)" />
+              <small v-if="row.room">{{ row.room }}</small>
             </template>
           </el-table-column>
           <!-- @vue-generic {AdminTalkView} -->
           <el-table-column label="直播">
             <template #default="{ row }">
               <el-tag round :type="liveBadge(row)">{{ liveState(row) }}</el-tag>
-              <br />
+              <br v-if="row.had_live" />
               <small v-if="row.had_live">{{ row.replay_url ? "已发布回放" : "曾开播，无回放" }}</small>
-              <small v-else>未开播过</small>
             </template>
           </el-table-column>
           <!-- @vue-generic {AdminTalkView} -->
@@ -257,13 +249,13 @@ function durationText(record: Live.LiveRecord) {
             </template>
           </el-table-column>
         </el-table>
-        <EmptyState v-else description="暂无可审查的议程" detail="会议通过审核并发布议程后，可在此查看直播" />
+        <EmptyState v-else description="暂无可审查的议程" />
       </div>
     </section>
   </LoadingContainer>
 
   <el-dialog v-model="recordOpen" title="历史场次弹幕" width="min(680px, 92vw)">
-    <p :class="styles.muted">{{ openedRecord ? recordTime(openedRecord) : "" }}</p>
+    <p v-if="openedRecord && recordTime(openedRecord)" :class="styles.muted">{{ recordTime(openedRecord) }}</p>
     <LoadingContainer :loading="recordLoading">
       <ErrorState :error="recordError" :show-btn="false" />
       <div v-if="recordRows.length" :class="styles.recordFeed">

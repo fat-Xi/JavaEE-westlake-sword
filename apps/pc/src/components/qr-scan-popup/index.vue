@@ -303,7 +303,7 @@ watchImmediate([cameraList, isCameraListUpdating, isVisible], () => {
 
       <!-- 浏览器不支持提示 -->
       <div v-if="!isCameraApiSupported" :class="styles.state">
-        <p>浏览器不支持扫码，请拍照上传</p>
+        <p>浏览器不支持扫码</p>
         <el-button type="primary" @click="handleUploadImageClick">上传图片</el-button>
       </div>
       <!-- 权限被拒绝提示 -->
@@ -313,8 +313,7 @@ watchImmediate([cameraList, isCameraListUpdating, isVisible], () => {
       </div>
       <!-- 获取权限中提示 -->
       <div v-else-if="!isPermissionGranted" :class="styles.permissionTip">
-        <div>正在请求您的摄像头权限</div>
-        <div>请按提示操作</div>
+        <div>请在浏览器弹窗中允许使用摄像头</div>
       </div>
       <!-- 无摄像头提示 -->
       <div v-else-if="isNoCamera" :class="styles.state">
@@ -403,7 +402,7 @@ watchImmediate([cameraList, isCameraListUpdating, isVisible], () => {
         @click="handleSelectCamera(camera)"
       >
         <span>{{ camera.label || "摄像头" }}</span>
-        <span :class="styles.muted">{{ buildCameraSubname(camera) }}</span>
+        <span :class="styles.muted" v-if="buildCameraSubname(camera)">{{ buildCameraSubname(camera) }}</span>
         <span v-if="camera.deviceId === cameraDeviceId" :class="styles.check">当前</span>
       </li>
     </ul>

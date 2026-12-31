@@ -12,10 +12,12 @@ public class AdminDesk {
 
   private final Store store;
   private final Auth auth;
+  private final ExhibitApi exhibit;
 
-  public AdminDesk(Store store, Auth auth) {
+  public AdminDesk(Store store, Auth auth, ExhibitApi exhibit) {
     this.store = store;
     this.auth = auth;
+    this.exhibit = exhibit;
   }
 
   @GetMapping("/admin/desk")
@@ -30,9 +32,7 @@ public class AdminDesk {
     );
     d.put(
       "meetings",
-      store.db.queryForList(
-        "SELECT m.*,u.name owner FROM exhibit_meetings m JOIN users u ON u.id=m.user_id WHERE m.status<>'WITHDRAWN' ORDER BY m.id DESC"
-      )
+      meetings()
     );
     d.put(
       "events",
@@ -112,6 +112,15 @@ public class AdminDesk {
     );
     d.put("forumPending",store.count("SELECT COUNT(*) FROM forum_posts WHERE status='PENDING' OR draft IS NOT NULL")+store.count("SELECT COUNT(*) FROM forum_reports WHERE status='PENDING'"));
     return d;
+  }
+
+  /** 会议审批行：附展位摘要（展位名 + 时段 + 冲突），供审核页一眼看出抢占同一展位。 */
+  private List<Map<String, Object>> meetings() {
+    var rows = store.db.queryForList(
+      "SELECT m.*,u.name owner FROM exhibit_meetings m JOIN users u ON u.id=m.user_id ORDER BY m.id DESC"
+    );
+    for (var m : rows) m.put("booths", exhibit.boothSummary(exhibit.data(m.get("payload")), Store.num(m, "id")));
+    return rows;
   }
 
   record Delete(String name) {}

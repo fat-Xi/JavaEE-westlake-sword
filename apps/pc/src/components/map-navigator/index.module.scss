@@ -1,0 +1,147 @@
+.root {
+  width: 100%;
+}
+
+/* 画布与「去哪儿」并排：左看全局，右挑目的地，视线不来回跳 */
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.mapColumn {
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 10px;
+}
+
+.headline {
+  min-width: 0;
+  flex: 1;
+}
+
+.eyebrow {
+  color: #9a8ce7;
+  letter-spacing: 3px;
+  font-size: 12px;
+  font-weight: bold;
+}
+
+.title {
+  margin: 4px 0 0;
+  font-size: 18px;
+  color: #1f2430;
+}
+
+.place {
+  margin: 4px 0 0;
+  color: #8892a6;
+  font-size: 13px;
+}
+
+.scale {
+  --el-segmented-bg-color: #f0f3fa;
+  --el-segmented-item-selected-bg-color: #ebe7ff;
+  --el-segmented-item-selected-color: #6952d9;
+  --el-segmented-item-hover-color: #6952d9;
+}
+
+.destinations {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.destHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 8px;
+}
+
+.destTitle {
+  font-weight: 600;
+  font-size: 14px;
+  color: #1f2430;
+}
+
+/* 列表吃掉剩余高度，条数再多也不把整页撑长 */
+.destList {
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0 2px 0 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.destRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 8px;
+  padding: 8px 10px;
+  border: 1px solid #e8edf7;
+  border-radius: 12px;
+  background: white;
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+  transition: border-color 0.2s, background 0.2s;
+
+  &:hover {
+    border-color: #c8bcf5;
+    background: #faf9ff;
+  }
+}
+
+.destActive {
+  border-color: #9a8ce7;
+  background: #f3f0ff;
+}
+
+.destTime {
+  color: #6952d9;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.destName {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  color: #1f2430;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+.destRoom {
+  color: #8892a6;
+  font-size: 12px;
+}
+
+@media (max-width: 900px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .destList {
+    max-height: 240px;
+  }
+}

@@ -168,7 +168,7 @@ export const useCameraQrScanner = <TData>(
         canvas = document.createElement("canvas");
         canvasCtx = canvas.getContext("2d", { willReadFrequently: true });
       }
-      if (!canvasCtx) throw new Error("设备或浏览器不支持扫码，请拍照上传");
+      if (!canvasCtx) throw new Error("浏览器不支持扫码识别");
       // 设置 Canvas 画布尺寸与视频一致
       if (canvas.width !== videoWidth || canvas.height !== videoHeight) {
         canvas.width = videoWidth;
@@ -227,11 +227,11 @@ export const useCameraQrScanner = <TData>(
 
       // 非安全上下文，不支持调用摄像头
       if (typeof window !== "undefined" && !window.isSecureContext) {
-        throw new Error("地址不安全，请联系技术人员");
+        throw new Error("当前地址不支持摄像头扫码");
       }
       // 不支持摄像头媒体
       if (!isCameraSupported.value) {
-        throw new Error("设备或浏览器不支持扫码，请拍照上传");
+        throw new Error("浏览器不支持扫码识别");
       }
 
       // 重置状态，进入启动中状态
@@ -241,7 +241,7 @@ export const useCameraQrScanner = <TData>(
       // 请求摄像头流
       await requestCameraStream();
       if (status.get() !== "starting") throw new Error("状态异常，扫码启动失败");
-      if (!cameraStream.value) throw new Error("连接摄像头失败，请刷新重试");
+      if (!cameraStream.value) throw new Error("无法连接摄像头");
 
       // 进入激活状态
       status.set("active");

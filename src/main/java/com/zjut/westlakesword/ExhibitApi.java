@@ -71,6 +71,11 @@ public class ExhibitApi {
     }
   }
 
+  // 可选整数：缺省或空串返回 0；num() 内部按 BigDecimal 解析，空串会抛异常，不能直接复用。
+  long optNum(Map<String, Object> m, String k) {
+    return str(m, k).isEmpty() ? 0 : num(m, k);
+  }
+
   LocalDateTime date(Map<String, Object> m, String k) {
     try {
       return LocalDateTime.parse(str(m, k));
@@ -226,6 +231,122 @@ public class ExhibitApi {
       json.writeValueAsString(d).length() < 24000000,
       "会议资料总量过大"
     );
+    // 可选场馆：未选合法（会议可以只有纯文本地点）；选了就必须是已发布场馆。
+    long venueId = optNum(d, "venueId");
+    if (venueId > 0) {
+      Api.check(
+        store.count(
+          "SELECT COUNT(*) FROM map_venues WHERE id=? AND status='PUBLISHED'",
+          venueId
+        ) > 0,
+        "所选场馆不存在或未发布"
+      );
+    }
+    validateBooths(d, venueId);
+  }
+
+  /**
+   * 展位与时段校验：只判合法性，不判冲突。
+   * 冲突是软提示，裁决点唯一在管理员审核页，因此这里绝不因占用冲突拒绝提交。
+   */
+  void validateBooths(Map<String, Object> d, long venueId) {
+    var booths = rows(d, "booths");
+    Api.check(booths.size() <= 50, "展位最多选择50个");
+    long floorId = optNum(d, "floorId");
+    long buildingId = optNum(d, "buildingId");
+    if (floorId > 0) Api.check(
+      store.count(
+        "SELECT COUNT(*) FROM map_floors WHERE id=? AND status='PUBLISHED'",
+        floorId
+      ) > 0,
+      "所选楼层不存在或未发布"
+    );
+    if (buildingId > 0) {
+      Api.check(
+        store.count(
+          "SELECT COUNT(*) FROM map_buildings WHERE id=? AND status='PUBLISHED'",
+          buildingId
+        ) > 0,
+        "所选建筑不存在或未发布"
+      );
+      if (floorId > 0) Api.check(
+        store.count(
+          "SELECT COUNT(*) FROM map_floors WHERE id=? AND building_id=?",
+          floorId,
+          buildingId
+        ) > 0,
+        "所选楼层不属于该建筑"
+      );
+    }
+    for (int i = 0; i < booths.size(); i++) {
+      var b = booths.get(i);
+      long shapeId = num(b, "shapeId");
+      // 用 count 而非 one：表单校验失败要给出可读原因，不是 404。
+      Api.check(
+        store.count(
+          "SELECT COUNT(*) FROM map_shapes WHERE id=? AND kind='BOOTH'",
+          shapeId
+        ) > 0,
+        "所选展位不存在或不是展位"
+      );
+      Api.check(
+        store.count(
+          "SELECT COUNT(*) FROM map_shapes WHERE id=? AND availability='MAINTENANCE'",
+          shapeId
+        ) == 0,
+        "该展位正在维修，暂不可选"
+      );
+      if (floorId > 0) Api.check(
+        store.count(
+          "SELECT COUNT(*) FROM map_shapes WHERE id=? AND floor_id=?",
+          shapeId,
+          floorId
+        ) > 0,
+        "展位不属于所选楼层"
+      );
+      // 选了场馆就必须整条链路对得上，否则会出现「场馆 A 的会议占用了场馆 B 的展位」。
+      if (venueId > 0) Api.check(
+        store.count(
+          "SELECT COUNT(*) FROM map_shapes s JOIN map_floors f ON f.id=s.floor_id JOIN map_buildings b ON b.id=f.building_id WHERE s.id=? AND b.venue_id=?",
+          shapeId,
+          venueId
+        ) > 0,
+        "展位不属于所选场馆"
+      );
+      var starts = date(b, "starts");
+      var ends = date(b, "ends");
+      Api.check(
+        starts.getMinute() == 0 && starts.getSecond() == 0 &&
+          ends.getMinute() == 0 && ends.getSecond() == 0,
+        "展位时段须为整点"
+      );
+      Api.check(ends.isAfter(starts), "展位结束时间须晚于开始时间");
+      Api.check(ends.isAfter(LocalDateTime.now()), "展位时段已过");
+      Api.check(
+        !starts.isBefore(date(d, "starts")) && !ends.isAfter(date(d, "ends")),
+        "展位时段须在会议范围内"
+      );
+      for (int j = 0; j < i; j++) {
+        var o = booths.get(j);
+        Api.check(
+          num(o, "shapeId") != shapeId ||
+            !starts.isBefore(date(o, "ends")) ||
+            !ends.isAfter(date(o, "starts")),
+          "同一展位的时段不能重叠"
+        );
+      }
+    }
+    for (var t : rows(d, "talks")) {
+      long shape = optNum(t, "mapShapeId");
+      if (shape == 0) continue;
+      Api.check(
+        store.count(
+          "SELECT COUNT(*) FROM map_shapes WHERE id=? AND kind='ROOM'",
+          shape
+        ) > 0,
+        "议程所选会议室不存在"
+      );
+    }
   }
 
   @GetMapping("/exhibitor/meetings")
@@ -264,6 +385,8 @@ public class ExhibitApi {
       );
       d.put("starts", live.get("starts").toString());
       d.put("ends", live.get("ends").toString());
+      // 必须同步回填：否则展商重开已通过会议时用的是 payload 旧值，随手保存就会覆盖库中真实绑定。
+      d.put("venueId", live.get("venue_id") == null ? null : live.get("venue_id"));
       if (live.get("features") != null) d.put(
         "features",
         json.readValue(str(live, "features"), List.class)
@@ -358,6 +481,35 @@ public class ExhibitApi {
     return d;
   }
 
+  /** 会议已通过时，楼层/展位/议程会议室一律以库中占用为准，避免 payload 旧值回写覆盖真实绑定。 */
+  void backfillMap(Map<String, Object> d, Map<String, Object> r) {
+    long meeting = Store.num(r, "id");
+    var live = store.db.queryForList(
+      "SELECT shape_id,starts,ends FROM map_occupancies WHERE meeting_id=? AND status='EFFECTIVE' ORDER BY starts,id",
+      meeting
+    );
+    if (live.isEmpty()) {
+      d.put("booths", new ArrayList<>());
+      return;
+    }
+    var booths = new ArrayList<Map<String, Object>>();
+    for (var o : live) {
+      var b = new HashMap<String, Object>();
+      b.put("shapeId", o.get("shape_id"));
+      b.put("starts", Objects.toString(o.get("starts"), "").replace(' ', 'T'));
+      b.put("ends", Objects.toString(o.get("ends"), "").replace(' ', 'T'));
+      booths.add(b);
+    }
+    d.put("booths", booths);
+    var shape = store.one(
+      "SELECT s.id,s.floor_id,f.building_id,b.venue_id FROM map_shapes s JOIN map_floors f ON f.id=s.floor_id JOIN map_buildings b ON b.id=f.building_id WHERE s.id=?",
+      Store.num(live.get(0), "shape_id")
+    );
+    d.put("floorId", shape.get("floor_id"));
+    d.put("buildingId", shape.get("building_id"));
+    if (d.get("venueId") == null) d.put("venueId", shape.get("venue_id"));
+  }
+
   void enrich(Map<String, Object> d, long event) {
     d.put(
       "talks",
@@ -369,6 +521,8 @@ public class ExhibitApi {
     for (var t : rows(d, "talks")) {
       t.put("starts", t.get("starts").toString());
       t.put("ends", t.get("ends").toString());
+      // 议程会议室绑定以库中 talks.map_shape_id 为准，payload 不保存该字段。
+      t.put("mapShapeId", t.get("map_shape_id"));
     }
     var checks = store.db.queryForList(
       "SELECT a.*,(SELECT COUNT(*) FROM marks m WHERE m.session_id=a.id) count FROM attendance a JOIN talks t ON t.id=a.talk_id WHERE t.event_id=?",
@@ -531,6 +685,12 @@ public class ExhibitApi {
         json.writeValueAsString(d),
         id
       );
+      // 改回待审核即释放旧占用：否则旧时段的 EFFECTIVE 记录继续锁着展位，
+      // 别的展商此时段提交会被误判冲突，本会议撤销后更是永久残留（幽灵占用）。
+      store.db.update(
+        "UPDATE map_occupancies SET status='CANCELLED' WHERE meeting_id=? AND status='EFFECTIVE'",
+        id
+      );
     }
     store.log(auth.id(s), "展商会议提交审核", "meeting", id);
     return Map.of("id", id);
@@ -543,6 +703,11 @@ public class ExhibitApi {
     Api.check(str(r, "status").equals("PENDING"), "仅待审核内容可撤销");
     store.db.update(
       "UPDATE exhibit_meetings SET status='WITHDRAWN' WHERE id=?",
+      id
+    );
+    // 撤销同样释放占用：与驳回分支同构，避免历史残留的 EFFECTIVE 记录把展位永久锁死。
+    store.db.update(
+      "UPDATE map_occupancies SET status='CANCELLED' WHERE meeting_id=? AND status='EFFECTIVE'",
       id
     );
     store.log(auth.id(s), "撤销会议审核", "meeting", id);
@@ -769,16 +934,58 @@ public class ExhibitApi {
   @GetMapping("/exhibit-review")
   public Map<String, Object> reviewList(HttpSession s) {
     auth.admin(s);
+    var meetings = store.db.queryForList(
+      "SELECT m.id,m.status,m.reason,m.created,u.name,JSON_UNQUOTE(JSON_EXTRACT(m.payload,'$.title')) title,m.payload FROM exhibit_meetings m JOIN users u ON u.id=m.user_id WHERE m.status='PENDING' ORDER BY m.id DESC"
+    );
+    // 审核页要能一眼看出「两个会议抢了同一个展位」，故把展位摘要与冲突一并算好。
+    for (var m : meetings) m.put("booths", boothSummary(data(m.get("payload")), Store.num(m, "id")));
     return Map.of(
       "meetings",
-      store.db.queryForList(
-        "SELECT m.id,m.status,m.reason,m.created,u.name,JSON_UNQUOTE(JSON_EXTRACT(m.payload,'$.title')) title,m.payload FROM exhibit_meetings m JOIN users u ON u.id=m.user_id WHERE m.status='PENDING' ORDER BY m.id DESC"
-      ),
+      meetings,
       "interactions",
       store.db.queryForList(
         "SELECT r.*,JSON_UNQUOTE(JSON_EXTRACT(m.payload,'$.title')) title,u.name FROM exhibit_reviews r JOIN exhibit_meetings m ON m.id=r.meeting_id JOIN users u ON u.id=m.user_id WHERE r.status='PENDING' ORDER BY r.id DESC"
       )
     );
+  }
+
+  /**
+   * 展位摘要：名称 + 时段 + 是否与其它 EFFECTIVE 占用冲突。
+   * meetingId 必须排除自己：已通过会议自己那条 EFFECTIVE 占用时段必然与自己一致，
+   * 不排除就会把「自己的占用」判成冲突，让已通过会议的详情页常驻一条假告警。
+   */
+  List<Map<String, Object>> boothSummary(Map<String, Object> d, long meetingId) {
+    var out = new ArrayList<Map<String, Object>>();
+    for (var b : rows(d, "booths")) {
+      var starts = date(b, "starts");
+      var ends = date(b, "ends");
+      long shape = num(b, "shapeId");
+      var item = new HashMap<String, Object>();
+      var shapeRow = store.db.queryForList(
+        "SELECT name,availability FROM map_shapes WHERE id=?",
+        shape
+      );
+      item.put(
+        "shapeId",
+        shape
+      );
+      item.put(
+        "name",
+        shapeRow.isEmpty() ? "展位已删除" : Objects.toString(shapeRow.get(0).get("name"), "")
+      );
+      item.put("starts", starts.toString());
+      item.put("ends", ends.toString());
+      var conflicts = store.db.queryForList(
+        "SELECT o.starts,o.ends,JSON_UNQUOTE(JSON_EXTRACT(m.payload,'$.title')) title FROM map_occupancies o LEFT JOIN exhibit_meetings m ON m.id=o.meeting_id WHERE o.shape_id=? AND o.status='EFFECTIVE' AND o.meeting_id<>? AND o.ends>? AND o.starts<?",
+        shape,
+        meetingId,
+        starts,
+        ends
+      );
+      item.put("conflicts", conflicts);
+      out.add(item);
+    }
+    return out;
   }
 
   @PostMapping("/exhibit-review/meetings/{id}")
@@ -797,12 +1004,17 @@ public class ExhibitApi {
       "SELECT * FROM exhibit_meetings WHERE id=? FOR UPDATE",
       id
     );
-    Api.check(str(m, "status").equals("PENDING"), "审核状态已改变，请刷新");
+    Api.check(str(m, "status").equals("PENDING"), "审核状态已改变");
     if (!review.pass()) {
       Store.word(review.reason(), 200, "驳回原因");
       store.db.update(
         "UPDATE exhibit_meetings SET status='REJECTED',reason=? WHERE id=?",
         review.reason(),
+        id
+      );
+      // 驳回即释放占用：历史记录保留为 CANCELLED，不物理删除。
+      store.db.update(
+        "UPDATE map_occupancies SET status='CANCELLED' WHERE meeting_id=? AND status='EFFECTIVE'",
         id
       );
       store.note(
@@ -860,42 +1072,52 @@ public class ExhibitApi {
         event
       );
     }
+    // 整行覆盖：venueId 为空即写 NULL，展商清空场馆会解除绑定（回填闭环见 view）。
+    Long venue = optNum(d, "venueId") > 0 ? optNum(d, "venueId") : null;
     store.db.update(
-      "UPDATE events SET cover=?,poster=?,features=?,cover_title=?,meeting_type=?,posters=? WHERE id=?",
+      "UPDATE events SET cover=?,poster=?,features=?,cover_title=?,meeting_type=?,posters=?,venue_id=? WHERE id=?",
       str(d, "cover"),
       str(d, "poster"),
       json.writeValueAsString(d.get("features")),
       str(d, "coverTitle"),
       str(d, "meetingType"),
       json.writeValueAsString(d.get("posters")),
+      venue,
       event
     );
     // 保留原议程ID和关联日程；删除已有签到数据的议程不允许静默丢失。
+    // 议程 id 可能来自别的会议（展商复用草稿会带出旧 id），不属于本事件时按新增处理，不能 404。
     Set<Long> keep = new HashSet<>();
     for (var t : rows(d, "talks")) {
       long tid = t.get("id") instanceof Number ? num(t, "id") : 0;
-      if (tid > 0) {
-        store.one("SELECT id FROM talks WHERE id=? AND event_id=?", tid, event);
+      long room = optNum(t, "mapShapeId");
+      boolean own =
+        tid > 0 &&
+        store.count("SELECT COUNT(*) FROM talks WHERE id=? AND event_id=?", tid, event) >
+          0;
+      if (own) {
         store.db.update(
-          "UPDATE talks SET title=?,speaker=?,room=?,starts=?,ends=?,tags=? WHERE id=?",
+          "UPDATE talks SET title=?,speaker=?,room=?,starts=?,ends=?,tags=?,map_shape_id=? WHERE id=?",
           str(t, "title"),
           str(t, "speaker"),
           str(t, "room"),
           date(t, "starts"),
           date(t, "ends"),
           str(t, "tags"),
+          room > 0 ? room : null,
           tid
         );
       } else {
         store.db.update(
-          "INSERT INTO talks(event_id,title,speaker,room,starts,ends,tags) VALUES(?,?,?,?,?,?,?)",
+          "INSERT INTO talks(event_id,title,speaker,room,starts,ends,tags,map_shape_id) VALUES(?,?,?,?,?,?,?,?)",
           event,
           str(t, "title"),
           str(t, "speaker"),
           str(t, "room"),
           date(t, "starts"),
           date(t, "ends"),
-          str(t, "tags")
+          str(t, "tags"),
+          room > 0 ? room : null
         );
         tid = store.db.queryForObject("SELECT LAST_INSERT_ID()", Long.class);
         t.put("id", tid);
@@ -986,11 +1208,33 @@ public class ExhibitApi {
       json.writeValueAsString(d),
       id
     );
+    rebuildOccupancies(d, id, event);
     store.note(
       Store.num(m, "user_id"),
       "会议审核通过并发布：" + str(d, "title")
     );
     store.log(operator, "审核发布展商会议", "meeting", id);
+  }
+
+  /**
+   * 按 meeting_id 全量重建占用：旧记录一律 CANCELLED 再插新行。
+   * 全量重建而非增量 diff，是因为展商可增删改任意一项，diff 易漏；重复执行结果一致。
+   */
+  void rebuildOccupancies(Map<String, Object> d, long meeting, long event) {
+    store.db.update(
+      "UPDATE map_occupancies SET status='CANCELLED' WHERE meeting_id=? AND status='EFFECTIVE'",
+      meeting
+    );
+    for (var b : rows(d, "booths")) {
+      store.db.update(
+        "INSERT INTO map_occupancies(shape_id,meeting_id,event_id,starts,ends,status) VALUES(?,?,?,?,?,'EFFECTIVE')",
+        num(b, "shapeId"),
+        meeting,
+        event,
+        date(b, "starts"),
+        date(b, "ends")
+      );
+    }
   }
 
   @PostMapping("/exhibit-review/interactions/{id}")

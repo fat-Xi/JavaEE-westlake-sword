@@ -96,7 +96,7 @@ export function useLiveBroadcast(talkId: Ref<number>, preview: Ref<HTMLVideoElem
     if (!data.inProgress) return "议程当前不在直播时段";
     if (!data.reachable) return "直播服务暂不可用";
     if (data.enabled && data.publishing) return "直播画面正在加载";
-    if (data.enabled) return "等待举办方直播信号";
+    if (data.enabled) return "等待直播信号";
     return "直播未开启";
   });
 
@@ -126,7 +126,7 @@ export function useLiveBroadcast(talkId: Ref<number>, preview: Ref<HTMLVideoElem
   function waitForConnection(peer: RTCPeerConnection) {
     return new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(
-        () => complete(new Error("直播媒体连接超时。请用本机桌面浏览器打开直播工作台重试。")),
+        () => complete(new Error("直播媒体连接超时。请用本机桌面浏览器打开直播工作台。")),
         18000,
       );
       function complete(failure?: Error) {
@@ -138,7 +138,7 @@ export function useLiveBroadcast(talkId: Ref<number>, preview: Ref<HTMLVideoElem
       function update() {
         if (peer.connectionState === "connected") complete();
         if (peer.connectionState === "failed" || peer.connectionState === "closed")
-          complete(new Error("直播连接未能建立，请重试。"));
+          complete(new Error("直播连接未能建立。"));
       }
       peer.addEventListener("connectionstatechange", update);
       update();
@@ -185,8 +185,8 @@ export function useLiveBroadcast(talkId: Ref<number>, preview: Ref<HTMLVideoElem
       if (session === current)
         microphoneMessage.value =
           e instanceof Error && e.name === "NotAllowedError"
-            ? "麦克风权限未开启，请在浏览器中授权后重试。"
-            : "无法使用麦克风，请检查设备后重试。";
+            ? "麦克风权限未开启，请在浏览器中授权。"
+            : "无法使用麦克风，请检查设备。";
     } finally {
       if (session === current) microphonePending.value = false;
     }
@@ -283,7 +283,7 @@ export function useLiveBroadcast(talkId: Ref<number>, preview: Ref<HTMLVideoElem
         return;
       }
       let videoTrack = current.stream.getVideoTracks()[0];
-      if (!videoTrack) throw new Error("暂未获取到直播画面，请重新选择画面来源。");
+      if (!videoTrack) throw new Error("暂未获取到直播画面。");
       videoTrack.addEventListener(
         "ended",
         () => {
@@ -318,12 +318,12 @@ export function useLiveBroadcast(talkId: Ref<number>, preview: Ref<HTMLVideoElem
         }));
         current.previewStream = current.composition.stream;
         videoTrack = current.previewStream.getVideoTracks()[0];
-        if (!videoTrack) throw new Error("组合画面未能生成，请重试。");
+        if (!videoTrack) throw new Error("组合画面未能生成。");
         await current.composition.ready;
         if (session !== current) return;
       }
       const previewStream = current.previewStream;
-      if (!previewStream) throw new Error("暂未获取到直播画面，请重新选择画面来源。");
+      if (!previewStream) throw new Error("暂未获取到直播画面。");
       if (preview.value) preview.value.srcObject = previewStream;
 
       // 即使屏幕与麦克风都无声，也保留一条静音音轨，避免接收端音频通道反复重建。
@@ -341,7 +341,7 @@ export function useLiveBroadcast(talkId: Ref<number>, preview: Ref<HTMLVideoElem
       if (withMicrophone) await connectMicrophone(current);
       if (session !== current) return;
       const audioTrack = output.stream.getAudioTracks()[0];
-      if (!audioTrack) throw new Error("无法创建直播音频通道，请重试。");
+      if (!audioTrack) throw new Error("无法创建直播音频通道。");
 
       const peer = new RTCPeerConnection();
       current.peer = peer;
@@ -393,11 +393,11 @@ export function useLiveBroadcast(talkId: Ref<number>, preview: Ref<HTMLVideoElem
         let message = errorText(e);
         const name = e instanceof Error ? e.name : "";
         if (requesting && name === "NotAllowedError")
-          message = requesting === "camera" ? "摄像头权限未开启，请在浏览器中授权后重试。" : "已取消屏幕共享。";
+          message = requesting === "camera" ? "摄像头权限未开启，请在浏览器中授权。" : "已取消屏幕共享。";
         else if (requesting === "camera" && name === "NotFoundError")
-          message = "未检测到摄像头，请连接摄像头或选择共享屏幕。";
+          message = "未检测到摄像头。";
         else if (requesting === "camera" && name === "NotReadableError")
-          message = "无法访问摄像头，请检查是否被其他应用占用后重试。";
+          message = "无法访问摄像头，请检查是否被其他应用占用。";
         await finish(message);
       }
     }

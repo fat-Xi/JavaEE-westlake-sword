@@ -325,7 +325,7 @@ public class AiApi {
     ) {
       throw new ResponseStatusException(
         HttpStatus.NOT_FOUND,
-        "回答已过期或不属于当前会话，请重新提问"
+        "回答已过期或不属于当前会话"
       );
     }
     access(reply.eventId(), session);
@@ -478,13 +478,13 @@ public class AiApi {
     long user = auth.id(s);
     if (!inFlight.add(user)) throw new ResponseStatusException(
       HttpStatus.TOO_MANY_REQUESTS,
-      "已有问题正在处理中，请稍后再试"
+      "已有问题正在处理中"
     );
     boolean acquired = slots.tryAcquire();
     try {
       if (!acquired) throw new ResponseStatusException(
         HttpStatus.TOO_MANY_REQUESTS,
-        "问答服务繁忙，请稍后再试"
+        "问答服务繁忙"
       );
       Reply reply;
       String safe = AiIntent.redact(question);

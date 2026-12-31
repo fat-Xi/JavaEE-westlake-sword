@@ -24,7 +24,7 @@ function videoSource(stream: MediaStream) {
   element.muted = true;
   element.playsInline = true;
   const track = stream.getVideoTracks()[0];
-  if (!track) throw new Error("暂未获取到直播画面，请重新选择画面来源。");
+  if (!track) throw new Error("暂未获取到直播画面。");
   element.srcObject = new MediaStream([track]);
   return { element, track };
 }

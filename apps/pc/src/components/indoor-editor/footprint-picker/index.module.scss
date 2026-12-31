@@ -1,0 +1,145 @@
+.root {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.poiBar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.poiState {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tipError {
+  margin: 0;
+  font-size: 12px;
+  color: var(--el-color-danger);
+}
+
+.tipList {
+  max-height: 168px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--el-fill-color-blank);
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 4px;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    border-bottom: 1px solid var(--el-border-color-lighter);
+
+    &:last-child {
+      border-bottom: none;
+    }
+
+    &:hover {
+      background: var(--el-fill-color-light);
+    }
+  }
+
+  strong {
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+
+  small {
+    font-size: 12px;
+    color: var(--el-text-color-secondary);
+  }
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  :global(.el-button) {
+    margin-left: 0;
+  }
+}
+
+.count {
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+}
+
+.state {
+  font-size: 13px;
+}
+
+.ok {
+  color: var(--el-color-success);
+}
+
+.warn {
+  color: var(--el-color-warning);
+}
+
+.spacer {
+  flex: 1;
+}
+
+.canvasWrap {
+  position: relative;
+  border-radius: 6px;
+  overflow: hidden;
+  background: #f2f4f7;
+}
+
+.canvas {
+  width: 100%;
+}
+
+.mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
+  background: var(--el-bg-color);
+
+  p {
+    margin: 0;
+  }
+}
+
+/* 高德 Marker 的自定义内容在组件外挂载，须用全局类名 */
+:global(.footprint-neighbor) {
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #fff;
+  white-space: nowrap;
+  pointer-events: none;
+  background: rgb(255 138 61 / 92%);
+  border-radius: 3px;
+}
+
+:global(.footprint-poi) {
+  padding: 2px 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #fff;
+  white-space: nowrap;
+  background: rgb(47 123 255 / 94%);
+  border-radius: 3px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 24%);
+}

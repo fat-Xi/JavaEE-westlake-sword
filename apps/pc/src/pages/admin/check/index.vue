@@ -53,6 +53,11 @@ const checkinTalks = computed(() =>
   ),
 );
 
+/** 议程所属会议标题；会议行缺失时返回空串，由模板整段隐藏 */
+function meetingTitle(event: number): string {
+  return data.value.meetings.find((m) => m.id === event)?.title || "";
+}
+
 const checkRequests = computed(() =>
   data.value.items.filter((r) => r.kind === "check" && r.status === "待审核"),
 );
@@ -66,17 +71,14 @@ const modalOpen = computed({
 
 const modalTitle = computed(() => {
   if (modal.kind === "publishCheck") return "发布议程签到";
-  if (modal.kind === "checkResult") return `签到结果 · ${modal.result?.t.title ?? ""}`;
+  if (modal.kind === "checkResult")
+    return ["签到结果", modal.result?.t.title].filter(Boolean).join(" · ");
   return "";
 });
 
 function publishCheck(id: string | number) {
   const t = data.value.talks.find((t) => t.id === id);
   if (!t) return;
-  if (stage(t) !== "进行中") {
-    ElMessage.warning("仅可为进行中的议程发布签到");
-    return;
-  }
   modal.talk = t;
   modal.starts = date(0);
   modal.ends = t.ends;
@@ -106,6 +108,25 @@ function saveCheck() {
     starts: modal.starts,
     ends: modal.ends,
   });
+}
+
+/** 签到时段必须落在议程起止之内：越界日期直接不可选，时间先后由按钮禁用表达。 */
+const checkDateInvalid = computed(() => {
+  const t = modal.talk;
+  if (!t || !modal.starts || !modal.ends) return true;
+  const starts = dayjs(modal.starts);
+  const ends = dayjs(modal.ends);
+  if (!ends.isAfter(starts)) return true;
+  return starts.isBefore(dayjs(t.starts)) || ends.isAfter(dayjs(t.ends));
+});
+
+function disabledCheckDate(value: Date) {
+  if (!modal.talk) return true;
+  const day = dayjs(value);
+  return (
+    day.isBefore(dayjs(modal.talk.starts).startOf("day")) ||
+    day.isAfter(dayjs(modal.talk.ends).endOf("day"))
+  );
 }
 
 async function checkResult(id: string | number) {
@@ -141,7 +162,7 @@ const { mutateAsync: reviewAsync } = useMutation({
     adminService.ReviewInteraction(vars.sourceId, { pass: vars.pass, reason: vars.reason }),
   onSuccess: async (_: void, vars: { sourceId: number; pass: boolean; reason: string }) => {
     await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
-    ElMessage.success(vars.pass ? "审核通过，已发送通知" : "已驳回并通知申请人");
+    ElMessage.success(vars.pass ? "审核通过" : "已驳回");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -149,7 +170,7 @@ const { mutateAsync: reviewAsync } = useMutation({
 async function reviewItem(id: string | number, pass: boolean, reason = ""): Promise<boolean> {
   const item = data.value.items.find((i) => i.id === id);
   if (!item) {
-    ElMessage.error("申请已改变，请刷新");
+    ElMessage.error("申请已不存在");
     return false;
   }
   try {
@@ -164,9 +185,8 @@ async function rejectItem(id: string | number): Promise<boolean> {
   let value: string;
   try {
     value = (
-      await ElMessageBox.prompt("原因将发送给申请人。", "驳回申请", {
+      await ElMessageBox.prompt("请输入驳回原因", "驳回申请", {
         inputType: "textarea",
-        inputPlaceholder: "请输入驳回原因",
         inputValidator: (v: string) => {
           if (!v.trim()) return "请填写驳回原因";
           if (v.length > 200) return "最多200字";
@@ -188,7 +208,6 @@ async function rejectItem(id: string | number): Promise<boolean> {
     <div>
       <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
       <h1>签到有序，现场从容。</h1>
-      <p :class="styles.muted">仅能为当前正在进行的议程发布签到；管理员发布，工作人员核销。</p>
     </div>
   </div>
   <section :class="styles.panel">
@@ -198,14 +217,14 @@ async function rejectItem(id: string | number): Promise<boolean> {
         <!-- @vue-generic {AdminTalkView} -->
         <el-table-column label="会议 / 议程">
           <template #default="{ row }">
-            <small>{{ data.meetings.find((m) => m.id === row.event)?.title }}</small>
-            <br /><strong>{{ row.title }}</strong>
+            <small v-if="meetingTitle(row.event)">{{ meetingTitle(row.event) }}</small>
+            <br v-if="meetingTitle(row.event)" /><strong>{{ row.title }}</strong>
           </template>
         </el-table-column>
         <!-- @vue-generic {AdminTalkView} -->
         <el-table-column label="时间 / 会场">
           <template #default="{ row }">
-            {{ dayjs(row.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(row.ends).format("YYYY/MM/DD HH:mm:ss") }}<br /><small>{{ row.room }}</small>
+            <span v-if="row.starts || row.ends">{{ [row.starts ? dayjs(row.starts).format("YYYY/MM/DD HH:mm:ss") : "", row.ends ? dayjs(row.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ") }}</span><br v-if="row.room && (row.starts || row.ends)" /><small v-if="row.room">{{ row.room }}</small>
           </template>
         </el-table-column>
         <!-- @vue-generic {AdminTalkView} -->
@@ -240,7 +259,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
     <h2>展商签到申请</h2>
     <div v-for="r in checkRequests" :key="r.id" :class="styles.item">
       <h3>{{ r.body }}</h3>
-      <p>{{ dayjs(r.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(r.ends).format("YYYY/MM/DD HH:mm:ss") }} · {{ r.author }}</p>
+      <p v-if="r.starts || r.ends || r.author">{{ [[r.starts ? dayjs(r.starts).format("YYYY/MM/DD HH:mm:ss") : "", r.ends ? dayjs(r.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — "), r.author].filter(Boolean).join(" · ") }}</p>
       <el-button type="danger" plain @click="rejectItem(r.id)">驳回</el-button>
       <el-button type="success" plain @click="reviewItem(r.id, true)">审核通过并发布</el-button>
     </div>
@@ -250,7 +269,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
   <el-dialog v-model="modalOpen" :title="modalTitle" width="min(700px, 92vw)" @opened="highlightCheckResult">
     <template v-if="modal.kind === 'publishCheck' && modal.talk">
       <h3>{{ modal.talk.title }}</h3>
-      <p :class="styles.muted">{{ modal.talk.room }} · {{ dayjs(modal.talk.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(modal.talk.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
+      <p v-if="modal.talk.room || modal.talk.starts || modal.talk.ends" :class="styles.muted">{{ [modal.talk.room, [modal.talk.starts ? dayjs(modal.talk.starts).format("YYYY/MM/DD HH:mm:ss") : "", modal.talk.ends ? dayjs(modal.talk.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ")].filter(Boolean).join(" · ") }}</p>
       <el-form :class="styles.form" label-position="top" @submit.prevent>
         <div :class="styles.formGrid">
           <el-form-item label="开始时间" required>
@@ -259,6 +278,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
               type="datetime"
               value-format="YYYY-MM-DDTHH:mm"
               placeholder="选择开始时间"
+              :disabled-date="disabledCheckDate"
             />
           </el-form-item>
           <el-form-item label="结束时间" required>
@@ -267,20 +287,20 @@ async function rejectItem(id: string | number): Promise<boolean> {
               type="datetime"
               value-format="YYYY-MM-DDTHH:mm"
               placeholder="选择结束时间"
+              :disabled-date="disabledCheckDate"
             />
           </el-form-item>
         </div>
-        <el-alert type="info" title="签到时间须在议程时间范围内，不能重复发布同一议程。" />
         <div :class="styles.formActions">
           <el-button @click="modal.kind = ''">取消</el-button>
-          <el-button type="success" plain :disabled="isSavingCheck" @click="saveCheck">确认发布</el-button>
+          <el-button type="success" plain :disabled="isSavingCheck || checkDateInvalid" @click="saveCheck">确认发布</el-button>
         </div>
       </el-form>
     </template>
 
     <template v-else-if="modal.kind === 'checkResult' && modal.result">
       <h3 ref="resultAnchor">{{ modal.result.t.title }}</h3>
-      <p>{{ dayjs(modal.result.s.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(modal.result.s.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
+      <p v-if="modal.result.s.starts || modal.result.s.ends">{{ [modal.result.s.starts ? dayjs(modal.result.s.starts).format("YYYY/MM/DD HH:mm:ss") : "", modal.result.s.ends ? dayjs(modal.result.s.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ") }}</p>
       <div :class="styles.metrics" style="grid-template-columns: 1fr 1fr">
         <MetricCard label="实际核销" :value="modal.result.rows.length" />
         <MetricCard label="已通过报名" :value="modal.result.eligible" />
@@ -290,7 +310,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
           <el-table-column label="参会者" prop="nick" />
           <!-- @vue-generic {Admin.AttendanceResultsResponse["rows"][number]} -->
           <el-table-column label="核销时间">
-            <template #default="{ row }">{{ dayjs(row.checked).format("YYYY/MM/DD HH:mm:ss") }}</template>
+            <template #default="{ row }"><span v-if="row.checked">{{ dayjs(row.checked).format("YYYY/MM/DD HH:mm:ss") }}</span></template>
           </el-table-column>
           <el-table-column label="工作人员" prop="staff" />
         </el-table>

@@ -12,6 +12,7 @@
   "dependencies": {
     "api": "workspace:*",
     "shared": "workspace:*",
+    "@amap/amap-jsapi-loader": "catalog:frontend",
     "@chenfengyuan/vue-qrcode": "catalog:frontend",
     "@iconify-json/mdi": "catalog:frontend",
     "@tanstack/vue-query": "catalog:frontend",
@@ -26,12 +27,14 @@
     "pinia-plugin-persistedstate": "catalog:frontend",
     "qr-scanner-wechat": "catalog:frontend",
     "qrcode": "catalog:frontend",
+    "three": "catalog:frontend",
     "vue": "catalog:frontend",
     "vue-router": "catalog:frontend"
   },
   "devDependencies": {
     "@types/lodash-es": "catalog:types",
     "@types/node": "catalog:types",
+    "@types/three": "catalog:types",
     "@vitejs/plugin-vue": "catalog:infra",
     "@vue/tsconfig": "catalog:infra",
     "sass-embedded": "catalog:infra",

@@ -493,7 +493,7 @@ public class ForumApi {
         id,
         r.commentId() == null ? 0 : r.commentId()
       ) == 0,
-      "该内容已举报，请等待处理"
+      "该内容已举报"
     );
     store.db.update(
       "INSERT INTO forum_reports(user_id,post_id,comment_id,reason) VALUES(?,?,?,?)",

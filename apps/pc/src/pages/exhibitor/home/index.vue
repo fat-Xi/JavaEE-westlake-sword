@@ -9,7 +9,7 @@ import dayjs from "dayjs";
 import { authService, exhibitorService } from "../../../api";
 import { EmptyState, ErrorState, LoadingContainer } from "shared";
 import { blankMeeting, useEditorDraft } from "../composables/use-editor-draft";
-import { EXHIBITOR_POLL_INTERVAL, badgeClass, meetingType, profileDisplay, unread } from "../utils";
+import { EXHIBITOR_POLL_INTERVAL, badgeClass, profileDisplay, unread } from "../utils";
 import styles from "./index.module.scss";
 
 const coverTones = ["", styles.tone1, styles.tone2];
@@ -93,18 +93,18 @@ onMounted(() => {
       <article v-for="(m, i) in filteredMeetings" :key="m.id" :class="[styles.card, newId === m.id ? styles.newCard : '']" :style="{ animationDelay: Number(i) * 45 + 'ms' }">
         <div :class="[styles.cover, coverTones[Number(i) % 3]]" @click="openMeeting(m.id)">
           <el-image v-if="m.cover" :src="m.cover" fit="cover" />
-          <template v-if="!m.cover || m.coverTitle || m.meetingType">
-            <small>{{ meetingType(m) }} / {{ m.starts ? dayjs(m.starts).format("YYYY") : "-" }}</small>
-            <span :class="styles.coverCaption">{{ m.coverTitle || meetingType(m) + ' · 新视野' }}</span>
+          <template v-if="!m.cover || m.coverTitle">
+            <small v-if="m.meetingType || m.starts">{{ [m.meetingType, m.starts ? dayjs(m.starts).format("YYYY") : ""].filter(Boolean).join(" · ") }}</small>
+            <span :class="styles.coverCaption">{{ m.coverTitle || m.title }}</span>
           </template>
         </div>
         <div :class="styles.cardBody">
           <el-tag round :type="badgeClass(m.status)">{{ m.status }}</el-tag>
           <el-tag v-if="unread(m)" round type="warning">{{ unread(m) }} 条待回答</el-tag>
-          <h3>{{ m.title || '未命名会议' }}</h3>
-          <p>{{ m.starts ? dayjs(m.starts).format("YYYY-MM-DD HH:mm") : "-" }} · {{ m.place }}</p>
+          <h3 v-if="m.title">{{ m.title }}</h3>
+          <p v-if="m.starts || m.place">{{ [m.starts ? dayjs(m.starts).format("YYYY-MM-DD HH:mm") : "", m.place].filter(Boolean).join(" · ") }}</p>
           <div :class="styles.row">
-            <small>{{ m.capacity }} 人 · {{ (m.talks || []).length }} 个议程</small>
+            <small>{{ [m.capacity ? m.capacity + ' 人' : '', (m.talks || []).length + ' 个议程'].filter(Boolean).join(' · ') }}</small>
             <el-button type="primary" @click="openMeeting(m.id)">查看会议</el-button>
           </div>
         </div>
@@ -113,7 +113,6 @@ onMounted(() => {
         v-if="!filteredMeetings.length"
         :class="styles.empty"
         description="没有匹配的会议"
-        detail="试试其他状态，或发布你的第一场会议"
       />
     </div>
     </ErrorState>

@@ -213,7 +213,7 @@ public class AiVoiceClient {
       throw new Failure("语音识别服务暂时不可用");
     } catch (TimeoutException e) {
       future.cancel(true);
-      throw new Failure("语音识别超时，请重试或直接输入文字");
+      throw new Failure("语音识别超时");
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
       throw new Failure("语音识别已中断");
@@ -362,7 +362,7 @@ public class AiVoiceClient {
       Thread.currentThread().interrupt();
       throw new Failure("语音合成已中断");
     } catch (TimeoutException e) {
-      throw new Failure("语音合成超时，请重试");
+      throw new Failure("语音合成超时");
     } catch (Exception e) {
       throw new Failure("语音合成服务暂时不可用");
     }
@@ -448,7 +448,7 @@ public class AiVoiceClient {
             audio.accept(chunk);
           });
         } catch (IOException | Failure e) {
-          if (timedOut.get()) throw new Failure("语音合成超时，请重试");
+          if (timedOut.get()) throw new Failure("语音合成超时");
           throw e;
         } finally {
           timeout.cancel(false);
@@ -460,9 +460,9 @@ public class AiVoiceClient {
       Thread.currentThread().interrupt();
       throw new Failure("语音合成已中断");
     } catch (TimeoutException e) {
-      throw new Failure("语音合成超时，请重试");
+      throw new Failure("语音合成超时");
     } catch (IOException | ExecutionException e) {
-      throw new Failure("语音合成连接中断，请重试");
+      throw new Failure("语音合成连接中断");
     } finally {
       if (!pending.isDone()) pending.cancel(true);
     }
@@ -511,7 +511,7 @@ public class AiVoiceClient {
         }
       }
     }
-    throw new Failure("语音合成连接提前结束，请重试");
+    throw new Failure("语音合成连接提前结束");
   }
 
   @PreDestroy
@@ -569,7 +569,7 @@ public class AiVoiceClient {
       return new Failure("语音模型的免费额度已用完或到期");
     }
     if (status == 429 || code.startsWith("Throttling")) return new Failure(
-      "语音服务调用过于频繁，请稍后重试"
+      "语音服务调用过于频繁"
     );
     if (
       status == 401 ||
@@ -581,7 +581,7 @@ public class AiVoiceClient {
         "当前业务空间无法调用语音模型，请检查模型权限及剩余额度"
       );
     }
-    return new Failure("语音服务暂时不可用，请稍后重试");
+    return new Failure("语音服务暂时不可用");
   }
 
   static class Failure extends RuntimeException {

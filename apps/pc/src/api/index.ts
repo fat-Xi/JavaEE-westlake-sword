@@ -5,6 +5,7 @@ import EventService from "api/services/event";
 import ExhibitorService from "api/services/exhibitor";
 import ForumService from "api/services/forum";
 import LiveService from "api/services/live";
+import MapService from "api/services/map";
 import UserService from "api/services/user";
 import type { AxiosRequestConfig } from "axios";
 
@@ -64,6 +65,12 @@ export const userService = new UserService<AxiosRequestConfig>({
 
 /** live 域服务（直播状态、推流信令、弹幕、历史记录与回放上传）。 */
 export const liveService = new LiveService<AxiosRequestConfig>({
+  request,
+  baseURL: "/api"
+});
+
+/** map 域服务（场馆库、高德配置与地址查询代理）。 */
+export const mapService = new MapService<AxiosRequestConfig>({
   request,
   baseURL: "/api"
 });

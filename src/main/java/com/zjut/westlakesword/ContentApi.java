@@ -221,7 +221,7 @@ public class ContentApi {
     );
     Api.check(
       "PENDING".equals(row.get("status")),
-      "该内容已处理，请刷新后查看审核结果"
+      "该内容已处理"
     );
     store.db.update("DELETE FROM likes WHERE post_id=?", id);
     store.db.update("DELETE FROM posts WHERE id=?", id);
@@ -416,7 +416,7 @@ public class ContentApi {
     );
     Api.check(
       "PENDING".equals(report.get("status")),
-      "该举报已处理，请刷新列表"
+      "该举报已处理"
     );
     if (decision.remove()) {
       String reason = Store.word(decision.reason(), 200, "删除理由");

@@ -1,0 +1,77 @@
+.root {
+  width: 100%;
+}
+
+/* 3D 画布容器：高度由调用方传入，WebGL 画布与标签层都铺满这里 */
+.canvasWrap {
+  position: relative;
+  width: 100%;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #f2f5f9;
+  border: 1px solid #e2e8f2;
+}
+
+/* 渲染器宿主：three 自行 setSize，这里只负责定位与手势穿透 */
+.canvasHost {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.emptyOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.6);
+  pointer-events: none;
+}
+
+.errorOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.86);
+}
+
+/* 图元名标签：CSS2D 元素由 three 定位，这里只给观感。
+   底色必须半透明：整层图元名叠在体块上，不透明底会直接把下方的模型盖住。 */
+.label3d {
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid rgba(226, 232, 242, 0.7);
+  background: rgba(255, 255, 255, 0.42);
+  color: #26314a;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.9);
+  pointer-events: none;
+}
+
+/* 楼层名标签：叠放时贴在每层角落，与图元名区分开 */
+.labelFloor {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(112, 85, 232, 0.12);
+  color: #4b3fb0;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 可点击的楼层名：点一下切到该层单层视角 */
+.labelFloorClick {
+  transition: background-color 0.15s, transform 0.15s;
+
+  &:hover {
+    background: rgba(112, 85, 232, 0.24);
+    transform: translateY(-1px);
+  }
+}

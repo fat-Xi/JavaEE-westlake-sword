@@ -130,8 +130,12 @@ function fromOrganizer(row: Live.LiveMessage) {
   <div :class="styles.layout">
     <section :class="styles.video" :aria-label="title">
       <div :class="styles.videoHeading">
-        <span :class="[styles.status, active ? styles.isLive : '']" role="status">
-          <span aria-hidden="true"></span>{{ active ? "直播中" : status || "未开播" }}
+        <span
+          v-if="active || status"
+          :class="[styles.status, active ? styles.isLive : '']"
+          role="status"
+        >
+          <span aria-hidden="true"></span>{{ active ? "直播中" : status }}
         </span>
         <slot name="tools" />
       </div>
@@ -139,7 +143,7 @@ function fromOrganizer(row: Live.LiveMessage) {
         <MediaPlayer v-if="src" :key="sessionId" :src="src" :title="title" live />
         <div v-else-if="placeholder || !$slots.default" :class="styles.placeholder">
           <i-mdi-monitor aria-hidden="true" />
-          <span>{{ placeholder || "等待直播画面" }}</span>
+          <span v-if="placeholder">{{ placeholder }}</span>
         </div>
         <slot />
       </div>
@@ -163,19 +167,23 @@ function fromOrganizer(row: Live.LiveMessage) {
         </div>
       </div>
       <p v-if="loadError" :class="styles.error" role="status">{{ loadError.message }}</p>
-      <div v-if="canSend && chatEnabled && sessionId" :class="styles.form">
+      <div v-if="canSend" :class="styles.form">
         <el-input
           v-model="draft"
           maxlength="120"
           placeholder="发送一条弹幕…"
           aria-label="弹幕内容"
+          :disabled="!chatEnabled || !sessionId"
           @keyup.enter="send"
         />
-        <el-button type="primary" :disabled="sending || !draft.trim()" @click="send()">
+        <el-button
+          type="primary"
+          :disabled="!chatEnabled || !sessionId || sending || !draft.trim()"
+          @click="send()"
+        >
           <i-mdi-send-outline aria-hidden="true" /> 发送
         </el-button>
       </div>
-      <p v-else-if="canSend" :class="styles.note">开播后可发送弹幕</p>
       <p v-if="sendError && chatEnabled" :class="styles.error" role="alert">{{ sendError }}</p>
     </section>
   </div>

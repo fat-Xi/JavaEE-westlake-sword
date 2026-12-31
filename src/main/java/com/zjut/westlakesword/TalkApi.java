@@ -41,7 +41,7 @@ public class TalkApi {
     else auth.approved(s, id);
     store.one("SELECT id FROM events WHERE id=? AND status='OPEN'", id);
     return store.db.queryForList(
-      "SELECT id,event_id,title,speaker,room,starts,ends,tags FROM talks WHERE event_id=? ORDER BY starts",
+      "SELECT id,event_id,title,speaker,room,starts,ends,tags,map_shape_id FROM talks WHERE event_id=? ORDER BY starts",
       id
     );
   }

@@ -1,0 +1,41 @@
+.root {
+  width: 100%;
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.title {
+  font-weight: 600;
+  color: #1f2430;
+  font-size: 14px;
+}
+
+.place {
+  color: #8892a6;
+  font-size: 12px;
+}
+
+/* 2D/3D 切换：靠右，与标题同一行，不额外占高度 */
+.mode {
+  margin-left: auto;
+  --el-segmented-bg-color: #f0f3fa;
+  --el-segmented-item-selected-bg-color: #ebe7ff;
+  --el-segmented-item-selected-color: #6952d9;
+  --el-segmented-item-hover-color: #6952d9;
+}
+
+.floors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+
+  :global(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}

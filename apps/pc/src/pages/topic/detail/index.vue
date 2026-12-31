@@ -87,10 +87,7 @@ const { mutate: setRelation, isPending: isRelating } = useMutation({
 });
 function relation(id: number, kind: string, enabled: boolean) {
   if (kind === "BLOCK") {
-    ElMessageBox.confirm(
-      "屏蔽后广场信息流不再显示该作者，可在我的记录中恢复。",
-      "屏蔽作者",
-    )
+    ElMessageBox.confirm("屏蔽后广场信息流不再显示该作者，可在我的记录中恢复。", "屏蔽作者")
       .then(() => setRelation({ id, kind, enabled }))
       .catch(() => {});
   } else {
@@ -132,13 +129,22 @@ const { mutate: submitReport, isPending: isReporting } = useMutation({
       reason: vars.reason,
       commentId: vars.commentId
     }),
-  onSuccess: () => ElMessage.success("举报已提交，等待管理员处理"),
+  onSuccess: () => ElMessage.success("举报已提交"),
   onError: (e: Error) => ElMessage.error(e.message),
 });
 async function report(id: number, commentId: number | null = null) {
   let reason = "";
   try {
-    reason = (await ElMessageBox.prompt("请说明举报原因（最多200字）", "举报")).value;
+    reason = (
+      await ElMessageBox.prompt("请说明举报原因", "举报", {
+        inputType: "textarea",
+        inputValidator: (v: string) => {
+          if (!v.trim()) return "请填写举报原因";
+          if (v.length > 200) return "最多200字";
+          return true;
+        },
+      })
+    ).value;
   } catch {
     return;
   }
@@ -235,7 +241,7 @@ onMounted(() => {
             <div>
               <strong>{{ detail.nick }}</strong>
               <span v-if="detail.author_role === 'EXHIBITOR'" :class="styles.badge">认证展商</span>
-              <br /><small>{{ detail.created ? dayjs(detail.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
+              <br v-if="detail.created" /><small v-if="detail.created">{{ dayjs(detail.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
             </div>
           </div>
           <div v-if="detail.user_id !== user.id" :class="styles.actions">
@@ -265,9 +271,8 @@ onMounted(() => {
             preview-teleported
           />
         </div>
-        <section v-if="detail.event_id" :class="styles.panel">
+        <section v-if="detail.event_id && detail.event_title" :class="styles.panel">
           <strong>关联会议：{{ detail.event_title }}</strong>
-          <p :class="styles.muted">会议服务仍受原报名审核限制。</p>
           <el-button @click="open(detail.event_id)">查看会议 →</el-button>
         </section>
         <div :class="styles.actions">
@@ -296,13 +301,12 @@ onMounted(() => {
           label-position="top"
           @submit.prevent
         >
-          <el-form-item :label="replyTo ? '回复评论#' + replyTo : '发表观点'" prop="body">
+          <el-form-item :label="replyTo ? '回复评论' : '发表观点'" prop="body">
             <el-input
               v-model="commentBody"
               type="textarea"
               :rows="3"
               maxlength="500"
-              placeholder="友善交流，尊重不同观点"
             />
           </el-form-item>
           <el-button type="primary" :disabled="isPostingComment" @click="sendComment">发布评论</el-button>
@@ -317,7 +321,7 @@ onMounted(() => {
             <div :class="styles.author">
               <el-avatar :class="styles.avatar" :size="38" :src="c.avatar || '/avatar.svg'" />
               <div>
-                <strong>{{ c.nick }}</strong><br /><small>{{ c.created ? dayjs(c.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
+                <strong>{{ c.nick }}</strong><br v-if="c.created" /><small v-if="c.created">{{ dayjs(c.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
               </div>
             </div>
             <small v-if="c.reply_to">回复 {{ c.reply_to }}</small>
@@ -329,7 +333,7 @@ onMounted(() => {
             </div>
           </article>
         </template>
-        <EmptyState v-else description="还没有评论，来分享你的观点" />
+        <EmptyState v-else description="暂无评论" />
         <div :class="styles.row">
           <el-button :disabled="commentPage === 1" @click="commentPage--">上一页</el-button>
           <small>第 {{ commentPage }} 页</small>
