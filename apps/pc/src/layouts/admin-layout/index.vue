@@ -55,6 +55,7 @@ const modules = [
   ["wall", "签名墙审批"],
   ["check", "发布签到"],
   ["live", "直播审查"],
+  ["venues", "场馆库"],
   ["forum", "广场管理"],
   ["logs", "日志管理"],
   ["ai-approvals", "AI 初审"],
@@ -63,8 +64,11 @@ const modules = [
 
 const page = computed(() => {
   const name = String(route.name || "").replace(/^admin-/, "");
-  // 广场管理独立页面（admin-topic/admin-topic-post）归属「广场管理」导航项。
-  return name.startsWith("topic") ? "forum" : name;
+  // 广场管理（admin-topic/admin-topic-post）归属「广场管理」，
+  // 馆内地图（admin-venues-map）归属「场馆库」——都是同域下的独立路由页。
+  if (name.startsWith("topic")) return "forum";
+  if (name.startsWith("venues")) return "venues";
+  return name;
 });
 
 function go(key: string) {

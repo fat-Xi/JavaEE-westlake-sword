@@ -5,4 +5,5 @@ export * as event from "./event";
 export * as exhibitor from "./exhibitor";
 export * as forum from "./forum";
 export * as live from "./live";
+export * as map from "./map";
 export * as user from "./user";

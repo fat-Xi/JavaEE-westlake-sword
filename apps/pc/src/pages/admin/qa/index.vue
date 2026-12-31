@@ -103,7 +103,7 @@ const { mutateAsync: reviewAsync } = useMutation({
   },
   onSuccess: async (_: void, vars: { item: AdminItemView; pass: boolean; reason: string }) => {
     await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
-    ElMessage.success(vars.pass ? "审核通过，已发送通知" : "已驳回并通知申请人");
+    ElMessage.success(vars.pass ? "审核通过" : "已驳回");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -111,7 +111,7 @@ const { mutateAsync: reviewAsync } = useMutation({
 async function reviewItem(id: string | number, pass: boolean, reason = ""): Promise<boolean> {
   const item = data.value.items.find((i) => i.id === id);
   if (!item) {
-    ElMessage.error("申请已改变，请刷新");
+    ElMessage.error("申请已不存在");
     return false;
   }
   try {
@@ -126,9 +126,8 @@ async function rejectItem(id: string | number): Promise<boolean> {
   let value: string;
   try {
     value = (
-      await ElMessageBox.prompt("原因将发送给申请人。", "驳回申请", {
+      await ElMessageBox.prompt("请输入驳回原因", "驳回申请", {
         inputType: "textarea",
-        inputPlaceholder: "请输入驳回原因",
         inputValidator: (v: string) => {
           if (!v.trim()) return "请填写驳回原因";
           if (v.length > 200) return "最多200字";
@@ -147,9 +146,16 @@ async function rejectItem(id: string | number): Promise<boolean> {
 const { mutate: manageQuestionMutation } = useMutation({
   mutationFn: (vars: { sourceId: number; action: "featured" | "closed"; enabled: boolean }) =>
     adminService.UpdateQuestionState(vars.sourceId, { [vars.action]: vars.enabled }),
-  onSuccess: async () => {
+  onSuccess: async (
+    _: void,
+    vars: { sourceId: number; action: "featured" | "closed"; enabled: boolean },
+  ) => {
     await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
-    ElMessage.success("提问状态已更新");
+    ElMessage.success(
+      vars.action === "featured"
+        ? vars.enabled ? "已设为精选" : "已取消精选"
+        : vars.enabled ? "已重新开放问题" : "已关闭问题",
+    );
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -166,13 +172,12 @@ const approvalLabel = useApprovalLabels();
   <div :class="styles.heading">
     <div>
       <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
-      <h1>{{ REVIEW_LABELS.qa[0] }}</h1>
-      <p :class="styles.muted">{{ REVIEW_LABELS.qa[1] }}</p>
+      <h1>{{ REVIEW_LABELS.qa }}</h1>
     </div>
   </div>
   <section :class="styles.panel">
     <template v-if="!reviewChoices.length">
-      <EmptyState description="暂无需要审批的会议" detail="新的申请将在对应会议下展示。" />
+      <EmptyState description="暂无需要审批的会议" />
     </template>
     <template v-else>
       <div :class="styles.toolbar">
@@ -190,7 +195,7 @@ const approvalLabel = useApprovalLabels();
         </div>
       </div>
 
-      <EmptyState v-if="!meetingId" description="请先选择需要审核的会议" />
+      <EmptyState v-if="!meetingId" description="尚未选择会议" />
 
       <template v-else>
         <div :class="styles.tabs">
@@ -222,7 +227,7 @@ const approvalLabel = useApprovalLabels();
           <article v-for="i in reviewRows" :key="i.id" :class="styles.item">
             <div :class="styles.row">
               <div>
-                <span :class="styles.avatar">{{ (i.author || "?").slice(0, 1) }}</span>
+                <span v-if="i.author" :class="styles.avatar">{{ i.author.slice(0, 1) }}</span>
                 <strong>{{ i.author }}</strong>
                 <el-tag round>
                   {{ i.role }}{{ i.role === "展商" ? "回答" : "提问" }}
@@ -230,16 +235,14 @@ const approvalLabel = useApprovalLabels();
               </div>
               <el-tag round :type="badgeClass(i.status)">{{ approvalLabel("question", i.id, i.status) }}</el-tag>
             </div>
-            <p v-if="i.talk" :class="styles.muted">
+            <p v-if="data.talks.find((t) => t.id === i.talk)?.title" :class="styles.muted">
               议程：{{ data.talks.find((t) => t.id === i.talk)?.title }}
             </p>
             <p v-if="i.question" :class="styles.note">原问题：{{ i.question }}</p>
             <h3>{{ i.body }}</h3>
 
             <template v-if="i.source === 'question'">
-              <p :class="styles.muted">
-                {{ i.votes || 0 }} 人赞同{{ i.featured ? " · 精选" : "" }}{{ i.closed ? " · 已关闭" : "" }}
-              </p>
+              <p :class="styles.muted">{{ i.votes || 0 }} 人赞同</p>
               <template v-if="i.status === '已通过'">
                 <p v-if="i.answer" :class="styles.note">主办方答复：{{ i.answer }}</p>
                 <div :class="styles.formActions">
@@ -256,7 +259,7 @@ const approvalLabel = useApprovalLabels();
                   {{ String.fromCharCode(65 + Number(n)) }} · {{ o }}
                 </div>
               </div>
-              <p :class="styles.muted">{{ dayjs(i.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(i.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
+              <p v-if="i.starts || i.ends" :class="styles.muted">{{ [i.starts ? dayjs(i.starts).format("YYYY/MM/DD HH:mm:ss") : "", i.ends ? dayjs(i.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ") }}</p>
             </template>
 
             <el-alert

@@ -1,0 +1,585 @@
+.root {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+
+/* 加载占位：LoadingContainer 根节点无高度，直接当空态用会塌成一条线 */
+.loadingBlock {
+  min-height: 220px;
+}
+
+/* 顶部：建筑/楼层选择与楼层动作 */
+.selector {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+
+  :global(.el-form-item) {
+    margin-bottom: 0;
+  }
+
+  :global(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+.selectorItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 160px;
+}
+
+.selectorLabel {
+  color: #6b7a92;
+  font-size: 12px;
+}
+
+/*
+ * 主体两行两列：工具条独占第一行，画布与属性面板同处第二行。
+ * 面板与画布同高，不能把工具条那一条的高度也吃进去——否则面板顶部会比视口高出一截，
+ * 视觉上像是面板"顶"进了工具条。.main 用 display:contents 让画布与工具条直接参与外层网格。
+ */
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 268px;
+  grid-template-rows: auto auto;
+  gap: 8px 12px;
+  align-items: stretch;
+  min-height: 0;
+}
+
+.main {
+  display: contents;
+}
+
+/* 工具条：靠分隔线与组内密排划区，不再用弹性占位把开关与右侧按钮推远 */
+.toolbar {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+
+  :global(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+/* 组内工具彼此紧邻，与外层分组靠 gap 拉开 */
+.toolGroup {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+
+  :global(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+/* 图标按钮：正方形点击区，图标居中，避免文字按钮带来的宽度抖动 */
+.iconButton {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  justify-content: center;
+
+  :global(.el-icon) {
+    margin: 0;
+  }
+
+  :global(svg) {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* 文字按钮：图标 + 文字并排，功能靠文字自解释，不再依赖悬浮提示 */
+.textButton {
+  height: 28px;
+  padding: 0 10px;
+
+  :global(svg) {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* 点位类型选择器：只在点位工具下出现，宽度收窄，不撑破工具条 */
+.toolSelect {
+  width: 104px;
+}
+
+.toolDivider {
+  width: 1px;
+  height: 18px;
+  margin: 0 2px;
+  background: #e2e8f2;
+}
+
+.toolActive {
+  border-color: #7055e8;
+  color: #7055e8;
+  background: rgba(112, 85, 232, 0.1);
+}
+
+.canvasWrap {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #f2f5f9;
+  border: 1px solid #e2e8f2;
+}
+
+/* LoadingContainer 根节点默认无高度，必须撑满容器，画布才有定位父级 */
+.canvasHost {
+  flex: 1;
+  min-height: 0;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.canvasPan {
+  cursor: grab;
+
+  &:active {
+    cursor: grabbing;
+  }
+}
+
+.canvasDraw {
+  cursor: crosshair;
+}
+
+/* 橡皮擦用自带图标的系统光标：热区落在图标左下角，指向的点才是被删的那个 */
+.canvasErase {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath fill='%23ffffff' stroke='%234a5a78' stroke-width='1.4' d='M15.14 3a2 2 0 0 1 1.41.59l3.86 3.86a2 2 0 0 1 0 2.83L10.5 21.19H5.31l-2.9-2.9a2 2 0 0 1 0-2.82L13.73 3.6A2 2 0 0 1 15.14 3z'/%3E%3C/svg%3E")
+      3 21,
+    pointer;
+}
+
+/*
+ * 网格改为 SVG 米制线：原先用 CSS background-size: 20px，20px 是屏幕像素，
+ * 缩放时网格不动、与米制图元脱钩。改用 SVG 后网格随 viewport 一起缩放。
+ * 线宽用 --grid-hairline（= 1/k）反算，保证屏幕上恒为 1px。
+ */
+.gridLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  shape-rendering: crispEdges;
+
+  line {
+    stroke-width: var(--grid-hairline, 1px);
+  }
+}
+
+.gridMinor line {
+  stroke: rgba(112, 85, 232, 0.12);
+}
+
+.gridMajor line {
+  stroke: rgba(112, 85, 232, 0.28);
+}
+
+/* 楼层边界：让画布范围可见，越界区域留白 */
+.canvasBoundary {
+  fill: none;
+  stroke: #9aa8bf;
+  stroke-width: calc(var(--grid-hairline, 1px) * 2);
+}
+
+/* 建筑轮廓参照层：楼体真实边界，虚线弱化，提示「画到这里就出楼了」 */
+.outlineLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.buildingOutline {
+  fill: none;
+  stroke: rgba(112, 85, 232, 0.6);
+  stroke-width: calc(var(--grid-hairline, 1px) * 2);
+  stroke-dasharray: calc(var(--grid-hairline, 1px) * 7) calc(var(--grid-hairline, 1px) * 5);
+}
+
+.viewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+/* 编辑覆盖层：选中描边、绘制预览、已落点标记，全部按米制坐标定位 */
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.selectedShape {
+  fill: rgba(112, 85, 232, 0.12);
+  stroke: #7055e8;
+  stroke-width: 0.4;
+}
+
+.previewShape {
+  fill: rgba(112, 85, 232, 0.12);
+  stroke: #7055e8;
+  stroke-width: 0.3;
+  stroke-dasharray: 1 0.6;
+}
+
+.previewLine {
+  fill: none;
+  stroke: #7055e8;
+  stroke-width: 0.3;
+  stroke-dasharray: 1 0.6;
+}
+
+.draftPoint {
+  fill: #7055e8;
+}
+
+.doorHint {
+  fill: none;
+  stroke: #2fa36b;
+  stroke-width: 0.5;
+  stroke-dasharray: 0.8 0.6;
+}
+
+.directedHint {
+  stroke: #e08a2f;
+  stroke-width: 0.5;
+  stroke-dasharray: 0.8 0.6;
+}
+
+.scale {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #5b6b86;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.scaleBar {
+  height: 3px;
+  border-left: 1px solid #5b6b86;
+  border-right: 1px solid #5b6b86;
+  border-bottom: 1px solid #5b6b86;
+}
+
+.hint {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 6;
+  padding: 4px 10px;
+  border-radius: 10px;
+  background: rgba(53, 64, 90, 0.82);
+  color: #fff;
+  font-size: 12px;
+  pointer-events: none;
+}
+
+/* 图元右键菜单：坐标来自 clientX/clientY，需换算到画布本地坐标系 */
+.contextMenu {
+  position: absolute;
+  z-index: 20;
+  min-width: 132px;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  border-radius: 10px;
+  border: 1px solid #e2e8f2;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(35, 46, 70, 0.16);
+}
+
+.contextTitle {
+  padding: 6px 10px 8px;
+  color: #8b98ad;
+  font-size: 12px;
+  border-bottom: 1px solid #f0f3f8;
+  white-space: nowrap;
+}
+
+.contextItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  color: #2c3a52;
+  font-size: 13px;
+  cursor: pointer;
+
+  :global(svg) {
+    width: 15px;
+    height: 15px;
+    flex: none;
+  }
+
+  &:hover {
+    background: #f2f6fd;
+  }
+}
+
+.contextDanger {
+  color: #d1493f;
+
+  &:hover {
+    background: #fdf2f1;
+  }
+}
+
+/* 禁用项：约束由菜单自身表达，点了不该有反应，视觉上也要看得出此刻不可用 */
+.contextDisabled {
+  color: #b9c2d2;
+  cursor: not-allowed;
+
+  &:hover {
+    background: transparent;
+  }
+}
+
+/* 右侧属性面板 */
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f2;
+  background: #fff;
+  min-height: 0;
+  overflow: auto;
+}
+
+.panelHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.panelTitle {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1f2430;
+}
+
+.panelKind {
+  color: #8892a6;
+  font-size: 12px;
+}
+
+.panelEmpty {
+  color: #8892a6;
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.panelForm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+
+  :global(.el-form-item) {
+    margin-bottom: 0;
+  }
+}
+
+.occupiedNote {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 1px solid #ffd8c2;
+  border-radius: 6px;
+  background: #fff6f0;
+  color: #d9601a;
+  font-size: 12px;
+  line-height: 1.6;
+
+  p {
+    margin: 0;
+  }
+}
+
+.occupiedTitle {
+  font-weight: 600;
+}
+
+.occupiedHint {
+  color: #a8663c;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fieldLabel {
+  color: #6b7a92;
+  font-size: 12px;
+}
+
+.angleRow {
+  display: flex;
+  gap: 4px;
+
+  :global(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+.panelActions {
+  display: flex;
+  gap: 8px;
+
+  :global(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+.panelMeta {
+  color: #8892a6;
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+/* 建筑/楼层侧栏 */
+.sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sidebarHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sidebarTitle {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f2430;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.listItem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid #e8edf6;
+  background: #fafbfe;
+  cursor: pointer;
+
+  &:hover {
+    border-color: #c9d4ea;
+  }
+}
+
+.listItemActive {
+  border-color: #7055e8;
+  background: rgba(112, 85, 232, 0.08);
+}
+
+.listName {
+  color: #35405a;
+  font-size: 13px;
+}
+
+.listMeta {
+  color: #8892a6;
+  font-size: 12px;
+}
+
+.statusTag {
+  font-size: 11px;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+
+.DRAFT {
+  color: #6b7280;
+  background: #eef1f7;
+  border-color: #dfe5ef;
+}
+
+.PUBLISHED {
+  color: #2f8f5b;
+  background: #e9f7ee;
+  border-color: #cbe9d7;
+}
+
+.DISABLED {
+  color: #b26a12;
+  background: #fdf0e1;
+  border-color: #f4ddc0;
+}
+
+.floorBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  :global(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+.formError {
+  margin: 0;
+  color: #e04f4f;
+  font-size: 12px;
+}
+
+/* 输入被禁用时必须写清原因：只有灰掉的框、没有一句话，用户会以为是 bug。 */
+.formHint {
+  margin: 0;
+  color: #8892a6;
+  font-size: 12px;
+  line-height: 1.7;
+}

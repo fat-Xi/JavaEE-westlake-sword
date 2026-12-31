@@ -158,7 +158,7 @@ public class LiveStudio {
     if (!holdsLease(talk, lease)) {
       throw new ResponseStatusException(
         HttpStatus.CONFLICT,
-        "直播连接已变更，请重新开播"
+        "直播连接已变更"
       );
     }
     if (Store.num(talk, "enabled") == 0) {

@@ -290,3 +290,87 @@ CREATE TABLE IF NOT EXISTS ai_approval_details (
  FOREIGN KEY(record_id) REFERENCES ai_approval_records(id) ON DELETE CASCADE
 );
 DELETE FROM ai_approval_records WHERE target_type='simulation';
+
+-- 会场级场馆库：平台级共享，不绑定单一会议，可被多场会议引用。
+CREATE TABLE IF NOT EXISTS map_venues (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,
+ name VARCHAR(120) NOT NULL,
+ address VARCHAR(200) NOT NULL DEFAULT '',
+ city VARCHAR(60) NOT NULL DEFAULT '',
+ poi_id VARCHAR(64) NOT NULL DEFAULT '',
+ lng DECIMAL(10,6) NOT NULL,
+ lat DECIMAL(10,6) NOT NULL,
+ status VARCHAR(20) NOT NULL DEFAULT 'DRAFT',
+ note VARCHAR(500) NOT NULL DEFAULT '',
+ created DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ KEY map_venue_status(status),
+ KEY map_venue_city(city)
+);
+
+-- 馆内建筑：POI 点是高德已标注的定位锚点，外墙轮廓是 GCJ-02 多边形，用于卫星底图描点与范围高亮。
+CREATE TABLE IF NOT EXISTS map_buildings (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,
+ venue_id BIGINT NOT NULL,
+ name VARCHAR(60) NOT NULL,
+ footprint LONGTEXT NOT NULL,
+ poi_lng DECIMAL(10,6) NOT NULL DEFAULT 0,
+ poi_lat DECIMAL(10,6) NOT NULL DEFAULT 0,
+ poi_name VARCHAR(120) NOT NULL DEFAULT '',
+ status VARCHAR(20) NOT NULL DEFAULT 'DRAFT',
+ sort INT NOT NULL DEFAULT 0,
+ created DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ KEY map_building_venue(venue_id, sort),
+ FOREIGN KEY(venue_id) REFERENCES map_venues(id) ON DELETE CASCADE
+);
+
+-- 楼层：物理尺寸决定米制画布；底图为可选参照，存原始字节而非 base64。
+CREATE TABLE IF NOT EXISTS map_floors (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,
+ building_id BIGINT NOT NULL,
+ name VARCHAR(30) NOT NULL,
+ level INT NOT NULL DEFAULT 0,
+ width_meters DECIMAL(10,2) NOT NULL,
+ depth_meters DECIMAL(10,2) NOT NULL,
+ height_meters DECIMAL(6,2) NOT NULL DEFAULT 4.00,
+ image LONGBLOB NULL,
+ image_type VARCHAR(30) NOT NULL DEFAULT '',
+ status VARCHAR(20) NOT NULL DEFAULT 'DRAFT',
+ created DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ KEY map_floor_building(building_id, level),
+ FOREIGN KEY(building_id) REFERENCES map_buildings(id) ON DELETE CASCADE
+);
+
+-- 图元：几何一律结构化 JSON（百分比坐标），文字与图标不进入几何数据。
+CREATE TABLE IF NOT EXISTS map_shapes (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,
+ floor_id BIGINT NOT NULL,
+ kind VARCHAR(20) NOT NULL,
+ name VARCHAR(80) NOT NULL DEFAULT '',
+ geometry LONGTEXT NOT NULL,
+ availability VARCHAR(20) NOT NULL DEFAULT 'AVAILABLE',
+ note VARCHAR(500) NOT NULL DEFAULT '',
+ sort INT NOT NULL DEFAULT 0,
+ created DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ updated DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+ KEY map_shape_floor(floor_id, kind),
+ FOREIGN KEY(floor_id) REFERENCES map_floors(id) ON DELETE CASCADE
+);
+
+-- 展位占用：展位 × 会议 × 时段的派生关系，不建 meeting_id 外键以保留历史。
+CREATE TABLE IF NOT EXISTS map_occupancies (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,
+ shape_id BIGINT NOT NULL,
+ meeting_id BIGINT NOT NULL,
+ event_id BIGINT NULL,
+ starts DATETIME NOT NULL,
+ ends DATETIME NOT NULL,
+ status VARCHAR(20) NOT NULL DEFAULT 'EFFECTIVE',
+ created DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ KEY map_occupancy_shape(shape_id, starts, ends),
+ KEY map_occupancy_meeting(meeting_id),
+ KEY map_occupancy_event(event_id),
+ FOREIGN KEY(shape_id) REFERENCES map_shapes(id) ON DELETE CASCADE
+);

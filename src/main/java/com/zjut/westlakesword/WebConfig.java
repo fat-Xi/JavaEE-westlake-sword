@@ -66,7 +66,9 @@ public class WebConfig implements WebMvcConfigurer {
                     (uri.equals("/api/events") ||
                       uri.startsWith("/api/meetings") ||
                       uri.equals("/api/checkins") ||
-                      uri.startsWith("/api/attendance"))) ||
+                      uri.startsWith("/api/attendance") ||
+                      uri.startsWith("/api/map/") ||
+                      uri.equals("/api/geo/config"))) ||
                   ("POST".equals(req.getMethod()) &&
                     (uri.equals("/api/checkin") ||
                       uri.equals("/api/attendance/scan")));
@@ -83,6 +85,8 @@ public class WebConfig implements WebMvcConfigurer {
                   uri.matches("/api/talks/[0-9]+/(live/(status|publish|messages|records(?:/[0-9]+/messages)?|[a-zA-Z0-9.-]+\\.(m3u8|ts))|replay)") ||
                   (read &&
                     (uri.equals("/api/events") ||
+                      uri.startsWith("/api/map/") ||
+                      uri.equals("/api/geo/config") ||
                       uri.equals("/api/posts/mine"))) ||
                   ("POST".equals(req.getMethod()) &&
                     uri.equals("/api/posts")) ||

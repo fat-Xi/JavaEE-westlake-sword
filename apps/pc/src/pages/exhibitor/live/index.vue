@@ -77,17 +77,15 @@ const {
   refresh,
 } = useLiveBroadcast(talkId, preview);
 
-/** 开播提示：按画面来源说明浏览器会请求哪些权限。 */
-const sourceTip = computed(() => {
-  if (sourceMode.value === "camera") return "开播时浏览器会请求摄像头权限，麦克风可单独开关。";
-  if (sourceMode.value === "both") return "先选择要共享的画面，再允许摄像头；开播后可调整小窗大小与位置。";
-  return "开播后可选择共享屏幕、窗口或标签页，并可在共享窗口选择是否分享系统声音。";
-});
-
 const schedule = computed(() => {
   const t = talk.value;
   if (!t) return "";
-  return `${dayjs(t.starts).format("YYYY/MM/DD HH:mm")} — ${dayjs(t.ends).format("HH:mm")}`;
+  return [
+    t.starts ? dayjs(t.starts).format("YYYY/MM/DD HH:mm") : "",
+    t.ends ? dayjs(t.ends).format("HH:mm") : "",
+  ]
+    .filter(Boolean)
+    .join(" — ");
 });
 
 const canStart = computed(
@@ -100,7 +98,7 @@ const chatEnabled = computed(() => Boolean(room.value?.liveSessionId));
 const { mutate: uploadReplay, isPending: uploading } = useMutation({
   mutationFn: (file: File) => liveService.UploadReplay(talkId.value, file),
   onSuccess: async () => {
-    ElMessage.success("回放已上传，议程结束后参会者可以观看。");
+    ElMessage.success("回放已上传");
     await refresh();
   },
   onError: (e: Error) => ElMessage.error(e.message),
@@ -122,7 +120,7 @@ async function requestStop() {
   const starting = phase.value === "starting";
   try {
     await ElMessageBox.confirm(
-      starting ? "取消后本次开播不会生效。" : "结束后观众将收到提醒，本场弹幕与时长会保存到直播记录。",
+      starting ? "本次开播将中止。" : "本场直播将结束。",
       starting ? "取消开播？" : "结束本场直播？",
       {
         confirmButtonText: starting ? "取消开播" : "结束直播",
@@ -167,10 +165,10 @@ async function onReplayChange(uploadFile: UploadFile) {
     <div :class="styles.heading">
       <div>
         <span :class="styles.eyebrow">EXHIBITOR · LIVE STUDIO</span>
-        <h1>{{ talk?.title || "议程直播工作台" }}</h1>
-        <p :class="styles.muted">
-          <template v-if="talk">{{ meeting?.title }} · {{ talk.room }} · {{ schedule }}</template>
-          <template v-else>从会议详情的「直播和回放」选择议程进入直播工作台。</template>
+        <h1 v-if="talk">{{ talk.title }}</h1>
+        <h1 v-else>议程直播工作台</h1>
+        <p v-if="talk" :class="styles.muted">
+          {{ [meeting?.title, talk.room, schedule].filter(Boolean).join(" · ") }}
         </p>
       </div>
       <el-button @click="backToDetail()">返回会议详情</el-button>
@@ -181,7 +179,6 @@ async function onReplayChange(uploadFile: UploadFile) {
       <EmptyState
         v-if="!talk"
         description="未找到这场议程"
-        detail="请从会议详情的「直播和回放」进入直播工作台"
       >
         <template #extra>
           <el-button type="primary" @click="router.push({ name: 'exhibit-home' })">返回会议列表</el-button>
@@ -241,7 +238,6 @@ async function onReplayChange(uploadFile: UploadFile) {
           </div>
         </section>
 
-        <p v-if="phase === 'idle' && !room?.publishing" :class="styles.tip">{{ sourceTip }}</p>
         <p v-if="cameraMessage" :class="styles.tip" role="status">{{ cameraMessage }}</p>
         <p v-if="error" :class="styles.error" role="alert">{{ error }}</p>
         <p v-if="microphoneMessage" :class="styles.error" role="status">{{ microphoneMessage }}</p>
@@ -255,7 +251,7 @@ async function onReplayChange(uploadFile: UploadFile) {
           :can-send="true"
           :chat-enabled="chatEnabled"
           :status="statusText"
-          :placeholder="localPreview ? '' : '等待举办方直播画面'"
+          :placeholder="localPreview ? '' : '等待直播画面'"
         >
           <template v-if="phase === 'live' && cameraAvailable" #tools>
             <div :class="styles.cameraTools">
@@ -288,7 +284,7 @@ async function onReplayChange(uploadFile: UploadFile) {
           <div :class="styles.panelHeading">
             <div>
               <h2>议程回放</h2>
-              <p :class="styles.muted">上传本地 MP4 / WebM（20MB 以内），议程结束后参会者即可观看。</p>
+              <p :class="styles.muted">MP4 / WebM，20MB 以内</p>
             </div>
             <el-upload
               :auto-upload="false"
@@ -307,7 +303,6 @@ async function onReplayChange(uploadFile: UploadFile) {
           <EmptyState
             v-else
             description="尚未上传回放"
-            :detail="room?.hasReplay ? '已有回放，议程结束后可在会议详情观看' : '上传后议程结束即可在会议详情中观看'"
           />
         </section>
       </template>

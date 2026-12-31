@@ -65,7 +65,7 @@ const { mutate: askExhibitorAi, isPending: isAiPending } = useMutation({
   onError: (err: Error) => {
     if (disposed) return;
     const r = aiHistory.value[aiHistory.value.length - 1];
-    if (r) r.shown = "抱歉，暂时无法回答，请稍后重试。";
+    if (r) r.shown = "暂时无法回答。";
     ElMessage.error(err.message);
     aiQuestion.value = "";
   },

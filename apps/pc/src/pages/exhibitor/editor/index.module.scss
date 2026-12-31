@@ -256,7 +256,6 @@
 
 .gap {
   color: #c98a2e;
-  margin-left: 10px;
 }
 
 .footerActions {
@@ -280,6 +279,13 @@
 
 .flash {
   animation: flash 0.6s 3;
+}
+
+.materialImage {
+  width: 88px;
+  height: 66px;
+  border-radius: 10px;
+  margin-top: 10px;
 }
 
 .errorNote {

@@ -57,7 +57,7 @@ public class Auth {
           .one("SELECT status FROM users WHERE id=?", id(session))
           .get("status")
       )
-    ) denied("身份资料尚未审核通过，请前往个人主页查看");
+    ) denied("身份资料尚未审核通过");
   }
 
   public void member(HttpSession session) {

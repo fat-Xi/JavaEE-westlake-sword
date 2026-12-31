@@ -42,7 +42,7 @@ const { mutate: registerUser, isPending: isRegistering } = useMutation({
   mutationFn: () => authService.Register(form.value),
   onSuccess: () => {
     mode.value = "login";
-    ElMessage.success("注册成功，请登录个人主页等待管理员审核身份。");
+    ElMessage.success("注册成功");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });

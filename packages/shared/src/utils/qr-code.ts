@@ -25,7 +25,7 @@ export const humanizeScannerErr = (err: Error) => {
     case "NotFoundError":
     case "DevicesNotFoundError":
     case "OverconstrainedError":
-      humanizedMsg = "连接摄像头失败，请刷新重试";
+      humanizedMsg = "连接摄像头失败";
       break;
     case "NotReadableError":
       humanizedMsg = "无法播放摄像头画面";

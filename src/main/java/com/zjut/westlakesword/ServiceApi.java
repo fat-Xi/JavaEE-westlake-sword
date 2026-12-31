@@ -250,7 +250,7 @@ public class ServiceApi {
       "name",
       u.get("name"),
       "message",
-      "已签到，请勿重复核销",
+      "已签到",
       "duplicate",
       true
     );

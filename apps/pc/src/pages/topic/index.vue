@@ -238,7 +238,7 @@ const { mutate: withdrawPost, isPending: isWithdrawing } = useMutation({
   mutationFn: (id: number) => forumService.WithdrawPost(id),
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.FEED] });
-    ElMessage.success("已撤回，可修改后重新提交");
+    ElMessage.success("已撤回");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -336,9 +336,6 @@ onMounted(() => {
               </el-button>
             </div>
           </div>
-          <small v-if="sort === 'recommend'"
-            >根据兴趣标签与已读话题排序；没有记录时按最新发布展示。</small
-          >
         </section>
 
         <article v-for="p in feed.rows" :key="p.id" :class="styles.post">
@@ -348,7 +345,7 @@ onMounted(() => {
               <div>
                 <strong>{{ p.nick }}</strong>
                 <span v-if="p.author_role === 'EXHIBITOR'" :class="styles.badge">认证展商</span>
-                <br /><small>{{ p.created ? dayjs(p.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
+                <br v-if="p.created" /><small v-if="p.created">{{ dayjs(p.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
               </div>
             </div>
             <div>
@@ -363,7 +360,7 @@ onMounted(() => {
           </div>
           <h2>{{ p.title }}</h2>
           <p :class="styles.snippet">{{ p.body }}</p>
-          <p v-if="p.event_id">
+          <p v-if="p.event_id && p.event_title">
             <span :class="styles.badge">关联会议</span>
             <el-button :class="styles.text" @click="open(p.event_id)">{{ p.event_title }}</el-button>
           </p>
@@ -400,7 +397,7 @@ onMounted(() => {
 
         <EmptyState
           v-if="!feed.rows.length"
-          description="暂无匹配内容，试试其他话题或关键词"
+          description="暂无匹配内容"
         />
 
         <div :class="styles.row">
@@ -423,7 +420,7 @@ onMounted(() => {
               <br /><small>{{ t.posts }} 帖子 · {{ t.likes }} 点赞 · {{ t.comments }} 评论</small>
             </p>
           </template>
-          <p v-else :class="styles.muted">暂无热门话题，欢迎分享第一条内容。</p>
+          <p v-else :class="styles.muted">暂无热门话题</p>
         </section>
       </aside>
     </div>
@@ -433,7 +430,6 @@ onMounted(() => {
       :title="editing?.id ? '修改帖子' : '发布帖子'"
       width="min(760px, 95vw)"
     >
-      <p :class="styles.muted">请勿发布未获授权的会议资料；内容将由管理员审核。</p>
       <el-form
         ref="postFormRef"
         :model="editing"
@@ -458,13 +454,13 @@ onMounted(() => {
             <el-option v-for="t in topics" :key="t.id" :value="t.id" :label="t.name" />
           </el-select>
         </el-form-item>
-        <el-form-item label="关联会议（可选）">
+        <el-form-item label="关联会议">
           <el-select v-model="editing.eventId" placeholder="不关联会议">
             <el-option value="" label="不关联会议" />
             <el-option v-for="e in events" :key="e.id" :value="e.id" :label="e.title" />
           </el-select>
         </el-form-item>
-        <el-form-item label="配图（最多6张，每张5MB以内）">
+        <el-form-item label="配图">
           <el-upload
             :auto-upload="false"
             :show-file-list="false"
@@ -473,6 +469,9 @@ onMounted(() => {
             :on-change="onImagesChange"
           >
             <el-button>选择图片</el-button>
+            <template #tip>
+              <div>最多 6 张，每张不超过 5MB</div>
+            </template>
           </el-upload>
         </el-form-item>
         <div :class="[styles.images, styles.formImages]">

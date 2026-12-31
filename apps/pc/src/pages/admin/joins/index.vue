@@ -35,9 +35,9 @@ onMounted(() => {
 const { mutate: joinReviewMutation } = useMutation({
   mutationFn: (vars: { id: number; pass: boolean; reason: string }) =>
     adminService.ReviewJoin(vars.id, { pass: vars.pass, reason: vars.reason }),
-  onSuccess: async () => {
+  onSuccess: async (_: void, vars: { id: number; pass: boolean; reason: string }) => {
     await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
-    ElMessage.success("报名审核完成");
+    ElMessage.success(vars.pass ? "审核通过" : "已驳回");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -59,6 +59,9 @@ const joinRows = computed(() =>
   data.value.joins.filter((j) => tab.value === "全部" || state(j.status) === tab.value),
 );
 const approvalLabel = useApprovalLabels();
+/** 报名所属会议名称；会议已不在列表中时返回空串，由模板隐藏该行。 */
+const eventTitle = (id: number) =>
+  data.value.events.find((e) => e.id === id)?.title ?? "";
 </script>
 
 <template>
@@ -66,7 +69,6 @@ const approvalLabel = useApprovalLabels();
     <div>
       <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
       <h1>参会报名，有序处理。</h1>
-      <p :class="styles.muted">审核用户的参会申请，通过或驳回后会发送消息通知。</p>
     </div>
   </div>
   <section :class="styles.panel">
@@ -79,8 +81,8 @@ const approvalLabel = useApprovalLabels();
       <div>
         <strong>{{ j.name }}</strong>
         <el-tag round :type="badgeClass(state(j.status))">{{ approvalLabel("join", j.id, state(j.status)) }}</el-tag>
-        <p>{{ data.events.find((e) => e.id === j.event_id)?.title || "会议已移除" }}</p>
-        <small>申请时间：{{ dayjs(j.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+        <p v-if="eventTitle(j.event_id)">{{ eventTitle(j.event_id) }}</p>
+        <small v-if="j.created">申请时间：{{ dayjs(j.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
         <el-alert v-if="j.reason" type="warning" :title="j.reason" />
       </div>
       <div v-if="j.status === 'PENDING'" :class="styles.actions">

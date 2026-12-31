@@ -112,23 +112,28 @@ function deleteComment(id: number) {
 
 const password = ref({ oldPassword: "", password: "" });
 const { mutate: saveProfile, isPending: isSaving } = useMutation({
-  mutationFn: (p: Auth.Profile) => authService.UpdateProfile(p),
-  onSuccess: async () => {
+  mutationFn: ({ p }: { p: Auth.Profile; resubmit: boolean }) =>
+    authService.UpdateProfile(p),
+  onSuccess: async (_, { resubmit }) => {
     await refresh();
     queryClient.invalidateQueries({ queryKey: [AUTH_QUERY_KEY.PROFILE] });
-    ElMessage.success("个人资料已保存");
+    ElMessage.success(resubmit ? "已保存并重新提交审核" : "个人资料已保存");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
 function save() {
-  if (profile.value) saveProfile(profile.value);
+  if (profile.value)
+    saveProfile({
+      p: profile.value,
+      resubmit: user.value?.status === "REJECTED",
+    });
 }
 
 const { mutate: changePassword, isPending: isChangingPassword } = useMutation({
   mutationFn: () => authService.ChangePassword(password.value),
   onSuccess: () => {
     window.dispatchEvent(new Event("session-ended"));
-    ElMessage.success("密码已修改，请重新登录");
+    ElMessage.success("密码已修改，已退出登录");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -159,12 +164,12 @@ async function refreshRecords() {
       <el-alert
         v-if="user.status === 'PENDING'"
         type="info"
-        title="账号已注册，身份资料正在等待管理员审核。审核通过前仅能查看和完善个人资料，暂不能发布会议或进入会议服务。"
+        title="账号正在等待身份审核。"
       />
       <el-alert
         v-else-if="user.status === 'REJECTED'"
         type="warning"
-        :title="`身份审核未通过：${user.reason || '请补充资料'}。修改个人资料并保存后可重新提交审核。`"
+        :title="user.reason ? `身份审核未通过：${user.reason}` : '身份审核未通过'"
       />
       <el-button @click="refreshProfileAndAll">刷新资料与审核状态</el-button>
 
@@ -220,16 +225,14 @@ async function refreshRecords() {
         </LoadingContainer>
 
         <template v-if="tab === 'profile'">
-          <p>
-            账号：{{ user.name }} · 身份：{{ roles[user.role] }}。账号不可修改，身份及审核状态由管理员维护。
-          </p>
+          <p>{{ [user.name ? `账号：${user.name}` : "", roles[user.role] ? `身份：${roles[user.role]}` : ""].filter(Boolean).join(" · ") }}</p>
           <el-form label-position="top" @submit.prevent>
             <ProfileFields :model="profile" /><el-button
               type="primary"
               :disabled="isSaving"
               @click="save"
             >
-              保存个人信息
+              {{ user.status === "REJECTED" ? "保存并重新提交审核" : "保存个人信息" }}
             </el-button>
           </el-form>
           <div :class="styles.sectionBlock">
@@ -266,7 +269,7 @@ async function refreshRecords() {
           <ErrorState :error="notesError" @btn-click="refetchNotes()">
           <div v-for="note in notes" :key="note.id" :class="styles.row">
             <span>{{ note.seen ? "已读" : "未读" }} · {{ note.body }}</span
-            ><small>{{ note.created ? dayjs(note.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
+            ><small v-if="note.created">{{ dayjs(note.created).format("YYYY-MM-DD HH:mm") }}</small>
           </div>
           <EmptyState v-if="!notes.length" description="暂无消息" />
           </ErrorState>
@@ -291,13 +294,13 @@ async function refreshRecords() {
                 <div>
                   <strong>{{ c.author_nick }}</strong
                   ><span v-if="c.author_role === 'EXHIBITOR'" :class="styles.recordRole">展商</span
-                  ><small>原帖发布者 · 热点广场</small>
+                  >
                 </div>
               </div>
               <h3>{{ c.title }}</h3>
               <span :class="[styles.reviewLabel, styles.approved]">{{ states.APPROVED }}</span>
-              <p :class="styles.pre">{{ c.body }}</p>
-              <small>{{ c.created ? dayjs(c.created).format("YYYY/MM/DD HH:mm") : "-" }}</small>
+              <p v-if="c.body" :class="styles.pre">{{ c.body }}</p>
+              <small v-if="c.created">{{ dayjs(c.created).format("YYYY/MM/DD HH:mm") }}</small>
             </div>
             <div :class="styles.actions">
               <el-button @click="showForum(c.post_id, c.id)">查看原文</el-button>

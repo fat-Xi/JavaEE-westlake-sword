@@ -40,6 +40,27 @@ const meetingRows = computed(() =>
 
 const currentMeeting = computed(() => data.value.meetings.find((m) => m.id === detailId.value));
 
+/** 会议亮点：草稿默认带三条空亮点，只渲染真正填了内容的，空白卡片不占版面。 */
+const meetingFeatures = computed(() =>
+  (currentMeeting.value?.features || []).filter((f) => f.title || f.body),
+);
+
+const detailRows = computed<[string, string][]>(() => {
+  const m = currentMeeting.value;
+  if (!m) return [];
+  const rows: [string, string][] = [
+    ["会议标题", m.title],
+    ["展商", m.owner],
+    ["会议类型", m.type],
+    ["封面标题", m.coverTitle],
+    ["地点", m.place ?? ""],
+    ["开始时间", m.starts ? dayjs(m.starts).format("YYYY/MM/DD HH:mm:ss") : ""],
+    ["结束时间", m.ends ? dayjs(m.ends).format("YYYY/MM/DD HH:mm:ss") : ""],
+    ["预计人数", m.capacity ? `${m.capacity} 人` : ""],
+  ];
+  return rows.filter(([, v]) => String(v).trim() !== "");
+});
+
 function openMeetingDetail(id: string | number) {
   detailId.value = id;
   detailTab.value = 0;
@@ -50,7 +71,7 @@ const { mutateAsync: reviewAsync } = useMutation({
     adminService.ReviewMeeting(vars.requestId, { pass: vars.pass, reason: vars.reason }),
   onSuccess: async (_: void, vars: { requestId: number; pass: boolean; reason: string }) => {
     await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
-    ElMessage.success(vars.pass ? "审核通过，已发送通知" : "已驳回并通知申请人");
+    ElMessage.success(vars.pass ? "审核通过" : "已驳回");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -58,7 +79,7 @@ const { mutateAsync: reviewAsync } = useMutation({
 async function reviewMeeting(id: string | number, pass: boolean, reason = "") {
   const m = data.value.meetings.find((m) => m.id === id);
   if (!m) {
-    ElMessage.error("会议申请已改变，请刷新");
+    ElMessage.error("会议申请已不存在");
     return;
   }
   try {
@@ -73,9 +94,8 @@ async function rejectMeeting(id: string | number) {
   let value: string;
   try {
     value = (
-      await ElMessageBox.prompt("原因将发送给申请人。", "驳回申请", {
+      await ElMessageBox.prompt("请输入驳回原因", "驳回申请", {
         inputType: "textarea",
-        inputPlaceholder: "请输入驳回原因",
         inputValidator: (v: string) => {
           if (!v.trim()) return "请填写驳回原因";
           if (v.length > 200) return "最多200字";
@@ -106,7 +126,7 @@ const approvalLabel = useApprovalLabels();
       <div>
         <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
         <h1>{{ currentMeeting.title }}</h1>
-        <p :class="styles.muted">{{ currentMeeting.owner }} 提交 · 全部资料随会议一起审核</p>
+        <p v-if="currentMeeting.owner" :class="styles.muted">{{ currentMeeting.owner }} 提交</p>
       </div>
       <el-tag round :type="badgeClass(currentMeeting.status)">{{ approvalLabel("meeting", currentMeeting.requestId, currentMeeting.status) }}</el-tag>
     </div>
@@ -132,16 +152,7 @@ const approvalLabel = useApprovalLabels();
         />
         <el-descriptions :column="1" :class="styles.infoDesc">
           <el-descriptions-item
-            v-for="[k, v] in [
-              ['会议标题', currentMeeting.title],
-              ['展商', currentMeeting.owner],
-              ['会议类型', currentMeeting.meetingType || '自动识别'],
-              ['封面标题', currentMeeting.coverTitle],
-              ['地点', currentMeeting.place],
-              ['开始时间', dayjs(currentMeeting.starts).format('YYYY/MM/DD HH:mm:ss')],
-              ['结束时间', dayjs(currentMeeting.ends).format('YYYY/MM/DD HH:mm:ss')],
-              ['预计人数', currentMeeting.capacity + ' 人'],
-            ]"
+            v-for="[k, v] in detailRows"
             :key="k"
             :label="k"
           >{{ v }}</el-descriptions-item>
@@ -157,26 +168,38 @@ const approvalLabel = useApprovalLabels();
             />
           </div>
         </template>
+        <h3 v-if="currentMeeting.booths?.length">展位占用 · {{ currentMeeting.booths.length }} 个</h3>
+        <div v-for="b in currentMeeting.booths" :key="b.shapeId + b.starts" :class="[styles.booth, b.conflicts.length ? styles.conflict : '']">
+          <div :class="styles.boothHead">
+            <strong>{{ b.name }}</strong>
+            <el-tag v-if="b.conflicts.length" round type="warning">时段冲突</el-tag>
+            <el-tag v-else round type="success">无冲突</el-tag>
+          </div>
+          <p v-if="b.starts || b.ends" :class="styles.boothTime">{{ [b.starts ? dayjs(b.starts).format("YYYY/MM/DD HH:mm") : "", b.ends ? dayjs(b.ends).format("HH:mm") : ""].filter(Boolean).join(" — ") }}</p>
+          <p v-for="(c, i) in b.conflicts" :key="i" :class="styles.boothConflict">
+            与「{{ c.title }}」{{ [c.starts ? dayjs(c.starts).format("MM/DD HH:mm") : "", c.ends ? dayjs(c.ends).format("HH:mm") : ""].filter(Boolean).join(" — ") }} 重叠
+          </p>
+        </div>
       </template>
 
       <template v-else-if="detailTab === 1">
         <h2>会议介绍</h2>
-        <p :class="styles.pre">{{ currentMeeting.body }}</p>
-        <div :class="styles.grid">
-          <el-card v-for="(f, i) in currentMeeting.features || []" :key="i" :class="styles.feature" shadow="never">
-            <h3>{{ f.title }}</h3>
-            <p>{{ f.body }}</p>
+        <p v-if="currentMeeting.body" :class="styles.pre">{{ currentMeeting.body }}</p>
+        <div v-if="meetingFeatures.length" :class="styles.grid">
+          <el-card v-for="(f, i) in meetingFeatures" :key="i" :class="styles.feature" shadow="never">
+            <h3 v-if="f.title">{{ f.title }}</h3>
+            <p v-if="f.body">{{ f.body }}</p>
           </el-card>
         </div>
       </template>
 
       <template v-else-if="detailTab === 2">
         <div v-for="(t, i) in currentMeeting.talks || []" :key="i" :class="styles.agenda">
-          <b>{{ dayjs(t.starts).format("HH:mm") }}<br /><small>— {{ dayjs(t.ends).format("HH:mm") }}</small></b>
+          <b v-if="t.starts || t.ends">{{ [t.starts ? dayjs(t.starts).format("HH:mm") : "", t.ends ? "— " + dayjs(t.ends).format("HH:mm") : ""].filter(Boolean).join(" ") }}</b>
           <div>
             <h3>{{ t.title }}</h3>
-            <p>{{ t.room }} · {{ t.speaker }} · {{ t.tags }}</p>
-            <small>{{ dayjs(t.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(t.ends).format("YYYY/MM/DD HH:mm:ss") }}</small>
+            <p v-if="t.room || t.speaker || t.tags">{{ [t.room, t.speaker, t.tags].filter(Boolean).join(" · ") }}</p>
+            <small v-if="t.starts || t.ends">{{ [t.starts ? dayjs(t.starts).format("YYYY/MM/DD HH:mm:ss") : "", t.ends ? dayjs(t.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ") }}</small>
           </div>
         </div>
         <EmptyState v-if="!(currentMeeting.talks || []).length" description="尚未填写议程" />
@@ -190,8 +213,8 @@ const approvalLabel = useApprovalLabels();
         >
           <el-tag round>{{ r.type }}</el-tag>
           <h3>{{ r.title }}</h3>
-          <p>{{ r.product }}</p>
-          <p :class="styles.pre">{{ r.body }}</p>
+          <p v-if="r.product">{{ r.product }}</p>
+          <p v-if="r.body" :class="styles.pre">{{ r.body }}</p>
           <el-image
             v-if="r.image"
             :class="styles.detailMaterial"
@@ -207,9 +230,9 @@ const approvalLabel = useApprovalLabels();
     </section>
 
     <section :class="[styles.panel, styles.row]">
-      <div>
+      <div v-if="currentMeeting.reason">
         <strong>审核结论</strong>
-        <p>{{ currentMeeting.reason || "通过后同步发布会议、议程和资料。" }}</p>
+        <p>{{ currentMeeting.reason }}</p>
       </div>
       <div v-if="currentMeeting.status === '待审核'" :class="styles.actions">
         <el-button type="danger" plain @click="rejectMeeting(currentMeeting.id)">驳回并说明原因</el-button>
@@ -224,7 +247,6 @@ const approvalLabel = useApprovalLabels();
       <div>
         <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
         <h1>从完整资料，到安心发布。</h1>
-        <p :class="styles.muted">查看展商提交的全部会议内容，通过后同步公开。</p>
       </div>
     </div>
     <div :class="styles.toolbar">
@@ -235,21 +257,21 @@ const approvalLabel = useApprovalLabels();
     <div :class="[styles.grid, styles.enter]">
       <article v-for="m in meetingRows" :key="m.id" :class="styles.card">
         <div :class="styles.cover">
-          <small>{{ m.type }} / {{ m.starts ? dayjs(m.starts).format("YYYY") : "-" }}</small>
+          <small v-if="m.type || m.starts">{{ [m.type, m.starts ? dayjs(m.starts).format("YYYY") : ""].filter(Boolean).join(" / ") }}</small>
           <h2>{{ m.coverTitle }}</h2>
         </div>
         <div :class="styles.cardBody">
           <el-tag round :type="badgeClass(m.status)">{{ approvalLabel("meeting", m.requestId, m.status) }}</el-tag>
           <h3>{{ m.title }}</h3>
-          <p>{{ m.owner }} · {{ m.place }}</p>
-          <p>{{ dayjs(m.starts).format("YYYY/MM/DD HH:mm:ss") }} — {{ dayjs(m.ends).format("YYYY/MM/DD HH:mm:ss") }}</p>
+          <p v-if="m.owner || m.place">{{ [m.owner, m.place].filter(Boolean).join(" · ") }}</p>
+          <p v-if="m.starts || m.ends">{{ [m.starts ? dayjs(m.starts).format("YYYY/MM/DD HH:mm:ss") : "", m.ends ? dayjs(m.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ") }}</p>
           <div :class="styles.row">
-            <small>{{ m.capacity }} 人 · {{ data.talks.filter((t) => t.event === m.id).length }} 个议程</small>
+            <small>{{ [m.capacity ? m.capacity + ' 人' : '', data.talks.filter((t) => t.event === m.id).length + ' 个议程'].filter(Boolean).join(' · ') }}</small>
             <el-button @click="openMeetingDetail(m.id)">查看全部资料</el-button>
           </div>
         </div>
       </article>
     </div>
-    <EmptyState v-if="!meetingRows.length" description="暂无此状态的会议" detail="新的申请将在对应会议下展示。" />
+    <EmptyState v-if="!meetingRows.length" description="暂无此状态的会议" />
   </template>
 </template>

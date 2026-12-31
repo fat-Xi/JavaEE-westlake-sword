@@ -46,7 +46,7 @@ public class JoinService {
       String state = (String) old.get(0).get("status");
       Api.check(
         Set.of("CANCELLED", "REJECTED").contains(state),
-        "请勿重复报名"
+        "已报名"
       );
       store.db.update(
         "UPDATE joins SET status='PENDING',reason='' WHERE id=?",

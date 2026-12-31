@@ -1,0 +1,238 @@
+.root {
+  width: 100%;
+}
+
+.viewer,
+.picker {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.canvasWrap {
+  position: relative;
+}
+
+.canvas {
+  width: 100%;
+  height: 320px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #eef1f5;
+}
+
+.mask {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #606266;
+  font-size: 14px;
+  z-index: 2;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  :global(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+.search {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tipList {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  max-height: 200px;
+  overflow-y: auto;
+
+  li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 8px 12px;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--el-fill-color-light);
+    }
+
+    strong {
+      font-size: 14px;
+    }
+
+    small {
+      color: var(--el-text-color-secondary);
+      font-size: 12px;
+    }
+  }
+}
+
+.tipError {
+  margin: 0;
+  color: var(--el-color-danger);
+  font-size: 12px;
+}
+
+/* 自定义信息窗体与自定义标记挂在组件外的地图容器里，只能用全局类名 */
+/* 外层零尺寸：高德把内容左上角钉在坐标点，靠它把内层视觉块摆正 */
+:global(.amap-bubble) {
+  position: relative;
+  width: 0;
+  height: 0;
+  overflow: visible;
+}
+
+:global(.amap-bubble-visual) {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 18%));
+}
+
+:global(.amap-bubble-card) {
+  position: relative;
+  padding: 8px 30px 8px 12px;
+  background: #fff;
+  border-radius: 8px;
+  color: var(--el-text-color-primary);
+  font-size: 13px;
+  line-height: 1.6;
+  white-space: nowrap;
+
+  strong {
+    display: block;
+    font-size: 14px;
+  }
+}
+
+:global(.amap-bubble-place) {
+  margin: 2px 0 0;
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+:global(.amap-bubble-sharp) {
+  width: 0;
+  height: 0;
+  margin-top: -1px;
+  border-top: 7px solid #fff;
+  border-right: 7px solid transparent;
+  border-left: 7px solid transparent;
+}
+
+:global(.amap-bubble-close) {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--el-color-primary);
+  }
+}
+
+/* 「我的位置」：蓝点居中于坐标，白色描边模拟定位圈，标签向右挂出不参与锚点 */
+:global(.amap-me) {
+  position: relative;
+  width: 0;
+  height: 0;
+
+  &::before {
+    content: "";
+    position: absolute;
+    top: -7px;
+    left: -7px;
+    width: 14px;
+    height: 14px;
+    border: 2px solid #fff;
+    border-radius: 50%;
+    background: #1677ff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 30%);
+  }
+}
+
+:global(.amap-me-label) {
+  position: absolute;
+  top: -11px;
+  left: 14px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #1677ff;
+  color: #fff;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+}
+
+/* 建筑轮廓名：与轮廓同色系，读作「这块色块叫什么」，不抢场馆标记的视觉 */
+:global(.amap-area-label) {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgb(75 63 214 / 92%);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* 建筑落点：带尖角的气泡钉在 POI 坐标上，尖角底端即导航终点 */
+:global(.amap-area-poi) {
+  position: relative;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: #1677ff;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: nowrap;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 3px rgb(0 0 0 / 30%));
+
+  &::after {
+    content: "";
+    position: absolute;
+    bottom: -5px;
+    left: 50%;
+    width: 0;
+    height: 0;
+    border: 5px solid transparent;
+    border-top-color: #1677ff;
+    border-bottom: 0;
+    transform: translateX(-50%);
+  }
+}

@@ -109,13 +109,13 @@ const voiceBusy = computed(
 const showNoSpeech = computed(
   () =>
     voiceFeedback.value?.error &&
-    voiceFeedback.value.message === "没有识别到语音，请重新录制",
+    voiceFeedback.value.message === "没有识别到语音",
 );
 const inputNotice = computed(() => {
   if (voiceBusy.value || showNoSpeech.value) return "";
   if (voiceFeedback.value?.error) return voiceFeedback.value.message;
   return question.value.length > 500
-    ? "识别文字超过 500 字，请删减后发送。"
+    ? "识别文字超过 500 字。"
     : "";
 });
 const locked = computed(() => loading.value || asking.value || voiceBusy.value);
@@ -513,7 +513,7 @@ async function listen(replyId: string, key: string) {
   const playbackFailed = () => {
     if (player !== audio) return;
     stopPlayback();
-    speechError.value = { id: key, message: "播放失败，请点击朗读重试" };
+    speechError.value = { id: key, message: "播放失败" };
   };
   audio.onerror = playbackFailed;
   await audio.play().catch(playbackFailed);
@@ -678,7 +678,7 @@ onBeforeUnmount(() => {
             :disabled="removingChats"
           >
             <el-checkbox v-for="row in conversations" :key="row.id" :value="row.id">
-              {{ row.title }}{{ currentId === row.id ? "（当前会话）" : "" }}
+              {{ row.title }}
             </el-checkbox>
           </el-checkbox-group>
           <EmptyState

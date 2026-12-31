@@ -14,11 +14,6 @@
   font-weight: bold;
 }
 
-.muted {
-  color: #718887;
-  font-size: 13px;
-}
-
 .pre {
   white-space: pre-wrap;
 }
@@ -60,6 +55,22 @@
   :global(.el-descriptions__cell) {
     padding: 6px 0;
   }
+}
+
+.option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.optionState {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
+}
+
+.optionOpen {
+  color: var(--el-color-success);
 }
 
 @media (max-width: 760px) {

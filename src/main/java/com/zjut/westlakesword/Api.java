@@ -188,7 +188,7 @@ public class Api {
       )
     );
     store.log(id, "注册", form.role());
-    return Map.of("message", "注册成功，请登录");
+    return Map.of("message", "注册成功");
   }
 
   @PostMapping("/login")

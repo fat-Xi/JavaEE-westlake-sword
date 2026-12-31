@@ -72,9 +72,8 @@ export async function readSpeech(
         }
       }
     }
-    if (!completed) throw new Error("语音合成连接提前结束，请重试");
-    if (!bytes || remainder !== undefined)
-      throw new Error("语音音频不完整，请重试");
+    if (!completed || !bytes || remainder !== undefined)
+      throw new Error("朗读音频不完整");
     return wave(chunks, bytes);
   } finally {
     if (!completed) await reader.cancel().catch(() => {});

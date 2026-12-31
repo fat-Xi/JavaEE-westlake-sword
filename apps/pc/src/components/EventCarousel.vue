@@ -41,6 +41,12 @@ function choose(i: number) {
   if (i === index.value) emit("open", props.slides[i]);
   else index.value = i;
 }
+function slideStage(slide: CarouselSlide) {
+  const now = new Date();
+  if (slide.ends && new Date(slide.ends) <= now) return "已结束";
+  if (slide.starts && new Date(slide.starts) > now) return "未开始";
+  return slide.starts || slide.ends ? "进行中" : "";
+}
 watch(
   () => props.slides.length,
   () => {
@@ -98,7 +104,7 @@ onBeforeUnmount(() => clearInterval(timer));
         fit="cover"
       />
       <template v-if="slide.signatures"
-        ><h2>签名墙 · 让相遇留下回响</h2>
+        ><h2 v-if="slide.title">{{ slide.title }}</h2>
         <div :class="styles.signatureBoard">
           <article
             v-for="s in slide.signatures.slice(0, 8)"
@@ -108,7 +114,7 @@ onBeforeUnmount(() => clearInterval(timer));
             <p :class="'font-' + s.font">{{ s.body }}</p>
             <small>{{ s.nick }}</small>
           </article>
-          <p v-if="!slide.signatures.length">期待你的第一份祝福</p>
+          <p v-if="!slide.signatures.length">暂无签名</p>
         </div></template
       >
       <template v-else-if="!slide.imageOnly"
@@ -117,28 +123,10 @@ onBeforeUnmount(() => clearInterval(timer));
           <span :class="styles.eyebrow"
             >WESTLAKE SUMMIT / {{ dayjs().format("YYYY") }}</span
           >
-          <h1>
-            {{
-              slide.action
-                ? slide.title
-                : [
-                    "数字向新\n安全共生",
-                    "让 AI 与信任\n在这里相遇",
-                    "云上共生\n连接无限可能",
-                  ][i % 3]
-            }}
-          </h1>
-          <p>
-            {{ slide.action ? slide.subtitle || slide.place : slide.title }}
-          </p>
-          <span :class="styles.badge">{{
-            new Date(slide.ends ?? "") <= new Date()
-              ? "已结束"
-              : new Date(slide.starts ?? "") > new Date()
-                ? "未开始"
-                : "进行中"
-          }}</span>
-          <p>{{ slide.action || "点击中央海报，探索活动 →" }}</p>
+          <h1 v-if="slide.title">{{ slide.title }}</h1>
+          <p v-if="slide.subtitle || slide.place">{{ slide.subtitle || slide.place }}</p>
+          <span v-if="slideStage(slide)" :class="styles.badge">{{ slideStage(slide) }}</span>
+          <p v-if="slide.action">{{ slide.action }}</p>
         </div></template
       >
     </article>

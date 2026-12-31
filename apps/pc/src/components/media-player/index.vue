@@ -100,9 +100,7 @@ function setup(element: HTMLVideoElement | null, source: string) {
     }
     instance.destroy();
     if (player === instance) player = null;
-    failure.value = props.live
-      ? "暂时无法播放直播，请确认推流状态后重试。"
-      : "视频加载失败，请检查播放源后重试。";
+    failure.value = props.live ? "暂时无法播放直播。" : "视频加载失败。";
   });
   instance.loadSource(source);
   instance.attachMedia(element);
@@ -141,7 +139,7 @@ function goLive() {
     :autoplay="live"
     :muted="live"
     :preload="isHls ? 'metadata' : 'none'"
-    @error="failure = '视频加载失败，请检查播放源后重试。'"
+    @error="failure = '视频加载失败。'"
   />
   <iframe
     v-else
@@ -162,5 +160,4 @@ function goLive() {
       <i-mdi-broadcast aria-hidden="true" /> 回到直播
     </el-button>
   </div>
-  <p v-else-if="!isVideo" :class="styles.muted">如无法播放，请联系管理员检查播放源及嵌入授权。</p>
 </template>

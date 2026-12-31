@@ -31,22 +31,6 @@ export function unread(m: Pick<Exhibitor.MeetingView, "questions"> | null | unde
   return (m?.questions || []).filter((q: Exhibitor.MeetingQuestion) => q.status === "待回答").length;
 }
 
-/** 会议类型：优先取字段值，缺失时按标题关键词推断 */
-export function meetingType(m: Pick<Exhibitor.MeetingView, "meetingType" | "title">): string {
-  return (
-    m.meetingType ||
-    (m.title.includes("AI")
-      ? "人工智能"
-      : m.title.includes("云")
-        ? "云安全"
-        : m.title.includes("签到")
-          ? "现场体验"
-          : m.title.includes("交流")
-            ? "行业交流"
-            : "数据安全")
-  );
-}
-
 /** 提取会议海报列表：优先 posters，其次单张 poster */
 export function posterImages(m: Pick<Exhibitor.MeetingView, "posters" | "poster">): string[] {
   return m.posters?.length ? m.posters : m.poster ? [m.poster] : [];

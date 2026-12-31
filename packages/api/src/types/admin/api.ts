@@ -1,3 +1,6 @@
+/** 审核页展位摘要由 map 域定义，此处按需引用，避免重复声明。 */
+import type { ReviewBooth } from "../map/api";
+
 /** 管理端审核「通过/驳回」请求体（账户、会议、展商互动、参会者提问、发帖、报名共用）。 */
 export interface ReviewRequest {
   pass: boolean;
@@ -64,7 +67,7 @@ export interface AdminUserRow {
   phone: string;
 }
 
-/** GET /admin/desk 的 meetings 行（exhibit_meetings 表 + owner）。 */
+/** GET /admin/desk 的 meetings 行（exhibit_meetings 表 + owner + 展位摘要）。 */
 export interface AdminMeetingRow {
   id: number;
   user_id: number;
@@ -74,6 +77,7 @@ export interface AdminMeetingRow {
   reason: string;
   created: string;
   owner: string;
+  booths: ReviewBooth[];
 }
 
 /** GET /admin/desk 的 events 行（events 表 + views）。 */

@@ -56,7 +56,7 @@ const { mutate: mark, isPending: isMarking } = useMutation({
           :href="'/?forumPost=' + (n.body.match(/广场帖子#(\d+)/)?.[1] ?? '')"
           >查看广场内容</a
         >
-        <small>{{ n.created ? dayjs(n.created).format("YYYY/MM/DD HH:mm:ss") : "-" }}</small>
+        <small v-if="n.created">{{ dayjs(n.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
       </article>
     </section>
   </div>

@@ -98,7 +98,7 @@ function sendAudio() {
 
 function resultDeadline() {
   clearTimeout(deadline);
-  deadline = setTimeout(() => fail("识别结果返回超时，请重试"), 16000);
+  deadline = setTimeout(() => fail("识别结果返回超时"), 16000);
 }
 
 function connect(current: number) {
@@ -107,7 +107,7 @@ function connect(current: number) {
   socket = new WebSocket(url);
   deadline = setTimeout(
     () =>
-      fail(ready.value ? "启动录音超时，请重试" : "实时识别连接超时，请重试"),
+      fail(ready.value ? "启动录音超时" : "实时识别连接超时"),
     22000,
   );
   socket.onmessage = (event: MessageEvent) => {
@@ -125,7 +125,7 @@ function connect(current: number) {
     }
   };
   socket.onerror = socket.onclose = () => {
-    if (current === attempt) fail("实时语音连接中断，请重试或输入文字");
+    if (current === attempt) fail("实时语音连接中断");
   };
 }
 
@@ -208,19 +208,19 @@ async function start() {
     cancel();
     if (microphoneOpened) {
       error.value =
-        "麦克风已打开，但当前浏览器无法开始录音，请用 Edge 或 Chrome 重试。";
+        "麦克风已打开，但当前浏览器无法开始录音，请用 Edge 或 Chrome 打开平台。";
     } else if (
       name === "NotFoundError" ||
       name === "OverconstrainedError"
     ) {
-      error.value = "未检测到可用的麦克风，请连接或启用输入设备后重试。";
+      error.value = "未检测到可用的麦克风，请连接或启用输入设备。";
     } else if (name === "NotAllowedError" || name === "SecurityError") {
-      error.value = "麦克风访问被拒绝，请检查网站权限和系统麦克风权限后重试。";
+      error.value = "麦克风访问被拒绝，请检查网站权限和系统麦克风权限。";
     } else if (name === "NotReadableError" || name === "AbortError") {
       error.value =
-        "麦克风暂时无法打开，请检查系统输入设备，或关闭占用麦克风的应用后重试。";
+        "麦克风暂时无法打开，请检查系统输入设备，或关闭占用麦克风的应用。";
     } else {
-      error.value = "无法打开麦克风，请检查系统的声音输入设置后重试。";
+      error.value = "无法打开麦克风，请检查系统的声音输入设置。";
     }
   }
 }

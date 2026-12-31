@@ -83,11 +83,16 @@ const { mutate: submitPolls, isPending: isSubmitting } = useMutation({
     queryClient.invalidateQueries({
       queryKey: [EVENT_QUERY_KEY.POLLS, props.eventId],
     });
-    ElMessage.success("投票成功，提交后不可修改。");
+    ElMessage.success("投票已提交");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
-function submit() {
+async function submit() {
+  try {
+    await ElMessageBox.confirm("提交后不可修改，确定提交全部答案？", "提交投票");
+  } catch {
+    return;
+  }
   submitPolls();
 }
 </script>
@@ -103,15 +108,12 @@ function submit() {
       <EmptyState
         v-if="!rows.length && !surveyCount && !surveyLoading"
         description="暂无投票"
-        detail="本场会议尚未发布投票，发布后你可以在这里查看题目并参与。可以先浏览会议议程或参与评论交流。"
       />
       <template v-else-if="rows.length">
       <div :class="styles.pollTitleBlock">
-        <h2>{{ info.title || "会议意见征集" }}</h2>
+        <h2 v-if="info.title">{{ info.title }}</h2>
         <small
-          >{{ info.publisher || "会议主办方" }} · {{ rows.length }} 道单选题 ·
-          {{ deadline ? dayjs(deadline).format("YYYY-MM-DD HH:mm") + " 截止" : "暂未安排投票时间" }} ·
-          {{ info.people || 0 }} 人参与</small
+          >{{ [info.publisher, rows.length + " 道单选题", deadline ? dayjs(deadline).format("YYYY-MM-DD HH:mm") + " 截止" : "", (info.people || 0) + " 人参与"].filter(Boolean).join(" · ") }}</small
         >
       </div>
       <div v-if="pending.length" :class="styles.pollSurvey">
@@ -123,12 +125,12 @@ function submit() {
       </div>
       <article v-for="(r, i) in rows" :key="r.id" :class="styles.pollBlock">
         <div :class="styles.pollHeader">
-          <h3>{{ String(i + 1).padStart(2, "0") }}　{{ r.title }}</h3>
+          <h3>{{ [String(i + 1).padStart(2, "0"), r.title].filter(Boolean).join("　") }}</h3>
           <el-tag :type="r.choice.length ? 'success' : 'primary'" round>{{
             r.choice.length ? "✓ 已投票" : state(r)
           }}</el-tag>
         </div>
-        <p :class="styles.muted">{{ r.starts ? dayjs(r.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ r.ends ? dayjs(r.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
+        <p v-if="r.starts || r.ends" :class="styles.muted">{{ [r.starts ? dayjs(r.starts).format("YYYY-MM-DD HH:mm") : "", r.ends ? dayjs(r.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — ") }}</p>
         <el-radio-group
           v-model="choices[r.id]"
           :disabled="

@@ -64,7 +64,6 @@ watch(data, () => {
     <div>
       <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
       <h1>每一次操作，都有迹可循。</h1>
-      <p :class="styles.muted">按业务分类、操作人和日期筛选，保留原始业务编号与真实操作时间。</p>
     </div>
   </div>
   <section :class="styles.panel">
@@ -86,7 +85,7 @@ watch(data, () => {
         <el-input v-model="query" placeholder="搜索动作、对象或账号" clearable @change="logPage = 1" />
       </el-form-item>
     </div>
-    <p :class="styles.muted">匹配 {{ logRows.length }} 条 · 每页20条 · 历史日志缺失的细节不会补造</p>
+    <p :class="styles.muted">匹配 {{ logRows.length }} 条</p>
     <div :class="styles.tableWrap">
       <el-table :class="styles.table" :data="logPageRows">
         <!-- @vue-generic {AdminLogView} -->
@@ -101,7 +100,7 @@ watch(data, () => {
         <!-- @vue-generic {AdminLogView} -->
         <el-table-column label="操作人" width="180">
           <template #default="{ row }">
-            {{ row.actor }}<br /><small>{{ row.role }}</small>
+            {{ row.actor }}<br v-if="row.role" /><small v-if="row.role">{{ row.role }}</small>
           </template>
         </el-table-column>
         <!-- @vue-generic {AdminLogView} -->
@@ -112,7 +111,7 @@ watch(data, () => {
         </el-table-column>
         <!-- @vue-generic {AdminLogView} -->
         <el-table-column label="业务目标" min-width="220">
-          <template #default="{ row }">{{ row.target || "无附加业务信息" }}</template>
+          <template #default="{ row }">{{ row.target }}</template>
         </el-table-column>
         <template #empty>
           <EmptyState description="暂无符合条件的日志" />

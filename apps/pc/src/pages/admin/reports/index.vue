@@ -56,11 +56,10 @@ const { mutate: removeCommentMutation } = useMutation({
 
 function removeReportedComment(reportId: string | number) {
   ElMessageBox.prompt(
-    "这条评论及其所有回复将一并移除，作者会收到删除理由。",
+    "请输入删除理由",
     "删除评论",
     {
       inputType: "textarea",
-      inputPlaceholder: "请输入删除理由",
       inputValidator: (v: string) => {
         if (!v.trim()) return "请填写删除理由";
         if (v.length > 200) return "最多200字";
@@ -88,7 +87,6 @@ const approvalLabel = useApprovalLabels();
     <div>
       <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
       <h1>评论举报</h1>
-      <p :class="styles.muted">审核收到的举报，决定保留或删除评论。</p>
     </div>
   </div>
   <section :class="styles.panel">
@@ -100,11 +98,11 @@ const approvalLabel = useApprovalLabels();
         <strong>{{ report.event_title }}</strong>
         <el-tag round :type="badgeClass(reportLabels[report.status])">{{ approvalLabel("comment-report", report.id, reportLabels[report.status]) }}</el-tag>
       </div>
-      <p :class="styles.muted">
-        评论作者 {{ report.author }} · 举报人 {{ report.reporter }} · {{ dayjs(report.created).format("YYYY/MM/DD HH:mm:ss") }}
+      <p v-if="report.author || report.reporter || report.created" :class="styles.muted">
+        {{ [report.author ? "评论作者 " + report.author : "", report.reporter ? "举报人 " + report.reporter : "", report.created ? dayjs(report.created).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" · ") }}
       </p>
       <h3>{{ report.body }}</h3>
-      <p :class="styles.note">举报理由：{{ report.reason }}</p>
+      <p v-if="report.reason" :class="styles.note">举报理由：{{ report.reason }}</p>
       <el-alert
         v-if="report.resolution"
         type="warning"
@@ -114,7 +112,7 @@ const approvalLabel = useApprovalLabels();
         <el-button @click="keepReportedComment(report.id)">保留评论</el-button>
         <el-button type="danger" plain @click="removeReportedComment(report.id)">删除评论</el-button>
       </div>
-      <p v-else :class="styles.muted">处理时间 {{ report.reviewed_at ? dayjs(report.reviewed_at).format("YYYY/MM/DD HH:mm:ss") : "—" }}</p>
+      <p v-else-if="report.reviewed_at" :class="styles.muted">处理时间 {{ dayjs(report.reviewed_at).format("YYYY/MM/DD HH:mm:ss") }}</p>
     </article>
     <p v-if="!reportRows.length" :class="styles.muted">暂无对应的举报记录。</p>
   </section>

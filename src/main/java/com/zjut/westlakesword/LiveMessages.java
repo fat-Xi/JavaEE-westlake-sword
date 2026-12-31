@@ -174,7 +174,7 @@ public class LiveMessages {
       current.longValue() != message.sessionId()
     ) throw new ResponseStatusException(
       HttpStatus.CONFLICT,
-      "直播场次已变更，请刷新后发送"
+      "直播场次已变更"
     );
     long sender = auth.id(session);
     if (
@@ -190,7 +190,7 @@ public class LiveMessages {
       ) > 0
     ) throw new ResponseStatusException(
       HttpStatus.TOO_MANY_REQUESTS,
-      "发送太快，请稍后再试"
+      "发送太快"
     );
     store.db.update(
       "INSERT INTO live_messages(talk_id,user_id,live_session_id,body) VALUES(?,?,?,?)",

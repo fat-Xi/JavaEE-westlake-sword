@@ -97,13 +97,9 @@ function change() {
 const ticketParser: QrCodeParser<string> = (rawText) => {
   const value = rawText.trim();
   if (/^https?:\/\//i.test(value))
-    throw new Error(
-      "这是会议入口二维码，不是参会者个人签到码。请让参会者打开会议 → 签到服务 → 出示个人签到码。",
-    );
+    throw new Error("这是会议入口二维码，请扫描参会者的个人签到码。");
   if (!/^[a-zA-Z0-9_-]{16,64}$/.test(value))
-    throw new Error(
-      "未识别到个人票据，请选择参会者签到码，不要扫描其他二维码。",
-    );
+    throw new Error("未识别到签到码");
   return value;
 };
 const { mutate: submitScan, isPending: isSubmittingScan } = useMutation({
@@ -130,14 +126,11 @@ function submit(text: string) {
   error.value = "";
   result.value = null;
   try {
-    if (!canScan.value)
-      throw new Error("当前场次未开放签到，请核对下方时间或联系管理员。");
     token.value = ticketParser(text);
     submitScan(token.value);
   } catch (e) {
     result.value = null;
     error.value = e instanceof Error ? e.message : String(e);
-    ElMessage.error(error.value);
   }
 }
 function scan() {
@@ -146,11 +139,6 @@ function scan() {
 function openScanner() {
   error.value = "";
   result.value = null;
-  if (!canScan.value) {
-    error.value = "请先选择正在签到的场次";
-    ElMessage.warning(error.value);
-    return;
-  }
   isScanPopupOpen.value = true;
 }
 async function refresh() {
@@ -177,14 +165,12 @@ watch(
     <div :class="styles.heading">
       <span :class="styles.eyebrow">HUIXIANG · CHECK IN</span>
       <h1>让每一次到场，都有记录。</h1>
-      <p :class="styles.muted">选择正在开放签到的议程，核验参会者个人签到码。</p>
     </div>
     <LoadingContainer :loading="sessionsPending" text="正在加载签到活动…">
       <ErrorState :error="sessionsError" @btn-click="refetchSessions()">
         <EmptyState
           v-if="!available.length"
           description="暂无可签到的议程"
-          detail="目前没有开放中的签到活动，新的签到活动发布后会自动显示"
         >
           <template #extra>
             <el-button @click="refresh">刷新活动</el-button>
@@ -206,7 +192,7 @@ watch(
                 <el-option
                   v-for="row in available"
                   :key="row.id"
-                  :label="`${row.meeting} · ${row.title}`"
+                  :label="[row.meeting, row.title].filter(Boolean).join(' · ')"
                   :value="row.id"
                 />
               </el-select>
@@ -214,11 +200,10 @@ watch(
             <div v-if="current" :class="styles.schedule">
               <span :class="styles.tag">正在签到</span>
               <h3>{{ current.title }}</h3>
-              <p>{{ current.meeting }} · {{ current.room }}</p>
-              <p>签到时间：{{ current.starts ? dayjs(current.starts).format("YYYY-MM-DD HH:mm") : "-" }} — {{ current.ends ? dayjs(current.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
-              <p :class="styles.muted">
-                议程时间：{{ current.talk_starts ? dayjs(current.talk_starts).format("YYYY-MM-DD HH:mm") : "-" }} —
-                {{ current.talk_ends ? dayjs(current.talk_ends).format("YYYY-MM-DD HH:mm") : "-" }}
+              <p v-if="current.meeting || current.room">{{ [current.meeting, current.room].filter(Boolean).join(" · ") }}</p>
+              <p v-if="current.starts || current.ends">签到时间：{{ [current.starts ? dayjs(current.starts).format("YYYY-MM-DD HH:mm") : "", current.ends ? dayjs(current.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — ") }}</p>
+              <p v-if="current.talk_starts || current.talk_ends" :class="styles.muted">
+                议程时间：{{ [current.talk_starts ? dayjs(current.talk_starts).format("YYYY-MM-DD HH:mm") : "", current.talk_ends ? dayjs(current.talk_ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — ") }}
               </p>
             </div>
             <div :class="styles.metrics">
@@ -233,20 +218,14 @@ watch(
                 ><strong>{{ Math.max(0, eligible - rows.length) }}</strong>
               </div>
             </div>
-            <p :class="styles.muted">
-              可参会人数按本会议身份和报名均已通过的参会者统计，签到只计入当前议程。
-            </p>
           </section>
           <section :class="styles.panel">
             <h2>核验参会身份</h2>
-            <p :class="styles.muted">
-              请扫描参会者个人签到码，会议入口二维码不能用于核销。
-            </p>
             <el-alert v-if="error" type="error" :title="error" />
             <el-alert
               v-if="result"
               type="success"
-              :title="`${result.name} · ${result.message}`"
+              :title="[result.name, result.message].filter(Boolean).join(' · ')"
               :description="result.title ? `签到议程：${result.title}` : undefined"
             />
             <div :class="styles.actions">
@@ -254,14 +233,13 @@ watch(
                 扫码签到
               </el-button>
             </div>
-            <p :class="styles.muted">支持摄像头扫码、拍照识别与上传签到码图片。</p>
             <el-form @submit.prevent>
               <el-form-item label="手动输入签到票据">
                 <el-input
                   v-model="token"
                   required
                   maxlength="64"
-                  placeholder="输入参会者个人签到码下方的备用票据"
+                  placeholder="输入参会者的备用票据"
                 />
               </el-form-item>
               <el-button
@@ -295,8 +273,8 @@ watch(
                     <tbody>
                       <tr v-for="row in rows" :key="row.name">
                         <td>{{ row.nick }}</td>
-                        <td>{{ row.real_name || "未填写" }}</td>
-                        <td>{{ row.checked ? dayjs(row.checked).format("YYYY-MM-DD HH:mm") : "-" }}</td>
+                        <td>{{ row.real_name }}</td>
+                        <td>{{ row.checked ? dayjs(row.checked).format("YYYY-MM-DD HH:mm") : "" }}</td>
                         <td>{{ row.staff }}</td>
                       </tr>
                     </tbody>

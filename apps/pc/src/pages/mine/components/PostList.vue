@@ -26,22 +26,19 @@ const emit = defineEmits(["open"]);
       />
       <div :class="styles.postBody">
         <div :class="styles.postMeta">
-          <strong>{{ row.nick || "参会者" }}</strong>
-          <time :datetime="row.created" title="发表时间（北京时间）">{{
-            row.created ? dayjs(row.created).format("YYYY/MM/DD HH:mm") : "-"
+          <strong>{{ row.nick }}</strong>
+          <time v-if="row.created" :datetime="row.created" title="发表时间">{{
+            dayjs(row.created).format("YYYY/MM/DD HH:mm")
           }}</time>
           <span v-if="showStatus" :class="styles.tag">{{ states[row.status] }}</span>
         </div>
-        <p v-if="showMeeting" :class="styles.postMeeting">
+        <p v-if="showMeeting && row.event_title" :class="styles.postMeeting">
           所属会议：{{ row.event_title }}
         </p>
         <h3>{{ row.title }}</h3>
         <p :class="styles.pre">{{ row.body }}</p>
-        <p v-if="showStatus && row.status === 'PENDING'" :class="styles.muted">
-          仅本人可见，审核通过后在会议中公开展示。
-        </p>
         <p v-if="showStatus && row.status === 'REJECTED'" :class="styles.postReason">
-          未公开 · 驳回原因：{{ row.reason || "请联系管理员" }}
+          未公开<span v-if="row.reason"> · 驳回原因：{{ row.reason }}</span>
         </p>
         <el-button
           v-if="showMeeting && row.event_status === 'OPEN'"
@@ -49,9 +46,6 @@ const emit = defineEmits(["open"]);
         >
           查看所属会议
         </el-button>
-        <small v-else-if="showMeeting" :class="styles.muted"
-          >会议已关闭，发表记录仍保留。</small
-        >
       </div>
     </article>
   </div>

@@ -141,6 +141,36 @@
   }
 }
 
+.booth {
+  padding: 18px 20px;
+  margin: 0 0 12px;
+  background: #f6f5fd;
+  border: 1px solid #e5e0fb;
+  border-radius: 16px;
+
+  .boothHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .boothTime {
+    margin: 6px 0 0;
+    color: #8291a8;
+  }
+}
+
+.conflict {
+  background: #fff6f0;
+  border-color: #ffd8c2;
+
+  .boothConflict {
+    margin: 6px 0 0;
+    color: #d9601a;
+  }
+}
+
 .item {
   padding: 23px 0;
   border-bottom: 1px solid #e7edf5;

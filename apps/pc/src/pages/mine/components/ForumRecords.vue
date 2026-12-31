@@ -108,7 +108,7 @@ function remove(p: Forum.ForumPost) {
         <div :class="styles.row">
           <h3>{{ p.title }}</h3>
           <span :class="[styles.reviewLabel, styles[p.status.toLowerCase()]]">{{
-            labels[p.status] || p.status
+            p.editing && mode === "forumPosts" ? "修改待审核" : labels[p.status] || p.status
           }}</span>
         </div>
         <div :class="styles.recordAuthor">
@@ -117,13 +117,13 @@ function remove(p: Forum.ForumPost) {
             <strong>{{ p.nick }}</strong
             ><span v-if="p.author_role === 'EXHIBITOR'" :class="styles.recordRole"
               >展商</span
-            ><small>{{ p.topic }} · {{ p.created ? dayjs(p.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
+            ><small v-if="p.topic || p.created">{{ [p.topic, p.created ? dayjs(p.created).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" · ") }}</small>
           </div>
         </div>
         <p v-if="p.event_title" :class="styles.forumEvent">
           关联会议：{{ p.event_title }}
         </p>
-        <p :class="styles.forumSnippet">{{ p.body }}</p>
+        <p v-if="p.body" :class="styles.forumSnippet">{{ p.body }}</p>
         <div :class="styles.forumThumbs">
           <el-image
             v-for="(image, i) in p.images"
@@ -136,11 +136,6 @@ function remove(p: Forum.ForumPost) {
           <span>{{ p.likes }} 获赞</span><span>{{ p.saves }} 收藏</span
           ><span>{{ p.comments }} 评论</span><span>{{ p.views }} 阅读</span>
         </div>
-        <el-alert
-          v-if="mode === 'forumPosts' && p.editing"
-          type="info"
-          title="修改正在审核，原文继续公开。"
-        />
         <el-alert
           v-if="mode === 'forumPosts' && p.reason"
           type="warning"
@@ -250,7 +245,7 @@ function remove(p: Forum.ForumPost) {
             <strong>{{ p.nick }}</strong
             ><span v-if="p.author_role === 'EXHIBITOR'" :class="styles.recordRole"
               >展商</span
-            ><small>{{ p.created ? dayjs(p.created).format("YYYY-MM-DD HH:mm") : "-" }}</small>
+            ><small v-if="p.created">{{ dayjs(p.created).format("YYYY-MM-DD HH:mm") }}</small>
           </div>
         </div>
         <div :class="styles.row">

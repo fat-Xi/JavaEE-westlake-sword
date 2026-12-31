@@ -38,7 +38,7 @@ async function onAvatarChange(uploadFile: UploadFile) {
     props.model.avatar = canvas.toDataURL("image/png");
     bitmap.close();
   } catch {
-    ElMessage.error("图片无法读取，请更换头像");
+    ElMessage.error("图片无法读取");
   }
 }
 </script>

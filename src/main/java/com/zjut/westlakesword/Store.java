@@ -68,28 +68,39 @@ public class Store {
       byte[] bytes = Base64.getDecoder().decode(
         value.substring(value.indexOf(',') + 1)
       );
-      var input = javax.imageio.ImageIO.createImageInputStream(
-        new java.io.ByteArrayInputStream(bytes)
-      );
-      try (input) {
-        var readers = javax.imageio.ImageIO.getImageReaders(input);
-        Api.check(readers.hasNext(), "图片格式无法识别");
-        var reader = readers.next();
-        try {
-          reader.setInput(input);
-          Api.check(
-            reader.getWidth(0) <= 1600 && reader.getHeight(0) <= 1600,
-            "图片尺寸过大"
-          );
-          Api.check(reader.read(0) != null, "图片内容无效");
-        } finally {
-          reader.dispose();
-        }
-      }
+      imageBytes(bytes);
     } catch (java.io.IOException | IllegalArgumentException e) {
       Api.check(false, "图片内容无效");
     }
     return value;
+  }
+
+  /** 校验原始 PNG/JPEG 字节：可解码且宽高均不超过 1600，返回 MIME。 */
+  public static String imageBytes(byte[] bytes) throws java.io.IOException {
+    var input = javax.imageio.ImageIO.createImageInputStream(
+      new java.io.ByteArrayInputStream(bytes)
+    );
+    try (input) {
+      var readers = javax.imageio.ImageIO.getImageReaders(input);
+      Api.check(readers.hasNext(), "图片格式无法识别");
+      var reader = readers.next();
+      try {
+        reader.setInput(input);
+        Api.check(
+          reader.getWidth(0) <= 1600 && reader.getHeight(0) <= 1600,
+          "图片尺寸过大"
+        );
+        Api.check(reader.read(0) != null, "图片内容无效");
+        String format = reader.getFormatName().toLowerCase();
+        Api.check(
+          format.contains("png") || format.contains("jpeg") || format.contains("jpg"),
+          "请选择 PNG/JPEG 图片"
+        );
+        return format.contains("png") ? "image/png" : "image/jpeg";
+      } finally {
+        reader.dispose();
+      }
+    }
   }
 
   public void log(long user, String action, Object detail) {

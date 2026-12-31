@@ -33,6 +33,24 @@ const { user } = useSession();
 
 const newTopicName = ref("");
 
+// 话题统计 + 广场运营数据现拉现用。
+const { data: topicsData } = useQuery({
+  queryKey: [FORUM_QUERY_KEY.TOPICS] as const,
+  queryFn: () => forumService.Topics(),
+});
+const topics = computed(() => topicsData.value ?? []);
+
+const { data: eventsData } = useQuery({
+  queryKey: [FORUM_QUERY_KEY.EVENTS] as const,
+  queryFn: () => forumService.Events(),
+});
+const events = computed(() => eventsData.value ?? []);
+
+/** 待审行只拼接能解析出名称的话题与会议，解析不出即隐藏该段。 */
+const topicName = (id: number) => topics.value.find((t) => t.id === id)?.name ?? "";
+const eventTitle = (id: number | null) =>
+  id == null ? "" : events.value.find((e) => e.id === id)?.title ?? "";
+
 const { data: adminData } = useQuery({
   queryKey: [FORUM_QUERY_KEY.ADMIN] as const,
   queryFn: () => forumService.Admin(),
@@ -74,9 +92,9 @@ function openPost(id: number) {
 const { mutate: reviewPost, isPending: isReviewing } = useMutation({
   mutationFn: (vars: ReviewVars) =>
     forumService.ReviewPost(vars.id, { pass: vars.pass, reason: vars.reason }),
-  onSuccess: async () => {
+  onSuccess: async (_: void, vars: ReviewVars) => {
     await refresh();
-    ElMessage.success("审核完成，已通知作者");
+    ElMessage.success(vars.pass ? "审核通过" : "已驳回");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -104,7 +122,7 @@ const { mutate: settleReport, isPending: isSettlingReport } = useMutation({
 async function handleReport(id: number, remove: boolean) {
   let reason = "";
   try {
-    reason = (await ElMessageBox.prompt("填写处理说明，将通知相关用户", "处理举报")).value;
+    reason = (await ElMessageBox.prompt("填写处理说明", "处理举报")).value;
   } catch {
     return;
   }
@@ -147,7 +165,6 @@ function topicState(name: string, active: boolean) {
       <div>
         <span :class="styles.eyebrow">HUIXIANG · COMMUNITY</span>
         <h1>热点广场</h1>
-        <p :class="styles.muted">分享参会见闻，交流行业观点。</p>
       </div>
     </div>
 
@@ -159,9 +176,8 @@ function topicState(name: string, active: boolean) {
             {{ p.draft.title }}
             <span v-if="p.isRevision" :class="styles.tag">公开帖修改</span>
           </h3>
-          <small>
-            {{ p.nick }} · 话题#{{ p.draft.topicId }} ·
-            {{ p.draft.eventId ? "关联会议#" + p.draft.eventId : "不关联会议" }}
+          <small v-if="[p.nick, topicName(p.draft.topicId), eventTitle(p.draft.eventId)].filter(Boolean).length">
+            {{ [p.nick, topicName(p.draft.topicId), eventTitle(p.draft.eventId)].filter(Boolean).join(" · ") }}
           </small>
           <p :class="styles.body">{{ p.draft.body }}</p>
           <div :class="styles.images">
@@ -188,8 +204,8 @@ function topicState(name: string, active: boolean) {
       <h2>内容举报</h2>
       <template v-if="admin.reports.length">
         <article v-for="r in admin.reports" :key="r.id" :class="styles.comment">
-          <strong>{{ r.title }} {{ r.comment_id ? "· 评论#" + r.comment_id : "" }}</strong>
-          <p>{{ r.reporter }}：{{ r.reason }}</p>
+          <strong>{{ r.title }}</strong>
+          <p>{{ [r.reporter, r.reason].filter(Boolean).join("：") }}</p>
           <p v-if="r.comment_body" :class="styles.body">被举报评论：{{ r.comment_body }}</p>
           <div v-if="r.status === 'PENDING'" :class="styles.actions">
             <el-button @click="openPost(r.post_id)">查看内容</el-button>

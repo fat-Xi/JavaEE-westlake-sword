@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/vue-query";
 import { api } from "../../api";
 /** admin 工作台共享的纯工具函数与静态常量（无状态、无副作用） */
 import dayjs from "dayjs";
-import type { admin as Admin, exhibitor as Exhibitor } from "api/types";
+import type { admin as Admin, exhibitor as Exhibitor, map as MapModel } from "api/types";
 
 export const ROLES: Record<string, string> = {
   ADMIN: "管理员",
@@ -26,11 +26,11 @@ export const REPORT_LABELS: Record<string, string> = {
   REMOVED: "已删除",
 };
 
-export const REVIEW_LABELS: Record<"qa" | "polls" | "comments" | "wall", [string, string]> = {
-  qa: ["让问题与解答，有序连接。", "审核参会者提问和主办方提交的答复。"],
-  polls: ["倾听观点，让选择更透明。", "审核展商提交的投票题目、选项与有效时间。"],
-  comments: ["让讨论，保有温度。", "参会者评论直接公开。可在这里删除违规评论及其回复。"],
-  wall: ["让相遇，留下真诚回响。", "审核参会者提交的签名，通过后进入公开签名墙。"],
+export const REVIEW_LABELS: Record<"qa" | "polls" | "comments" | "wall", string> = {
+  qa: "让问题与解答，有序连接。",
+  polls: "倾听观点，让选择更透明。",
+  comments: "让讨论，保有温度。",
+  wall: "让相遇，留下真诚回响。",
 };
 
 export const LOG_CATEGORIES = ["全部", "报名", "会议", "问答", "账户", "权限", "系统"];
@@ -141,6 +141,7 @@ export interface AdminMeetingView {
   features?: Exhibitor.MeetingFeature[];
   talks?: Exhibitor.MeetingTalk[];
   materials?: Exhibitor.MeetingMaterial[];
+  booths?: MapModel.ReviewBooth[];
   [key: string]: unknown;
 }
 
@@ -158,7 +159,6 @@ export interface AdminLogView {
   actor: string;
   action: string;
   target: string;
-  result: string;
 }
 
 /** 待审核内容视图行：提问/发帖/展商互动三类原始行统一加工后的扁平结构。 */
@@ -242,11 +242,12 @@ export function normalizeAdminData(
       owner: m.owner,
       status: m.status === "APPROVED" && e?.status === "CLOSED" ? "已关闭" : state(m.status),
       reason: m.reason,
-      type: p.meetingType || "会议",
+      type: p.meetingType || "",
       title: p.title || e?.title || "",
       coverTitle: p.coverTitle || p.title || e?.title || "",
       body: p.content || "",
       views: e?.views || 0,
+      booths: m.booths ?? [],
     };
   });
 
@@ -256,7 +257,7 @@ export function normalizeAdminData(
       meetings.push({
         ...e,
         body: e.content,
-        type: e.meeting_type || "会议",
+        type: e.meeting_type || "",
         coverTitle: e.cover_title || e.title,
         owner: "管理员",
         status: e.status === "OPEN" ? "已通过" : "已关闭",
@@ -321,7 +322,6 @@ export function normalizeAdminData(
     actor: l.actor || "历史账户",
     action: l.action,
     target: l.detail,
-    result: "已记录",
   }));
 
   const traffic = Array.from({ length: 7 }, (_, i) => {
@@ -361,6 +361,7 @@ export const ADMIN_MODULES = [
   "wall",
   "check",
   "live",
+  "venues",
   "forum",
   "logs",
   "stats",

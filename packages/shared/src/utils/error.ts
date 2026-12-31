@@ -23,7 +23,7 @@ export class RequestError extends Error {
 
   static fromAxiosError(err: AxiosError): RequestError {
     return new RequestError(
-      "网络异常，请稍后重试",
+      "网络异常",
       err.response?.status ?? err.code ?? ""
     );
   }

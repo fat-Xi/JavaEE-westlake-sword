@@ -93,9 +93,6 @@ function onQrReady(canvas: HTMLCanvasElement) {
 <template>
   <section :class="styles.ticketPanel">
     <h1>参会签到</h1>
-    <p>
-      报名通过后，按管理员发布的议程时间出示个人签到码。工作人员核销后，页面会显示已签到。
-    </p>
       <LoadingContainer :loading="joinsLoading" text="正在加载报名信息…">
       <ErrorState :error="joinsError" @btn-click="refetchJoins()">
       <el-form-item v-if="events.length && !meetingId" label="已通过报名的会议">
@@ -110,12 +107,12 @@ function onQrReady(canvas: HTMLCanvasElement) {
     </el-form-item>
     <EmptyState
       v-if="!events.length"
-      description="暂无审核通过的报名，暂不能使用签到服务"
+      description="暂无已通过的报名"
     />
     <el-alert
       v-if="legacyChecked"
       type="success"
-      :title="`历史会议已签到 · ${legacyChecked}。这是旧版会议签到，不代表各议程已签到。`"
+      :title="`已签到 · ${legacyChecked}`"
     />
       </ErrorState>
       </LoadingContainer>
@@ -123,11 +120,11 @@ function onQrReady(canvas: HTMLCanvasElement) {
       <ErrorState :error="attError" @btn-click="refetchAtt()">
       <div v-for="row in rows" :key="row.id" :class="styles.ticketSection">
       <h2>{{ row.title }}</h2>
-      <p>{{ row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "-" }} 至 {{ row.ends ? dayjs(row.ends).format("YYYY-MM-DD HH:mm") : "-" }}</p>
+      <p v-if="row.starts || row.ends">{{ [row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "", row.ends ? dayjs(row.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" 至 ") }}</p>
       <el-alert
         v-if="row.checked"
         type="success"
-        :title="`已签到 · ${row.checked ? dayjs(row.checked).format('YYYY-MM-DD HH:mm') : '-'}`"
+        :title="`已签到 · ${dayjs(row.checked).format('YYYY-MM-DD HH:mm')}`"
       />
       <template v-else
         ><p>
@@ -157,7 +154,7 @@ function onQrReady(canvas: HTMLCanvasElement) {
     </div>
     <EmptyState
       v-if="eventId && !rows.length"
-      description="管理员尚未发布该会议的签到活动"
+      description="该会议暂无签到议程"
     />
     <div v-if="qr" :class="styles.ticketSection">
       <VueQrcode
@@ -166,9 +163,6 @@ function onQrReady(canvas: HTMLCanvasElement) {
         :class="styles.ticketQr"
         @ready="onQrReady"
       />
-      <p>
-        这是个人身份凭证，工作人员选择对应议程后核销。请勿与管理员的签到入口二维码混淆。
-      </p>
       <a :href="qrDownloadUrl" download="个人签到码.png">下载个人签到码图片</a>
       <el-collapse :class="styles.ticketBackup">
         <el-collapse-item title="备用票据" name="token">

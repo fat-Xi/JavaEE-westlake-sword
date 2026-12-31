@@ -44,7 +44,7 @@ const { mutateAsync: reviewAsync } = useMutation({
     adminService.ReviewAccount(vars.id, { pass: vars.pass, reason: vars.reason }),
   onSuccess: async (_: void, vars: { id: number; pass: boolean; reason: string }) => {
     await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
-    ElMessage.success(vars.pass ? "审核通过，已发送通知" : "已驳回并通知申请人");
+    ElMessage.success(vars.pass ? "审核通过" : "已驳回");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -61,9 +61,8 @@ async function rejectAccount(id: string | number) {
   let value: string;
   try {
     value = (
-      await ElMessageBox.prompt("原因将发送给申请人。", "驳回申请", {
+      await ElMessageBox.prompt("请输入驳回原因", "驳回申请", {
         inputType: "textarea",
-        inputPlaceholder: "请输入驳回原因",
         inputValidator: (v: string) => {
           if (!v.trim()) return "请填写驳回原因";
           if (v.length > 200) return "最多200字";
@@ -84,7 +83,7 @@ const { mutate: removeUserMutation } = useMutation({
     adminService.DeleteUser(vars.id, { name: vars.name }),
   onSuccess: async () => {
     await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
-    ElMessage.success("账户已删除，历史业务记录保留");
+    ElMessage.success("账户已删除");
   },
   onError: (e: Error) => ElMessage.error(e.message),
 });
@@ -93,7 +92,7 @@ function removeUser(id: string | number) {
   const u = data.value.users.find((u) => u.id === id);
   if (!u || id === user.value?.id || u.role === "管理员") return;
   ElMessageBox.prompt(
-    `撤销 ${u.nick} 的访问资格，保留历史业务数据。输入账号 ${u.name} 确认。`,
+    `删除 ${u.nick} 的账户？输入账号 ${u.name} 确认。`,
     "删除账户",
     {
       inputPlaceholder: "请输入账号确认",
@@ -128,6 +127,25 @@ function userDetail(id: string | number) {
   userModal.open = true;
 }
 const approvalLabel = useApprovalLabels();
+
+const userFields = computed<[string, string][]>(() => {
+  const u = userModal.user;
+  if (!u) return [];
+  return (
+    [
+      ["网名", u.nick],
+      ["账号", u.name],
+      ["真实姓名", u.real],
+      ["类型", u.role],
+      ["邮箱", u.email],
+      ["电话", u.phone],
+      ["审核状态", u.status],
+      ["审核备注", u.reason],
+    ] as [string, string | undefined][]
+  )
+    .filter(([, v]) => !!v)
+    .map(([k, v]) => [k, v as string]);
+});
 </script>
 
 <template>
@@ -135,7 +153,6 @@ const approvalLabel = useApprovalLabels();
     <div>
       <span :class="styles.eyebrow">HUIXIANG · MANAGEMENT</span>
       <h1>让每个身份，都清晰可信。</h1>
-      <p :class="styles.muted">审核注册资料，查看账户类型，管理平台访问。</p>
     </div>
   </div>
   <div :class="styles.metrics">
@@ -161,7 +178,7 @@ const approvalLabel = useApprovalLabels();
         <!-- @vue-generic {AdminUserView} -->
         <el-table-column label="账号 / 网名" min-width="240">
           <template #default="{ row }">
-            <strong>{{ row.nick }}</strong><br /><small>{{ row.name }}</small>
+            <strong>{{ row.nick }}</strong><br v-if="row.nick !== row.name" /><small v-if="row.nick !== row.name">{{ row.name }}</small>
           </template>
         </el-table-column>
         <el-table-column label="账户类型" prop="role" width="100" />
@@ -192,7 +209,7 @@ const approvalLabel = useApprovalLabels();
           </template>
         </el-table-column>
         <template #empty>
-          <EmptyState description="没有匹配的账户" detail="新的申请将在对应会议下展示。" />
+          <EmptyState description="没有匹配的账户" />
         </template>
       </el-table>
     </div>
@@ -201,16 +218,7 @@ const approvalLabel = useApprovalLabels();
   <el-dialog v-model="userModal.open" title="注册资料" width="min(700px, 92vw)">
     <el-descriptions :column="1" :class="styles.infoDesc">
       <el-descriptions-item
-        v-for="[k, v] in [
-          ['网名', userModal.user?.nick],
-          ['账号', userModal.user?.name],
-          ['真实姓名', userModal.user?.real],
-          ['类型', userModal.user?.role],
-          ['邮箱', userModal.user?.email],
-          ['电话', userModal.user?.phone],
-          ['审核状态', userModal.user?.status],
-          ['审核备注', userModal.user?.reason || '无'],
-        ]"
+        v-for="[k, v] in userFields"
         :key="k"
         :label="k"
       >{{ v }}</el-descriptions-item>
