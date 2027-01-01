@@ -769,9 +769,9 @@
 - 页面级 toast 计数 `0`（不再双写）✓
 - 证据：`p70-dialog-open.png`（正常态无 alert）、`p70-dialog-error.png`（失败态弹层内红条）。
 
-### P72【P48 同源，第 2 处】`/admin/meetings` 筛选 tab 缺「已撤销」「已关闭」两档，这两类会议在任何 tab 下都不可见
+### P72【P48 同源，第 2 处】`/admin/meetings` 筛选 tab 缺「已撤销」「已关闭」两档，这两类会议没有专属筛选入口
 
-- **现象**：`/admin/meetings` 顶部 tab 为 `['待审核', '已通过', '已驳回', '全部']`，但会议 `status` 由两条分支合成：审批分支 `state(m.status)`（待审核/已通过/已驳回/已撤销/已删除）、管理员直接创建分支 `e.status==='OPEN' ? '已通过' : '已关闭'`，共 6 种取值。实测 `desk.meetings` 8 条（`APPROVED` 6 / `WITHDRAWN` 1 / `REJECTED` 1）+ 直接创建 9 条，会议 18 的审批记录 `status=WITHDRAWN`、`events.status=CLOSED`，切遍四个 tab 均查不到它（含「全部」）。
+- **现象**：`/admin/meetings` 顶部 tab 为 `['待审核', '已通过', '已驳回', '全部']`，但会议 `status` 由两条分支合成：审批分支 `state(m.status)`（待审核/已通过/已驳回/已撤销/已删除）、管理员直接创建分支 `e.status==='OPEN' ? '已通过' : '已关闭'`，共 6 种取值。实测 `desk.meetings` 8 条（`APPROVED` 6 / `WITHDRAWN` 1 / `REJECTED` 1）+ 直接创建 9 条，会议 18 的审批记录 `status=WITHDRAWN`、`events.status=CLOSED`：切「待审核」「已通过」「已驳回」三个 tab 均查不到它，**只有「全部」能看见**（实测「全部」17 张卡片、命中该会议 1 张）。
 - **根因**：[meetings/index.vue:L265](file:///d:/Documents/公务/学业/作业/31JavaEE/课设/JavaEE-westlake-sword/apps/pc/src/pages/admin/meetings/index.vue#L265) 的 tab 选项未覆盖 `status` 全集；`meetingRows` 用 `tab === '全部' || m.status === tab` 精确匹配，非「全部」档时 `已撤销`/`已关闭` 无对应档位。
 - **判据**：分类筛选的档位必须是该维度取值的**全集划分**（同 P48）。注意 `'全部'` 走 `||` 短路所以数据不会丢，**真正的后果是「筛选入口缺失」而非「数据丢失」**——不能因为「切全部还能看见」就判无缺陷。
 - **整改**：tab 补「已撤销」「已关闭」，改为 `['待审核', '已通过', '已驳回', '已撤销', '已关闭', '全部']`。实测切「已撤销」可见 1 张卡片（`撤销泄漏验收会议`），切「全部」17 张卡片含该条，`approvedButClosed=0` 说明当前数据无「已关闭」但档位已就位。
