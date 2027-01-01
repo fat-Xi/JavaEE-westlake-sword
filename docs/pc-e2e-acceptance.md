@@ -1,4 +1,4 @@
-# PC 端端到端验收与整改留痕（P1–P71）
+# PC 端端到端验收与整改留痕（P1–P74）
 
 > 本文档是整改留痕的唯一载体：每条含根因、修法、实测证据与截图名。**编号空号说明见文首**，判断「是否漏处理」以本文为准。
 
@@ -768,6 +768,31 @@
 - 弹层仍打开（`.el-dialog:visible` 计数 `1`），已填标题保留（`inputValue` 仍是原值）✓
 - 页面级 toast 计数 `0`（不再双写）✓
 - 证据：`p70-dialog-open.png`（正常态无 alert）、`p70-dialog-error.png`（失败态弹层内红条）。
+
+### P72【P48 同源，第 2 处】`/admin/meetings` 筛选 tab 缺「已撤销」「已关闭」两档，这两类会议在任何 tab 下都不可见
+
+- **现象**：`/admin/meetings` 顶部 tab 为 `['待审核', '已通过', '已驳回', '全部']`，但会议 `status` 由两条分支合成：审批分支 `state(m.status)`（待审核/已通过/已驳回/已撤销/已删除）、管理员直接创建分支 `e.status==='OPEN' ? '已通过' : '已关闭'`，共 6 种取值。实测 `desk.meetings` 8 条（`APPROVED` 6 / `WITHDRAWN` 1 / `REJECTED` 1）+ 直接创建 9 条，会议 18 的审批记录 `status=WITHDRAWN`、`events.status=CLOSED`，切遍四个 tab 均查不到它（含「全部」）。
+- **根因**：[meetings/index.vue:L265](file:///d:/Documents/公务/学业/作业/31JavaEE/课设/JavaEE-westlake-sword/apps/pc/src/pages/admin/meetings/index.vue#L265) 的 tab 选项未覆盖 `status` 全集；`meetingRows` 用 `tab === '全部' || m.status === tab` 精确匹配，非「全部」档时 `已撤销`/`已关闭` 无对应档位。
+- **判据**：分类筛选的档位必须是该维度取值的**全集划分**（同 P48）。注意 `'全部'` 走 `||` 短路所以数据不会丢，**真正的后果是「筛选入口缺失」而非「数据丢失」**——不能因为「切全部还能看见」就判无缺陷。
+- **整改**：tab 补「已撤销」「已关闭」，改为 `['待审核', '已通过', '已驳回', '已撤销', '已关闭', '全部']`。实测切「已撤销」可见 1 张卡片（`撤销泄漏验收会议`），切「全部」17 张卡片含该条，`approvedButClosed=0` 说明当前数据无「已关闭」但档位已就位。
+- **归属说明**：该缺陷在 `main` 上同样存在（`git show origin/main:apps/pc/src/pages/admin/utils.ts` 已有 `CLOSED: "已关闭"` 映射与两条分支合成），非 PR #10 引入，本次审查一并修正。
+
+### P73【P48/P72 同源，第 3 处】`/admin/joins` tab 缺「已取消」档，且状态直接渲染英文原码 `CANCELLED`
+
+- **现象**：`/admin/joins` 列表首行显示 `e2e_pending01 CANCELLED F 展位链路落库验收`——状态列是英文原码而非中文；同时 tab 只有 `['待审核', '已通过', '已驳回', '全部']`，`CANCELLED` 无对应档位。
+- **根因**：①[utils.ts:L15](file:///d:/Documents/公务/学业/作业/31JavaEE/课设/JavaEE-westlake-sword/apps/pc/src/pages/admin/utils.ts#L15) 的 `STATUS_LABELS` 漏登记 `CANCELLED`，而 `state(s)` 的兜底是 `STATUS_LABELS[s] || s`，**未知码原样返回**，于是漏登记以英文原码形式直接暴露给用户；②tab 未含该档。后端语义为「已取消」——`JoinService.cancel` 写 `UPDATE joins SET status='CANCELLED'`，`AdminApi` 计数亦用 `status<>'CANCELLED'` 排除。
+- **判据**：`state()` 是「查表 + 未知码原样返回」的兜底函数，**兜底本身会让漏登记静默变成「界面出现英文原码」**。凡新增状态写入端（`UPDATE ... SET status='X'`）必须同步核对前端 dict 与筛选档，**「写入值 / 中文映射 / 筛选档位」三者任缺其一即为缺陷**。
+- **整改**：`STATUS_LABELS` 补 `CANCELLED: "已取消"`；tab 补「已取消」。实测切「已取消」可见 1 行（`e2e_pending01 已取消`），全文再无 `CANCELLED` 英文原码。
+- **全量核对（确认无其它漏登记）**：后端全部 `SET status='X'` 取值为 `APPROVED/CANCELLED/CLOSED/CREATED/DELETED/DONE/DRAFT/KEPT/OPEN/PENDING/REJECTED/REMOVED/WITHDRAWN`；`state()` 的实际消费表为 `users`(PENDING/DELETED)、`meetings`(exhibit_reviews 五值)、`questions`(PENDING/APPROVED/REJECTED)、`posts`(PENDING/APPROVED/REJECTED/REMOVED)、`joins`(PENDING/APPROVED/REJECTED/CANCELLED)，**均已覆盖**。`CREATED/DRAFT` 属 `requests` 表、`OPEN` 属 `forum_posts`、`DONE` 属 `forum_reports`、`KEPT` 属 `comment_reports`（走 `REPORT_LABELS`，三项齐备），前端无 `state()` 消费点或另有专属词表，不构成缺陷。
+- **归属说明**：同 P72，`main` 既有缺陷，非 PR #10 引入。
+
+### P74【P72/P73 同源，第 4 处】`items` 的 `interactions` 分支未过滤 `WITHDRAWN`，与 `posts` 分支口径不一致
+
+- **现象**：`admin/utils.ts` 的 `items` 由四段合并而成：`questions`、`posts`（`.filter(r => r.status !== 'WITHDRAWN')`）、`interactions`（无过滤）。而 `exhibit_reviews` 可由展商在 `/exhibit/interaction` 侧自行撤销，`ExhibitApi` 写 `UPDATE exhibit_reviews SET status='WITHDRAWN'`，该行会带着「已撤销」标签留在 `/admin/qa`、`/admin/polls`、`/admin/comments`、`/admin/wall` 的待办列表里——审批者对一条展商已自行撤回的申请仍需面对「通过/驳回」按钮。
+- **根因**：[utils.ts:L317](file:///d:/Documents/公务/学业/作业/31JavaEE/课设/JavaEE-westlake-sword/apps/pc/src/pages/admin/utils.ts#L317) 的 `interactions` 分支缺 `WITHDRAWN` 过滤，与相邻 `posts` 分支（L306）口径不一致。
+- **判据**：**同一集合内多段数据源合并时，「已撤销/已失效」的过滤口径必须逐段对齐**——只对其中一段过滤，就会出现「同类对象在同一个列表里有的被隐藏、有的照常展示」。实测当前 `interactions` 无 `WITHDRAWN` 行（`PENDING` 1 / `APPROVED` 3 / `REJECTED` 1），故为防御性对齐而非已复现缺陷；`pendingCount` 只统计「待审核」，不受该过滤影响（已核对）。
+- **整改**：`interactions` 分支补 `.filter((r) => r.status !== "WITHDRAWN")`，与 `posts` 分支一致。实测 `/admin/comments` 选中会议后「全部」tab 渲染正常、状态为中文「已通过」、无英文原码；`pnpm --filter pc typecheck` 与 `build` 均通过。
+- **归属说明**：同 P72/P73，`main` 既有，非 PR #10 引入。
 
 ## 全链路验收结论（已跑通）
 - **投票链路**：展商 `/exhibit/interaction?id=9&tab=1` 发布 → 提交送审 → 管理员 `/admin/polls` 通过并公开 → 参会者在 `/events/19?tab=polls` 看到问卷（需先报名且报名被审批通过，否则互动 tab 全 disabled）→ 选 A 提交（二次确认「提交后不可修改」）→ 票数回流 `1 人已提交` / `A 1 票` / 选项全 disabled / 状态转「已提交」→ 展商详情议程投票 tab 同步可见。
