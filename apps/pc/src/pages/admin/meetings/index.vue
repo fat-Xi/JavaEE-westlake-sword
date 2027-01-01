@@ -161,12 +161,16 @@ const approvalLabel = useApprovalLabels();
         <template v-if="posterImages(currentMeeting).length">
           <h3>轮播海报 · {{ posterImages(currentMeeting).length }} 张</h3>
           <div :class="styles.grid">
-            <el-image
-              v-for="(v, i) in posterImages(currentMeeting)"
-              :key="i"
-              :class="styles.detailPoster"
-              :src="v"
-            />
+            <template v-for="v in posterImages(currentMeeting)" :key="v">
+              <el-image
+                v-if="coverOf(v)"
+                :class="styles.detailPoster"
+                :src="coverOf(v)"
+                @error="onCoverError(v)"
+                @load="onCoverLoad($event, v)"
+              />
+              <div v-else :class="styles.posterBroken">图片无法显示</div>
+            </template>
           </div>
         </template>
         <h3 v-if="currentMeeting.booths?.length">展位占用 · {{ currentMeeting.booths.length }} 个</h3>
