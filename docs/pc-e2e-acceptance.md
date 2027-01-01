@@ -788,10 +788,10 @@
 
 ### P74【P72/P73 同源，第 4 处】`items` 的 `interactions` 分支未过滤 `WITHDRAWN`，与 `posts` 分支口径不一致
 
-- **现象**：`admin/utils.ts` 的 `items` 由四段合并而成：`questions`、`posts`（`.filter(r => r.status !== 'WITHDRAWN')`）、`interactions`（无过滤）。而 `exhibit_reviews` 可由展商在 `/exhibit/interaction` 侧自行撤销，`ExhibitApi` 写 `UPDATE exhibit_reviews SET status='WITHDRAWN'`，该行会带着「已撤销」标签留在 `/admin/qa`、`/admin/polls`、`/admin/comments`、`/admin/wall` 的待办列表里——审批者对一条展商已自行撤回的申请仍需面对「通过/驳回」按钮。
-- **根因**：[utils.ts:L317](file:///d:/Documents/公务/学业/作业/31JavaEE/课设/JavaEE-westlake-sword/apps/pc/src/pages/admin/utils.ts#L317) 的 `interactions` 分支缺 `WITHDRAWN` 过滤，与相邻 `posts` 分支（L306）口径不一致。
-- **判据**：**同一集合内多段数据源合并时，「已撤销/已失效」的过滤口径必须逐段对齐**——只对其中一段过滤，就会出现「同类对象在同一个列表里有的被隐藏、有的照常展示」。实测当前 `interactions` 无 `WITHDRAWN` 行（`PENDING` 1 / `APPROVED` 3 / `REJECTED` 1），故为防御性对齐而非已复现缺陷；`pendingCount` 只统计「待审核」，不受该过滤影响（已核对）。
-- **整改**：`interactions` 分支补 `.filter((r) => r.status !== "WITHDRAWN")`，与 `posts` 分支一致。实测 `/admin/comments` 选中会议后「全部」tab 渲染正常、状态为中文「已通过」、无英文原码；`pnpm --filter pc typecheck` 与 `build` 均通过。
+- **现象**：`admin/utils.ts` 的 `items` 由四段合并而成：`questions`、`posts`（`.filter(r => r.status !== 'WITHDRAWN')`）、`interactions`（**无过滤**）。`exhibit_reviews` 可由展商在 `/exhibit/interaction` 侧自行撤销（`ExhibitApi` 写 `UPDATE exhibit_reviews SET status='WITHDRAWN'`），故这一支理论上会带出「已撤销」行。**但实测该缺陷当前不可复现**——后端 [AdminDesk.java:L50](file:///d:/Documents/公务/学业/作业/31JavaEE/课设/JavaEE-westlake-sword/src/main/java/com/zjut/westlakesword/AdminDesk.java#L50) 的 `interactions` SQL 已写 `WHERE r.status<>'WITHDRAWN'`，`WITHDRAWN` 行根本到不了前端；实测 `desk.interactions` 5 行全为 `PENDING` 1 / `APPROVED` 3 / `REJECTED` 1，无一行 `WITHDRAWN`。
+- **根因**：[utils.ts:L317](file:///d:/Documents/公务/学业/作业/31JavaEE/课设/JavaEE-westlake-sword/apps/pc/src/pages/admin/utils.ts#L317) 的 `interactions` 分支缺 `WITHDRAWN` 过滤，与相邻 `posts` 分支（L306）口径不一致。**注意 `posts` 分支的过滤才是真正必要的**——`AdminDesk` 的 `posts` SQL（`WHERE t.kind IN ('COMMENT','WALL')`）**没有**过滤 `WITHDRAWN`，而 `forum_posts` 的撤稿写 `status=IF(status='PENDING','WITHDRAWN',status)`；`interactions` 的过滤是**后端已过滤情况下的双保险**。
+- **判据**：**同一集合内多段数据源合并时，「已撤销/已失效」的过滤口径必须逐段对齐**——只对其中一段过滤，就会出现「同类对象在同一个列表里有的被隐藏、有的照常展示」。**同时要分清「前端冗余防御」与「已复现缺陷」：判后端是否已过滤，看对应接口 SQL 的 `WHERE`，不能只看前端代码就断定用户会看到脏数据。** 本次 `interactions` 属前者（后端已挡），`posts` 属后者（后端未挡、前端必须挡）。`pendingCount` 只统计「待审核」，不受该过滤影响（已核对）。
+- **整改**：`interactions` 分支补 `.filter((r) => r.status !== "WITHDRAWN")`，与 `posts` 分支一致，形成「后端已挡 + 前端兜底」的双层口径。实测 `/admin/comments` 选中「数字安全创新交流日」后「全部」tab 渲染 2 条评论、状态为中文「已通过」、全文无 `CANCELLED/WITHDRAWN/PENDING/APPROVED/REJECTED/REMOVED` 英文原码；`pnpm --filter pc typecheck` 与 `build` 均通过。
 - **归属说明**：同 P72/P73，`main` 既有，非 PR #10 引入。
 
 ## 全链路验收结论（已跑通）
