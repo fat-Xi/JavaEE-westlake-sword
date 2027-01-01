@@ -262,7 +262,7 @@ const approvalLabel = useApprovalLabels();
     </div>
     <div :class="styles.toolbar">
       <div :class="styles.tabs">
-        <el-segmented v-model="tab" :options="['待审核', '已通过', '已驳回', '全部']" />
+        <el-segmented v-model="tab" :options="['待审核', '已通过', '已驳回', '已撤销', '已关闭', '全部']" />
       </div>
     </div>
     <div :class="[styles.grid, styles.enter]">

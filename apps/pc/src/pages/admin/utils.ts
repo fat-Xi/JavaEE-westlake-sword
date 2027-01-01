@@ -19,6 +19,7 @@ export const STATUS_LABELS: Record<string, string> = {
   WITHDRAWN: "已撤销",
   REMOVED: "已删除",
   CLOSED: "已关闭",
+  CANCELLED: "已取消",
 };
 
 export const REPORT_LABELS: Record<string, string> = {
@@ -104,8 +105,8 @@ export function growth(value: number | string, previous: number | string, since:
 /** 提取会议海报列表：优先 posters，其次单张 poster */
 export function posterImages(m: AdminMeetingView | null | undefined): string[] {
   if (!m) return [];
-  const posters = m.posters;
-  if (Array.isArray(posters) && posters.length) return posters;
+  const posters = Array.isArray(m.posters) ? m.posters : parseJSON<string[]>(m.posters, []);
+  if (posters.length) return posters;
   return m.poster ? [m.poster] : [];
 }
 
@@ -313,26 +314,28 @@ export function normalizeAdminData(
         role: "参会者",
         status: state(r.status),
       })),
-    ...(desk?.interactions ?? []).map((r) => {
-      const p = parseJSON<InteractionPayload>(r.payload, {});
-      const first = Array.isArray(p.questions) ? p.questions[0] : undefined;
-      return {
-        ...p,
-        id: "i" + r.id,
-        source: "interaction",
-        sourceId: r.id,
-        event: r.event_id,
-        kind: r.kind === "ANSWER" ? "qa" : r.kind === "POLL" ? "polls" : "check",
-        role: "展商",
-        author: r.author,
-        status: state(r.status),
-        reason: r.reason,
-        body: p.answer || p.title || p.talkTitle,
-        question: p.questionText || p.question || first?.title,
-        options: p.options ?? first?.options,
-        talk: p.talkId,
-      };
-    }),
+    ...(desk?.interactions ?? [])
+      .filter((r) => r.status !== "WITHDRAWN")
+      .map((r) => {
+        const p = parseJSON<InteractionPayload>(r.payload, {});
+        const first = Array.isArray(p.questions) ? p.questions[0] : undefined;
+        return {
+          ...p,
+          id: "i" + r.id,
+          source: "interaction",
+          sourceId: r.id,
+          event: r.event_id,
+          kind: r.kind === "ANSWER" ? "qa" : r.kind === "POLL" ? "polls" : "check",
+          role: "展商",
+          author: r.author,
+          status: state(r.status),
+          reason: r.reason,
+          body: p.answer || p.title || p.talkTitle,
+          question: p.questionText || p.question || first?.title,
+          options: p.options ?? first?.options,
+          talk: p.talkId,
+        };
+      }),
   ];
 
   const logs: AdminLogView[] = (desk?.logs ?? []).map((l) => ({
