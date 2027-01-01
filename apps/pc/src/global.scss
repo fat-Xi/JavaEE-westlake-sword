@@ -129,6 +129,15 @@ body {
   }
 }
 
+// 错误位是「内容」不是「浮层」：EP 默认 position: absolute 不占位，
+// 长文案（含格式说明）在窄栅格里折行后会压住下一字段的标签或提交按钮。
+// 回归文档流后，字段被撑高即自带分隔。
+.el-form-item__error {
+  position: static;
+  padding-top: 4px;
+  line-height: 1.4;
+}
+
 // 去掉 element 默认 15vh/50px 上下边距：容器转 flex，靠 .el-dialog 的 margin:auto 双向居中；
 // 内容超高时 auto 归零、由 overlay 内部滚动，不裁顶部
 .el-overlay-dialog {

@@ -57,10 +57,7 @@ public class ForumApi {
   }
 
   void note(long recipient, long sender, long post, String text) {
-    if (recipient != sender) store.note(
-      recipient,
-      text + " · 广场帖子#" + post
-    );
+    if (recipient != sender) store.note(recipient, text, "post", post);
   }
 
   record Form(
@@ -663,9 +660,9 @@ public class ForumApi {
       "广场帖子「" +
         p.get("title") +
         "」" +
-        (r.pass() ? "审核通过" : "被驳回：" + r.reason()) +
-        " · 广场帖子#" +
-        id
+        (r.pass() ? "审核通过" : "被驳回：" + r.reason()),
+      "post",
+      id
     );
     store.log(
       operator,
@@ -695,7 +692,9 @@ public class ForumApi {
       erase(id);
       store.note(
         Store.num(p, "user_id"),
-        "广场帖子#" + id + "已移除：" + m.reason()
+        "广场帖子「" + p.get("title") + "」已移除：" + m.reason(),
+        "post",
+        id
       );
     } else {
       Api.check(

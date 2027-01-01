@@ -56,6 +56,7 @@ const currentId = ref("");
 const autoRead = ref(false);
 const rate = ref(1);
 const managing = ref(false);
+const manageError = ref("");
 const chosen = ref<string[]>([]);
 const voiceInput = ref<InstanceType<typeof AiVoiceInput> | null>(null);
 const examples = ref([...defaults]);
@@ -287,7 +288,7 @@ async function deleteSelected() {
     chosen.value = [];
     if (removedCurrent) openChat("");
   } catch (e) {
-    if (e instanceof Error) ElMessage.error(e.message);
+    if (e instanceof Error) manageError.value = e.message;
   }
 }
 
@@ -621,7 +622,7 @@ onBeforeUnmount(() => {
           </el-select>
           <el-button
             :disabled="locked || !conversations.length"
-            @click="chosen = []; managing = true"
+            @click="chosen = []; manageError = ''; managing = true"
           >
             管理会话
           </el-button>
@@ -665,6 +666,14 @@ onBeforeUnmount(() => {
           :show-close="!removingChats"
           :close-on-press-escape="!removingChats"
         >
+          <el-alert
+            v-if="manageError"
+            type="error"
+            :title="manageError"
+            show-icon
+            closable
+            @close="manageError = ''"
+          />
           <el-checkbox
             v-model="allChosen"
             :indeterminate="chosen.length > 0 && !allChosen"

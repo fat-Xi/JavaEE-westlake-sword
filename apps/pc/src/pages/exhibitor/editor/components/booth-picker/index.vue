@@ -3,8 +3,9 @@ import { useQuery } from "@tanstack/vue-query";
 import { MAP_QUERY_KEY } from "api/query-key";
 import type { exhibitor as Exhibitor, map as MapModel } from "api/types";
 import dayjs from "dayjs";
+import { formatMonthDayTime } from "@/utils/datetime";
 import { computed, watch } from "vue";
-import { EmptyState } from "shared";
+import { EmptyState, ErrorState } from "shared";
 
 import { mapService } from "../../../../../api";
 import IndoorMap from "../../../../../components/indoor-map/index.vue";
@@ -48,6 +49,14 @@ const floors = computed<MapModel.Floor[]>(() => floorsQuery.floors.value);
 
 const floorIdRef = computed(() => props.floorId ?? 0);
 const { shapes } = useFloorData(floorIdRef);
+
+/** 建筑或楼层任一读取失败都收敛到同一个错误位，避免失败被空态掩盖。 */
+const error = computed<Error | null>(() => buildingsQuery.error.value ?? floorsQuery.error.value);
+
+function retryTree() {
+  buildingsQuery.refetch();
+  floorsQuery.refetch();
+}
 
 /** 建筑就绪后落到首个可用项；缓存温热时首帧已非空，故必须 immediate。 */
 watch(
@@ -196,7 +205,7 @@ function conflictText(shapeId: number): string {
   const hits = conflicts.value[shapeId];
   if (!hits) return "";
   return hits
-    .map((row) => `${dayjs(row.starts).format("MM-DD HH:mm")} 起已被${row.title ? `「${row.title}」` : "其他议程"}占用`)
+    .map((row) => `${formatMonthDayTime(row.starts)} 起已被${row.title ? `「${row.title}」` : "其他议程"}占用`)
     .join("；");
 }
 
@@ -257,8 +266,14 @@ function removeBooth(shapeId: number) {
       </el-select>
     </div>
 
+    <ErrorState
+      v-if="error"
+      :error="error"
+      @btn-click="retryTree"
+    />
+
     <EmptyState
-      v-if="venueId && !buildingsQuery.isLoading && buildings.length === 0"
+      v-else-if="venueId && !buildingsQuery.isLoading && buildings.length === 0"
       description="该场馆还没有已发布建筑"
     />
 

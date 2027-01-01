@@ -1,30 +1,22 @@
 <script setup lang="ts">
 import { highlightLocation } from "@/utils/location-highlight";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
+import { formatDateTime, formatTimeRange } from "@/utils/datetime";
 import dayjs from "dayjs";
 import { computed, onMounted, reactive, ref } from "vue";
-import { EmptyState } from "shared";
+import { EmptyState, ErrorState } from "shared";
 
 import { adminService } from "../../../api";
-import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { badgeClass, date, normalizeAdminData, stage } from "../utils";
+import { useAdminDesk } from "../use-admin-desk";
+import { badgeClass, date, stage } from "../utils";
 import type { AdminSessionView, AdminTalkView } from "../utils";
 import type { admin as Admin } from "api/types";
 import MetricCard from "../components/metric-card/index.vue";
 import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
-const { data: deskData } = useQuery({
-  queryKey: [ADMIN_QUERY_KEY.DESK],
-  queryFn: async () => {
-    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
-    return { desk, analytics };
-  },
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
-});
-const data = computed(() => normalizeAdminData(deskData.value));
+const { data, isError, error, refetch } = useAdminDesk();
 
 const modal = reactive<{
   kind: string;
@@ -62,6 +54,11 @@ const checkRequests = computed(() =>
   data.value.items.filter((r) => r.kind === "check" && r.status === "待审核"),
 );
 
+/** 该议程是否已有展商待审签到申请；有则管理员不能再自行发布，否则后端必然拒绝 */
+function hasPendingRequest(talkId: number | string): boolean {
+  return checkRequests.value.some((r) => String(r.talk) === String(talkId));
+}
+
 const modalOpen = computed({
   get: () => modal.kind !== "",
   set: (v: boolean) => {
@@ -76,12 +73,15 @@ const modalTitle = computed(() => {
   return "";
 });
 
+const publishError = ref("");
+
 function publishCheck(id: string | number) {
   const t = data.value.talks.find((t) => t.id === id);
   if (!t) return;
   modal.talk = t;
   modal.starts = date(0);
   modal.ends = t.ends;
+  publishError.value = "";
   modal.kind = "publishCheck";
 }
 
@@ -98,7 +98,9 @@ const { mutate: saveCheckMutation, isPending: isSavingCheck } = useMutation({
     await queryClient.invalidateQueries({ queryKey: [ADMIN_QUERY_KEY.DESK] });
     ElMessage.success("签到场次已发布");
   },
-  onError: (e: Error) => ElMessage.error(e.message),
+  onError: (e: Error) => {
+    publishError.value = e.message;
+  },
 });
 
 function saveCheck() {
@@ -210,6 +212,8 @@ async function rejectItem(id: string | number): Promise<boolean> {
       <h1>签到有序，现场从容。</h1>
     </div>
   </div>
+  <ErrorState v-if="isError" :error="error" @btn-click="refetch()" />
+  <template v-else>
   <section :class="styles.panel">
     <h2>会议议程</h2>
     <div :class="styles.tableWrap">
@@ -224,7 +228,7 @@ async function rejectItem(id: string | number): Promise<boolean> {
         <!-- @vue-generic {AdminTalkView} -->
         <el-table-column label="时间 / 会场">
           <template #default="{ row }">
-            <span v-if="row.starts || row.ends">{{ [row.starts ? dayjs(row.starts).format("YYYY/MM/DD HH:mm:ss") : "", row.ends ? dayjs(row.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ") }}</span><br v-if="row.room && (row.starts || row.ends)" /><small v-if="row.room">{{ row.room }}</small>
+            <span v-if="row.starts || row.ends">{{ formatTimeRange(row.starts, row.ends, true) }}</span><br v-if="row.room && (row.starts || row.ends)" /><small v-if="row.room">{{ row.room }}</small>
           </template>
         </el-table-column>
         <!-- @vue-generic {AdminTalkView} -->
@@ -245,10 +249,18 @@ async function rejectItem(id: string | number): Promise<boolean> {
             <el-button
               v-else
               type="primary"
-              :disabled="stage(row) !== '进行中'"
+              :disabled="stage(row) !== '进行中' || hasPendingRequest(row.id)"
               @click="publishCheck(row.id)"
             >
-              {{ stage(row) === "进行中" ? "发布签到" : stage(row) === "未开始" ? "议程尚未开始" : "议程已结束" }}
+              {{
+                hasPendingRequest(row.id)
+                  ? "先处理展商申请"
+                  : stage(row) === "进行中"
+                    ? "发布签到"
+                    : stage(row) === "未开始"
+                      ? "议程尚未开始"
+                      : "议程已结束"
+              }}
             </el-button>
           </template>
         </el-table-column>
@@ -259,17 +271,19 @@ async function rejectItem(id: string | number): Promise<boolean> {
     <h2>展商签到申请</h2>
     <div v-for="r in checkRequests" :key="r.id" :class="styles.item">
       <h3>{{ r.body }}</h3>
-      <p v-if="r.starts || r.ends || r.author">{{ [[r.starts ? dayjs(r.starts).format("YYYY/MM/DD HH:mm:ss") : "", r.ends ? dayjs(r.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — "), r.author].filter(Boolean).join(" · ") }}</p>
+      <p v-if="r.starts || r.ends || r.author">{{ [[r.starts || r.ends ? formatTimeRange(r.starts, r.ends, true) : ""], r.author].filter(Boolean).join(" · ") }}</p>
       <el-button type="danger" plain @click="rejectItem(r.id)">驳回</el-button>
       <el-button type="success" plain @click="reviewItem(r.id, true)">审核通过并发布</el-button>
     </div>
     <EmptyState v-if="!checkRequests.length" description="暂无待审核签到申请" />
   </section>
+  </template>
 
   <el-dialog v-model="modalOpen" :title="modalTitle" width="min(700px, 92vw)" @opened="highlightCheckResult">
     <template v-if="modal.kind === 'publishCheck' && modal.talk">
       <h3>{{ modal.talk.title }}</h3>
-      <p v-if="modal.talk.room || modal.talk.starts || modal.talk.ends" :class="styles.muted">{{ [modal.talk.room, [modal.talk.starts ? dayjs(modal.talk.starts).format("YYYY/MM/DD HH:mm:ss") : "", modal.talk.ends ? dayjs(modal.talk.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ")].filter(Boolean).join(" · ") }}</p>
+      <p v-if="modal.talk.room || modal.talk.starts || modal.talk.ends" :class="styles.muted">{{ [modal.talk.room, formatTimeRange(modal.talk.starts, modal.talk.ends, true)].filter(Boolean).join(" · ") }}</p>
+      <el-alert v-if="publishError" :title="publishError" type="error" show-icon :closable="false" style="margin-bottom: 12px" />
       <el-form :class="styles.form" label-position="top" @submit.prevent>
         <div :class="styles.formGrid">
           <el-form-item label="开始时间" required>
@@ -300,20 +314,28 @@ async function rejectItem(id: string | number): Promise<boolean> {
 
     <template v-else-if="modal.kind === 'checkResult' && modal.result">
       <h3 ref="resultAnchor">{{ modal.result.t.title }}</h3>
-      <p v-if="modal.result.s.starts || modal.result.s.ends">{{ [modal.result.s.starts ? dayjs(modal.result.s.starts).format("YYYY/MM/DD HH:mm:ss") : "", modal.result.s.ends ? dayjs(modal.result.s.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ") }}</p>
+      <p v-if="modal.result.s.starts || modal.result.s.ends">{{ formatTimeRange(modal.result.s.starts, modal.result.s.ends, true) }}</p>
       <div :class="styles.metrics" style="grid-template-columns: 1fr 1fr">
-        <MetricCard label="实际核销" :value="modal.result.rows.length" />
+        <MetricCard label="实际核销" :value="modal.result.rows.filter((r) => r.attended).length" />
         <MetricCard label="已通过报名" :value="modal.result.eligible" />
       </div>
       <div :class="styles.tableWrap">
         <el-table :class="styles.table" :data="modal.result.rows">
           <el-table-column label="参会者" prop="nick" />
+          <el-table-column label="签到状态">
+            <template #default="{ row }">
+              <el-tag round :type="row.attended ? 'success' : 'info'">{{ row.attended ? "已签到" : "未签到" }}</el-tag>
+            </template>
+          </el-table-column>
           <!-- @vue-generic {Admin.AttendanceResultsResponse["rows"][number]} -->
           <el-table-column label="核销时间">
-            <template #default="{ row }"><span v-if="row.checked">{{ dayjs(row.checked).format("YYYY/MM/DD HH:mm:ss") }}</span></template>
+            <template #default="{ row }"><span v-if="row.checked">{{ formatDateTime(row.checked, true) }}</span></template>
           </el-table-column>
-          <el-table-column label="工作人员" prop="staff" />
+          <el-table-column label="工作人员">
+            <template #default="{ row }"><span v-if="row.staff">{{ row.staff }}</span></template>
+          </el-table-column>
         </el-table>
+        <EmptyState v-if="!modal.result.rows.length" description="本会议还没有已通过报名的参会者，暂无可核对的签到名单" />
       </div>
     </template>
   </el-dialog>

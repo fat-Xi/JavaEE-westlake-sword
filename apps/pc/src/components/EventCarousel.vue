@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref, onMounted, onBeforeUnmount, watch } from "vue";
 
-import dayjs from "dayjs";
+import { formatYear } from "@/utils/datetime";
 import type { event as Event } from "api/types";
 import { EmptyState } from "shared";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import styles from "./EventCarousel.module.scss";
 
 interface CarouselSlide {
@@ -14,7 +15,6 @@ interface CarouselSlide {
   place?: string;
   target?: string;
   action?: string;
-  imageOnly?: boolean;
   starts?: string;
   ends?: string;
   signatures?: Event.EventPostRow[];
@@ -26,6 +26,7 @@ const props = withDefaults(defineProps<{ slides?: CarouselSlide[] }>(), {
 const emit = defineEmits(["open"]);
 const index = ref(0),
   paused = ref(false);
+const { usable: posterOf, onError: onPosterError, onLoad: onPosterLoad } = useImageFallback();
 function move(step: number) {
   index.value =
     (index.value + step + props.slides.length) % props.slides.length;
@@ -98,11 +99,14 @@ onBeforeUnmount(() => clearInterval(timer));
       @keydown.space.prevent="choose(i)"
     >
       <el-image
-        v-if="slide.poster"
+        v-if="posterOf(slide.poster)"
         :class="styles.livePoster"
-        :src="slide.poster"
+        :src="posterOf(slide.poster)"
         fit="cover"
+        @error="onPosterError(slide.poster)"
+        @load="onPosterLoad($event, slide.poster)"
       />
+      <div v-if="posterOf(slide.poster)" :class="styles.posterVeil" aria-hidden="true"></div>
       <template v-if="slide.signatures"
         ><h2 v-if="slide.title">{{ slide.title }}</h2>
         <div :class="styles.signatureBoard">
@@ -117,11 +121,11 @@ onBeforeUnmount(() => clearInterval(timer));
           <p v-if="!slide.signatures.length">暂无签名</p>
         </div></template
       >
-      <template v-else-if="!slide.imageOnly"
-        ><div :class="styles.slideOrbit" aria-hidden="true"></div>
+      <template v-else
+        ><div v-if="!posterOf(slide.poster)" :class="styles.slideOrbit" aria-hidden="true"></div>
         <div :class="styles.slideCopy">
           <span :class="styles.eyebrow"
-            >WESTLAKE SUMMIT / {{ dayjs().format("YYYY") }}</span
+            >WESTLAKE SUMMIT / {{ formatYear(new Date().toISOString()) }}</span
           >
           <h1 v-if="slide.title">{{ slide.title }}</h1>
           <p v-if="slide.subtitle || slide.place">{{ slide.subtitle || slide.place }}</p>

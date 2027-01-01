@@ -1,28 +1,19 @@
 <script setup lang="ts">
-import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
 import { computed, onMounted, reactive, ref } from "vue";
-import { EmptyState } from "shared";
+import { EmptyState, ErrorState } from "shared";
 
 import { adminService } from "../../../api";
-import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import { useSession } from "../../../composables/use-session";
-import { useApprovalLabels, badgeClass, normalizeAdminData } from "../utils";
+import { useAdminDesk } from "../use-admin-desk";
+import { useApprovalLabels, badgeClass } from "../utils";
 import type { AdminUserView } from "../utils";
 import MetricCard from "../components/metric-card/index.vue";
 import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
-const { data: deskData } = useQuery({
-  queryKey: [ADMIN_QUERY_KEY.DESK],
-  queryFn: async () => {
-    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
-    return { desk, analytics };
-  },
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
-});
-const data = computed(() => normalizeAdminData(deskData.value));
+const { data, isError, error, refetch } = useAdminDesk();
 const { user } = useSession();
 
 const tab = ref("待审核");
@@ -155,11 +146,18 @@ const userFields = computed<[string, string][]>(() => {
       <h1>让每个身份，都清晰可信。</h1>
     </div>
   </div>
+  <ErrorState v-if="isError" :error="error" @btn-click="refetch()" />
+  <template v-else>
   <div :class="styles.metrics">
-    <MetricCard label="平台账户" :value="data.users.length" />
-    <MetricCard label="待审核" :value="pendingAccounts()" />
-    <MetricCard label="展商" :value="roleCount('展商')" />
+    <MetricCard
+      label="平台账户"
+      :value="data.users.length"
+      :detail="`其中待审核 ${pendingAccounts()} 人`"
+    />
     <MetricCard label="参会者" :value="roleCount('参会者')" />
+    <MetricCard label="展商" :value="roleCount('展商')" />
+    <MetricCard label="工作人员" :value="roleCount('工作人员')" />
+    <MetricCard label="管理员" :value="roleCount('管理员')" />
   </div>
   <section :class="styles.panel">
     <div :class="styles.toolbar">
@@ -176,7 +174,7 @@ const userFields = computed<[string, string][]>(() => {
     <div :class="styles.tableWrap">
       <el-table :class="styles.table" :data="accountRows">
         <!-- @vue-generic {AdminUserView} -->
-        <el-table-column label="账号 / 网名" min-width="240">
+        <el-table-column label="网名 / 账号" min-width="240">
           <template #default="{ row }">
             <strong>{{ row.nick }}</strong><br v-if="row.nick !== row.name" /><small v-if="row.nick !== row.name">{{ row.name }}</small>
           </template>
@@ -214,6 +212,7 @@ const userFields = computed<[string, string][]>(() => {
       </el-table>
     </div>
   </section>
+  </template>
 
   <el-dialog v-model="userModal.open" title="注册资料" width="min(700px, 92vw)">
     <el-descriptions :column="1" :class="styles.infoDesc">

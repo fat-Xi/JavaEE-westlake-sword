@@ -5,7 +5,8 @@ import { useRoute, useRouter } from "vue-router";
 import { useTimeoutFn } from "@vueuse/core";
 import { AUTH_QUERY_KEY, EXHIBITOR_QUERY_KEY } from "api/query-key";
 
-import dayjs from "dayjs";
+import { formatDateTime, formatYear } from "@/utils/datetime";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import { authService, exhibitorService } from "../../../api";
 import { EmptyState, ErrorState, LoadingContainer } from "shared";
 import { blankMeeting, useEditorDraft } from "../composables/use-editor-draft";
@@ -13,6 +14,7 @@ import { EXHIBITOR_POLL_INTERVAL, badgeClass, profileDisplay, unread } from "../
 import styles from "./index.module.scss";
 
 const coverTones = ["", styles.tone1, styles.tone2];
+const { usable: coverOf, onError: onCoverError, onLoad: onCoverLoad } = useImageFallback();
 
 const router = useRouter();
 const route = useRoute();
@@ -31,7 +33,11 @@ const {
 });
 const meetings = computed(() => meetingsData.value ?? []);
 
-const { data: profileData } = useQuery({
+const {
+  data: profileData,
+  error: profileError,
+  refetch: refetchProfile,
+} = useQuery({
   queryKey: [AUTH_QUERY_KEY.PROFILE] as const,
   queryFn: () => authService.QueryProfile(),
   staleTime: Infinity,
@@ -71,7 +77,8 @@ onMounted(() => {
       <div>
         <span :class="styles.eyebrow">YOUR EVENTS · YOUR IMPACT</span>
         <h1>让每一次相聚，产生价值。</h1>
-        <p>你好，{{ profile.nick }}。在这里管理你的会议与交流。</p>
+        <p v-if="profileError">账号信息读取失败，<el-button link type="primary" @click="refetchProfile()">重试</el-button></p>
+        <p v-else>你好，{{ profile.nick }}。在这里管理你的会议与交流。</p>
       </div>
       <el-button type="primary" @click="newMeeting()">＋ 发布新的会议</el-button>
     </section>
@@ -92,9 +99,15 @@ onMounted(() => {
     <div :class="styles.grid">
       <article v-for="(m, i) in filteredMeetings" :key="m.id" :class="[styles.card, newId === m.id ? styles.newCard : '']" :style="{ animationDelay: Number(i) * 45 + 'ms' }">
         <div :class="[styles.cover, coverTones[Number(i) % 3]]" @click="openMeeting(m.id)">
-          <el-image v-if="m.cover" :src="m.cover" fit="cover" />
-          <template v-if="!m.cover || m.coverTitle">
-            <small v-if="m.meetingType || m.starts">{{ [m.meetingType, m.starts ? dayjs(m.starts).format("YYYY") : ""].filter(Boolean).join(" · ") }}</small>
+          <el-image
+            v-if="coverOf(m.cover)"
+            :src="coverOf(m.cover)"
+            fit="cover"
+            @error="onCoverError(m.cover)"
+            @load="onCoverLoad($event, m.cover)"
+          />
+          <template v-if="!coverOf(m.cover) || m.coverTitle">
+            <small v-if="m.meetingType || m.starts">{{ [m.meetingType, formatYear(m.starts)].filter(Boolean).join(" · ") }}</small>
             <span :class="styles.coverCaption">{{ m.coverTitle || m.title }}</span>
           </template>
         </div>
@@ -102,7 +115,7 @@ onMounted(() => {
           <el-tag round :type="badgeClass(m.status)">{{ m.status }}</el-tag>
           <el-tag v-if="unread(m)" round type="warning">{{ unread(m) }} 条待回答</el-tag>
           <h3 v-if="m.title">{{ m.title }}</h3>
-          <p v-if="m.starts || m.place">{{ [m.starts ? dayjs(m.starts).format("YYYY-MM-DD HH:mm") : "", m.place].filter(Boolean).join(" · ") }}</p>
+          <p v-if="m.starts || m.place">{{ [formatDateTime(m.starts), m.place].filter(Boolean).join(" · ") }}</p>
           <div :class="styles.row">
             <small>{{ [m.capacity ? m.capacity + ' 人' : '', (m.talks || []).length + ' 个议程'].filter(Boolean).join(' · ') }}</small>
             <el-button type="primary" @click="openMeeting(m.id)">查看会议</el-button>

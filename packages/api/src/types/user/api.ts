@@ -11,6 +11,8 @@ export interface NoteRow {
   body: string;
   seen: boolean;
   created: string;
+  ref_type: string | null;
+  ref_id: number | null;
 }
 
 /** GET /my/subs 我的订阅行（events 表全列）。 */

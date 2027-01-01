@@ -118,13 +118,14 @@
 
 .agenda {
   display: grid;
-  grid-template-columns: 100px 1fr;
+  grid-template-columns: 168px 1fr;
   gap: 20px;
   padding: 22px 0;
   border-bottom: 1px solid #edf0f5;
 
   > b {
     color: #7055e8;
+    white-space: nowrap;
   }
 }
 

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { locateAndHighlight } from "@/utils/location-highlight";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import dayjs from "dayjs";
+import { formatDateTime } from "@/utils/datetime";
 import type { FormInstance, FormRules } from "element-plus";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -241,7 +241,7 @@ onMounted(() => {
             <div>
               <strong>{{ detail.nick }}</strong>
               <span v-if="detail.author_role === 'EXHIBITOR'" :class="styles.badge">认证展商</span>
-              <br v-if="detail.created" /><small v-if="detail.created">{{ dayjs(detail.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+              <br v-if="detail.created" /><small v-if="detail.created">{{ formatDateTime(detail.created, true) }}</small>
             </div>
           </div>
           <div v-if="detail.user_id !== user.id" :class="styles.actions">
@@ -321,7 +321,7 @@ onMounted(() => {
             <div :class="styles.author">
               <el-avatar :class="styles.avatar" :size="38" :src="c.avatar || '/avatar.svg'" />
               <div>
-                <strong>{{ c.nick }}</strong><br v-if="c.created" /><small v-if="c.created">{{ dayjs(c.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+                <strong>{{ c.nick }}</strong><br v-if="c.created" /><small v-if="c.created">{{ formatDateTime(c.created, true) }}</small>
               </div>
             </div>
             <small v-if="c.reply_to">回复 {{ c.reply_to }}</small>

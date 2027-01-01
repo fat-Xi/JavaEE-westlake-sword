@@ -7,6 +7,7 @@ import { EXHIBITOR_QUERY_KEY } from "api/query-key";
 import VueQrcode from "@chenfengyuan/vue-qrcode";
 
 import dayjs from "dayjs";
+import { formatDateTime, formatTimeRange } from "@/utils/datetime";
 import { exhibitorService } from "../../../api";
 import type { exhibitor as Exhibitor } from "api/types";
 import { EXHIBITOR_POLL_INTERVAL, badgeClass, unread } from "../utils";
@@ -96,7 +97,7 @@ const checkHint = computed(() => {
   if (!t) return "";
   return [
     t.room,
-    [t.starts ? dayjs(t.starts).format("YYYY-MM-DD HH:mm") : "", t.ends ? dayjs(t.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — "),
+    formatTimeRange(t.starts, t.ends),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -159,6 +160,16 @@ function onQrReady(canvas: HTMLCanvasElement) {
 function emptyQuestion(): SurveyQuestion {
   return { title: "", type: "SINGLE", required: true, min: 1, max: 1, options: ["", ""] };
 }
+function initSurveyDraft(meeting: { id: number; starts?: string }) {
+  surveyDraft.value = {
+    meeting: meeting.id,
+    title: "",
+    starts: meeting.starts ? dayjs(meeting.starts).format("YYYY-MM-DDTHH:mm") : "",
+    ends: "",
+    releaseMode: "AUTO",
+    questions: [emptyQuestion()],
+  };
+}
 function addQuestion() {
   if (!surveyDraft.value) return;
   if (surveyDraft.value.questions.length >= 30) return;
@@ -202,7 +213,9 @@ const { mutate: submitSurveyMutation, isPending: isSubmittingSurvey } = useMutat
     return exhibitorService.CreateInteraction(m.id, "POLL", d);
   },
   onSuccess: async () => {
-    surveyDraft.value = null;
+    const m = activeMeeting.value;
+    if (m) initSurveyDraft(m);
+    else surveyDraft.value = null;
     await queryClient.invalidateQueries({ queryKey: [EXHIBITOR_QUERY_KEY.MEETINGS] });
     ElMessage.success("整份问卷已提交审核");
   },
@@ -280,20 +293,17 @@ function withdrawInteraction(kind: "checks" | "polls" | "questions", id: number)
     .catch(() => {});
 }
 
-watch([interactionTab, () => activeMeeting.value?.id], () => {
-  const m = activeMeeting.value;
-  if (!m) return;
-  if (interactionTab.value === 0) initCheckForm();
-  if (interactionTab.value === 1 && (!surveyDraft.value || surveyDraft.value.meeting !== m.id))
-    surveyDraft.value = {
-      meeting: m.id,
-      title: "",
-      starts: m.starts ? dayjs(m.starts).format("YYYY-MM-DDTHH:mm") : "",
-      ends: "",
-      releaseMode: "AUTO",
-      questions: [emptyQuestion()],
-    };
-});
+watch(
+  [interactionTab, () => activeMeeting.value?.id],
+  () => {
+    const m = activeMeeting.value;
+    if (!m) return;
+    if (interactionTab.value === 0) initCheckForm();
+    if (interactionTab.value === 1 && (!surveyDraft.value || surveyDraft.value.meeting !== m.id))
+      initSurveyDraft(m);
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -325,7 +335,7 @@ watch([interactionTab, () => activeMeeting.value?.id], () => {
           <el-form v-if="checkOptions.length" :class="styles.form" label-position="top" @submit.prevent>
             <el-form-item label="对应议程">
               <el-select v-model="checkForm.talk" @change="checkTimes()">
-                <el-option v-for="({ t, i }) in checkOptions" :key="i" :value="i" :label="[t.title, t.starts ? dayjs(t.starts).format('YYYY-MM-DD HH:mm') : ''].filter(Boolean).join(' · ')" />
+                <el-option v-for="({ t, i }) in checkOptions" :key="i" :value="i" :label="[t.title, formatDateTime(t.starts)].filter(Boolean).join(' · ')" />
               </el-select>
             </el-form-item>
             <div v-if="checkHint" :class="styles.hint">{{ checkHint }}</div>
@@ -346,7 +356,7 @@ watch([interactionTab, () => activeMeeting.value?.id], () => {
         <h2>签到发布记录</h2>
         <article v-for="c in activeMeeting.checks" :key="c.id" :class="styles.reviewItem">
           <div :class="styles.row"><h3 v-if="checkTitle(c)">{{ checkTitle(c) }}</h3><el-tag round :type="badgeClass(c.status)">{{ c.status }}</el-tag></div>
-          <p v-if="c.starts || c.ends">{{ [c.starts ? dayjs(c.starts).format("YYYY-MM-DD HH:mm") : "", c.ends ? dayjs(c.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — ") }}</p>
+          <p v-if="c.starts || c.ends">{{ formatTimeRange(c.starts, c.ends) }}</p>
           <p v-if="c.status === '已通过'">{{ [ '已签到 ' + (c.count || 0) + ' 人', activeMeeting.capacity ? '预计 ' + activeMeeting.capacity + ' 人' : '' ].filter(Boolean).join(' · ') }}</p>
           <el-alert v-if="c.reason" type="warning" :title="c.reason" :closable="false" />
           <el-button v-if="c.status === '已通过'" @click="showCheck(c)">签到入口与结果</el-button>
@@ -414,7 +424,7 @@ watch([interactionTab, () => activeMeeting.value?.id], () => {
         <article v-for="p in activeMeeting.polls" :key="p.id" :class="styles.reviewItem">
           <div :class="styles.row"><h3>{{ p.title }}</h3><el-tag round :type="badgeClass(p.status)">{{ p.status }}</el-tag></div>
           <p v-if="p.questions?.length || p.question">{{ p.questions?.length ? p.questions.length + ' 道题' : p.question }}</p>
-          <p v-if="p.starts || p.ends">{{ [p.starts ? dayjs(p.starts).format("YYYY-MM-DD HH:mm") : "", p.ends ? dayjs(p.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — ") }}</p>
+          <p v-if="p.starts || p.ends">{{ formatTimeRange(p.starts, p.ends) }}</p>
           <el-alert v-if="p.reason" type="warning" :title="p.reason" />
           <el-button v-if="p.status === '待审核'" :disabled="isWithdrawingInteraction" @click="withdrawInteraction('polls', p.id)">撤销审核</el-button>
           <el-button v-else-if="p.status === '已通过' && p.release_mode === 'MANUAL' && !p.enabled" type="primary" :disabled="isReleasingPoll" @click="releasePoll({ id: p.surveyId || p.id, survey: !!p.surveyId })">手动开放</el-button>
@@ -431,7 +441,7 @@ watch([interactionTab, () => activeMeeting.value?.id], () => {
       </section>
     </div>
 
-    <section v-else :class="styles.panel">
+    <section v-else-if="interactionTab === 2" :class="styles.panel">
       <div :class="[styles.sectionTitle, styles.row]">
         <div>
           <h2>让每个疑问，都得到回应。</h2>
@@ -467,7 +477,7 @@ watch([interactionTab, () => activeMeeting.value?.id], () => {
   <el-dialog v-model="checkDialog.open" title="签到入口与结果" width="min(740px, 94vw)">
     <template v-if="checkDialog.check && activeMeeting">
       <h3 v-if="checkTitle(checkDialog.check)">{{ checkTitle(checkDialog.check) }}</h3>
-      <p v-if="checkDialog.check.starts || checkDialog.check.ends">{{ [checkDialog.check.starts ? dayjs(checkDialog.check.starts).format("YYYY-MM-DD HH:mm") : "", checkDialog.check.ends ? dayjs(checkDialog.check.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — ") }}</p>
+      <p v-if="checkDialog.check.starts || checkDialog.check.ends">{{ formatTimeRange(checkDialog.check.starts, checkDialog.check.ends) }}</p>
       <div :class="styles.row">
         <div>
           <VueQrcode :value="qrUrl" :options="{ width: 220 }" @ready="onQrReady" />

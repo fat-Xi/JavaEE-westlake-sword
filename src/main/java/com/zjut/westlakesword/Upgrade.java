@@ -85,6 +85,9 @@ public class Upgrade implements CommandLineRunner {
     column("talks", "had_live", "BOOLEAN NOT NULL DEFAULT FALSE");
     column("logs", "ref_type", "VARCHAR(30) NULL");
     column("logs", "ref_id", "BIGINT NULL");
+    // 通知的跳转目标由独立字段承载，禁止从正文正则反解主键。
+    column("notes", "ref_type", "VARCHAR(30) NULL");
+    column("notes", "ref_id", "BIGINT NULL");
     // 历史展商会议日志（旧格式 detail 形如「对象#id · 标题」）回填会议关联。
     store.db.update(
       "UPDATE logs SET ref_type='meeting', ref_id=CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(detail,' ·',1),'#',-1) AS UNSIGNED) WHERE ref_type IS NULL AND action IN ('展商会议提交审核','撤销会议审核','驳回展商会议','审核发布展商会议')"

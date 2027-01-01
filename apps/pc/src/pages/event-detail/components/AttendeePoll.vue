@@ -3,7 +3,7 @@ import { ref, computed } from "vue";
 import SurveyVote from "./SurveyVote.vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { EVENT_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatDateTime, formatTimeRange } from "@/utils/datetime";
 import { eventService } from "../../../api";
 import type { event as Event } from "api/types";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
@@ -113,7 +113,7 @@ async function submit() {
       <div :class="styles.pollTitleBlock">
         <h2 v-if="info.title">{{ info.title }}</h2>
         <small
-          >{{ [info.publisher, rows.length + " 道单选题", deadline ? dayjs(deadline).format("YYYY-MM-DD HH:mm") + " 截止" : "", (info.people || 0) + " 人参与"].filter(Boolean).join(" · ") }}</small
+          >{{ [info.publisher, rows.length + " 道单选题", deadline ? formatDateTime(deadline) + " 截止" : "", (info.people || 0) + " 人参与"].filter(Boolean).join(" · ") }}</small
         >
       </div>
       <div v-if="pending.length" :class="styles.pollSurvey">
@@ -130,7 +130,7 @@ async function submit() {
             r.choice.length ? "✓ 已投票" : state(r)
           }}</el-tag>
         </div>
-        <p v-if="r.starts || r.ends" :class="styles.muted">{{ [r.starts ? dayjs(r.starts).format("YYYY-MM-DD HH:mm") : "", r.ends ? dayjs(r.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — ") }}</p>
+        <p v-if="r.starts || r.ends" :class="styles.muted">{{ formatTimeRange(r.starts, r.ends) }}</p>
         <el-radio-group
           v-model="choices[r.id]"
           :disabled="

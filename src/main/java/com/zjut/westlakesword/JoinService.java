@@ -68,7 +68,7 @@ public class JoinService {
       channel
     );
     store.log(userId, "提交报名", eventId);
-    store.note(userId, "报名已提交，等待审核");
+    store.note(userId, "报名已提交");
   }
 
   @Transactional

@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatTimeRange } from "@/utils/datetime";
 import { computed, ref, watch } from "vue";
-import { EmptyState } from "shared";
+import { EmptyState, ErrorState } from "shared";
 
 import { adminService } from "../../../api";
-import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { useApprovalLabels, badgeClass, normalizeAdminData, REVIEW_LABELS } from "../utils";
+import { useAdminDesk } from "../use-admin-desk";
+import { useApprovalLabels, badgeClass, REVIEW_LABELS } from "../utils";
 import type { AdminItemView } from "../utils";
 import styles from "./index.module.scss";
 
@@ -20,16 +20,7 @@ const questionStates = [
 ] as const;
 
 const queryClient = useQueryClient();
-const { data: deskData } = useQuery({
-  queryKey: [ADMIN_QUERY_KEY.DESK],
-  queryFn: async () => {
-    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
-    return { desk, analytics };
-  },
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
-});
-const data = computed(() => normalizeAdminData(deskData.value));
+const { data, isError, error, refetch } = useAdminDesk();
 
 const meetingId = ref("");
 const tab = ref("待审核");
@@ -175,7 +166,8 @@ const approvalLabel = useApprovalLabels();
       <h1>{{ REVIEW_LABELS.qa }}</h1>
     </div>
   </div>
-  <section :class="styles.panel">
+  <ErrorState v-if="isError" :error="error" @btn-click="refetch()" />
+  <section v-else :class="styles.panel">
     <template v-if="!reviewChoices.length">
       <EmptyState description="暂无需要审批的会议" />
     </template>
@@ -230,7 +222,7 @@ const approvalLabel = useApprovalLabels();
                 <span v-if="i.author" :class="styles.avatar">{{ i.author.slice(0, 1) }}</span>
                 <strong>{{ i.author }}</strong>
                 <el-tag round>
-                  {{ i.role }}{{ i.role === "展商" ? "回答" : "提问" }}
+                  {{ i.role === "展商" ? "回答" : "提问" }}
                 </el-tag>
               </div>
               <el-tag round :type="badgeClass(i.status)">{{ approvalLabel("question", i.id, i.status) }}</el-tag>
@@ -253,14 +245,12 @@ const approvalLabel = useApprovalLabels();
               </template>
             </template>
 
-            <template v-if="i.options">
-              <div :class="styles.grid">
-                <div v-for="(o, n) in i.options" :key="n" :class="styles.feature">
-                  {{ String.fromCharCode(65 + Number(n)) }} · {{ o }}
-                </div>
+            <div v-if="i.options" :class="styles.grid">
+              <div v-for="(o, n) in i.options" :key="n" :class="styles.feature">
+                {{ String.fromCharCode(65 + Number(n)) }} · {{ o }}
               </div>
-              <p v-if="i.starts || i.ends" :class="styles.muted">{{ [i.starts ? dayjs(i.starts).format("YYYY/MM/DD HH:mm:ss") : "", i.ends ? dayjs(i.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ") }}</p>
-            </template>
+            </div>
+            <p v-if="i.starts || i.ends" :class="styles.muted">{{ formatTimeRange(i.starts, i.ends, true) }}</p>
 
             <el-alert
               v-if="i.reason"

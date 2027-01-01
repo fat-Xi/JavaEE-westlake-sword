@@ -1,25 +1,17 @@
 <script setup lang="ts">
-import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatDateTime } from "@/utils/datetime";
 import { computed, onMounted, ref } from "vue";
+import { ErrorState } from "shared";
 
 import { adminService } from "../../../api";
-import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { useApprovalLabels, badgeClass, normalizeAdminData, REPORT_LABELS as reportLabels } from "../utils";
+import { useAdminDesk } from "../use-admin-desk";
+import { useApprovalLabels, badgeClass, REPORT_LABELS as reportLabels } from "../utils";
 import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
-const { data: deskData } = useQuery({
-  queryKey: [ADMIN_QUERY_KEY.DESK],
-  queryFn: async () => {
-    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
-    return { desk, analytics };
-  },
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
-});
-const data = computed(() => normalizeAdminData(deskData.value));
+const { data, isError, error, refetch } = useAdminDesk();
 
 const tab = ref("待审核");
 
@@ -89,7 +81,8 @@ const approvalLabel = useApprovalLabels();
       <h1>评论举报</h1>
     </div>
   </div>
-  <section :class="styles.panel">
+  <ErrorState v-if="isError" :error="error" @btn-click="refetch()" />
+  <section v-else :class="styles.panel">
     <div :class="styles.tabs">
       <el-segmented v-model="tab" :options="['待审核', '已处理', '全部']" />
     </div>
@@ -99,7 +92,7 @@ const approvalLabel = useApprovalLabels();
         <el-tag round :type="badgeClass(reportLabels[report.status])">{{ approvalLabel("comment-report", report.id, reportLabels[report.status]) }}</el-tag>
       </div>
       <p v-if="report.author || report.reporter || report.created" :class="styles.muted">
-        {{ [report.author ? "评论作者 " + report.author : "", report.reporter ? "举报人 " + report.reporter : "", report.created ? dayjs(report.created).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" · ") }}
+        {{ [report.author ? "评论作者 " + report.author : "", report.reporter ? "举报人 " + report.reporter : "", formatDateTime(report.created, true)].filter(Boolean).join(" · ") }}
       </p>
       <h3>{{ report.body }}</h3>
       <p v-if="report.reason" :class="styles.note">举报理由：{{ report.reason }}</p>
@@ -112,7 +105,7 @@ const approvalLabel = useApprovalLabels();
         <el-button @click="keepReportedComment(report.id)">保留评论</el-button>
         <el-button type="danger" plain @click="removeReportedComment(report.id)">删除评论</el-button>
       </div>
-      <p v-else-if="report.reviewed_at" :class="styles.muted">处理时间 {{ dayjs(report.reviewed_at).format("YYYY/MM/DD HH:mm:ss") }}</p>
+      <p v-else-if="report.reviewed_at" :class="styles.muted">处理时间 {{ formatDateTime(report.reviewed_at, true) }}</p>
     </article>
     <p v-if="!reportRows.length" :class="styles.muted">暂无对应的举报记录。</p>
   </section>

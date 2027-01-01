@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { locateAndHighlight } from "@/utils/location-highlight";
+import { formatDateTime, formatTime, formatTimeRange, formatYear } from "@/utils/datetime";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useIntervalFn } from "@vueuse/core";
-import dayjs from "dayjs";
 import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { EmptyState, ErrorState, LoadingContainer, useStoredUrlQuery } from "shared";
@@ -156,7 +157,7 @@ const introMeta = computed(() => {
   const m = displayMeeting.value;
   if (!m) return "";
   return [
-    m.starts ? dayjs(m.starts).format("YYYY-MM-DD HH:mm") : "",
+    formatTimeRange(m.starts, m.ends),
     m.place,
     m.capacity ? `预计 ${m.capacity} 人` : "",
   ]
@@ -239,6 +240,7 @@ function toggleAgenda(i: number) {
   toggleAgendaPlan(t);
 }
 const slides = computed(() => (displayMeeting.value ? liveSlides(displayMeeting.value) : []));
+const { usable: imageOf, onError: onImageError, onLoad: onImageLoad } = useImageFallback();
 
 function liveSlides(m: Pick<Exhibitor.MeetingView, "title" | "posters" | "poster">): { image?: string; target: number; title: string }[] {
   const images = posterImages(m);
@@ -289,15 +291,22 @@ useIntervalFn(() => {
           @keydown.enter="chooseSlide(i)"
           :class="[styles.featureSlide, slidePositions[slidePosition(i, slides.length)], slideTones[s.target === 7 ? 2 : s.target]]"
         >
-          <el-image v-if="s.image" :class="styles.slideImage" :src="s.image" fit="cover" />
-          <template v-else-if="s.target === 7">
+          <el-image
+            v-if="imageOf(s.image)"
+            :class="styles.slideImage"
+            :src="imageOf(s.image)"
+            fit="cover"
+            @error="onImageError(s.image)"
+            @load="onImageLoad($event, s.image)"
+          />
+          <template v-if="s.target === 7">
             <h2>{{ displayMeeting.status === '未开始' ? '期待与你相聚' : s.title }}</h2>
             <div v-if="(displayMeeting.signatures || []).length" :class="styles.wallBoard" v-html="signatureNotes(displayMeeting.signatures || [])"></div>
           </template>
           <template v-else>
-            <div :class="styles.slideOrbit"></div>
+            <div v-if="!imageOf(s.image)" :class="styles.slideOrbit"></div>
             <div :class="styles.slideCopy">
-              <span :class="styles.eyebrow">WESTLAKE SUMMIT{{ displayMeeting.starts ? " / " + dayjs(displayMeeting.starts).format("YYYY") : "" }}</span>
+              <span :class="styles.eyebrow">WESTLAKE SUMMIT{{ displayMeeting.starts ? " / " + formatYear(displayMeeting.starts) : "" }}</span>
               <h1>{{ s.title }}</h1>
               <p v-if="s.target === 1 || displayMeeting.place">{{ s.target === 1 ? '安排你的参会之旅' : displayMeeting.place }}</p>
               <el-tag v-if="s.target === 0" round :type="badgeClass(displayMeeting.status)">{{ displayMeeting.status }}</el-tag>
@@ -340,7 +349,7 @@ useIntervalFn(() => {
       <template v-else-if="detailTab === TAB.talks">
         <h2>{{ displayMeeting.status === '未开始' ? '提前了解议程，安排参会计划。' : '把感兴趣的议程，加入日程。' }}</h2>
         <article v-for="(t, i) in displayMeeting.talks" :key="t.id || i" :class="styles.prototypeTimeline">
-          <div v-if="t.starts || t.ends" :class="styles.agendaTime"><b v-if="t.starts">{{ dayjs(t.starts).format("HH:mm") }}</b><br v-if="t.starts && t.ends" /><small v-if="t.ends">{{ t.starts ? "— " : "" }}{{ dayjs(t.ends).format("HH:mm") }}</small></div>
+          <div v-if="t.starts || t.ends" :class="styles.agendaTime"><b v-if="t.starts">{{ formatTime(t.starts) }}</b><br v-if="t.starts && t.ends" /><small v-if="t.ends">{{ t.starts ? "— " : "" }}{{ formatTime(t.ends) }}</small></div>
           <div>
             <el-tag round>{{ agendaStatus(t) }}</el-tag>
             <h3>{{ t.title }}</h3>
@@ -369,7 +378,7 @@ useIntervalFn(() => {
         <h2>不错过每一个精彩瞬间。</h2>
         <el-collapse :class="styles.mediaList">
           <el-collapse-item v-for="t in displayMeeting.talks" :key="t.id" :name="t.id">
-            <template #title>{{ [t.title, t.starts ? dayjs(t.starts).format("HH:mm") : ""].filter(Boolean).join(" · ") }}</template>
+            <template #title>{{ [t.title, formatTime(t.starts)].filter(Boolean).join(" · ") }}</template>
             <div v-if="t.id" :class="styles.liveEntry">
               <el-button type="primary" @click="openLive(t.id)">进入直播工作台</el-button>
             </div>
@@ -433,7 +442,7 @@ useIntervalFn(() => {
           <template v-if="approvedNormalPolls.length">
             <template v-for="p in approvedNormalPolls" :key="p.id">
               <h2 :class="styles.pollTitle">{{ p.title }}</h2>
-              <small>{{ [profile.nick, p.ends ? dayjs(p.ends).format("YYYY-MM-DD HH:mm") + " 截止" : "", pollTotal(p) + " 人参与"].filter(Boolean).join(" · ") }}</small>
+              <small>{{ [profile.nick, p.ends ? formatDateTime(p.ends) + " 截止" : "", pollTotal(p) + " 人参与"].filter(Boolean).join(" · ") }}</small>
               <h3 style="margin-top: 25px">{{ p.question }}</h3>
               <div v-for="(o, i) in p.options" :key="i" :class="styles.resultOption">
                 <div :class="styles.row"><span>{{ o }}</span><strong>{{ pollValue(p, Number(i)) }} 票 · {{ pollPercent(p, Number(i)) }}%</strong></div>
@@ -463,7 +472,7 @@ useIntervalFn(() => {
             <el-avatar :class="styles.avatar" :size="36" :src="r.avatar || '/avatar.svg'" />
             <div>
               <strong>{{ r.nick }}</strong>
-              <small v-if="r.created">　{{ dayjs(r.created).format("YYYY-MM-DD HH:mm") }}</small>
+              <small v-if="r.created">　{{ formatDateTime(r.created) }}</small>
               <p v-if="detailTab === TAB.wall && r.body" :class="'font-' + (r.font && ['sans', 'serif', 'hand', 'bold', 'round', 'brush'].includes(r.font) ? r.font : 'sans')">{{ r.body }}</p>
               <p v-else-if="r.body">{{ r.body }}</p>
               <el-tag v-if="r.product" round>{{ r.product }}</el-tag>

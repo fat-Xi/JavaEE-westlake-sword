@@ -4,7 +4,7 @@ import { useSession } from "../../composables/use-session";
 import { computed, ref, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { EVENT_QUERY_KEY, MAP_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatTimeRange } from "@/utils/datetime";
 import { eventService, mapService } from "../../api";
 import { EmptyState, ErrorState, LoadingContainer } from "shared";
 import VenueNavPanel from "../../components/venue-nav-panel/index.vue";
@@ -58,10 +58,7 @@ const { data: venueData } = useQuery({
 });
 const venue = computed(() => venueData.value ?? null);
 function timeRange(starts?: string, ends?: string) {
-  const start = starts ? dayjs(starts).format("YYYY-MM-DD HH:mm") : "";
-  const end = ends ? dayjs(ends).format("YYYY-MM-DD HH:mm") : "";
-  if (start && end) return `${start} 至 ${end}`;
-  return start || end;
+  return formatTimeRange(starts, ends);
 }
 </script>
 <template>
@@ -94,7 +91,7 @@ function timeRange(starts?: string, ends?: string) {
         <el-descriptions-item v-if="detail.place" label="地点">{{ detail.place }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.starts || detail.ends" label="时间">{{ timeRange(detail.starts, detail.ends) }}</el-descriptions-item>
         <el-descriptions-item v-if="detail.capacity" label="容量">{{ detail.capacity }} 人</el-descriptions-item>
-        <el-descriptions-item label="状态">{{ detail.status === "OPEN" ? "开放" : "关闭" }}</el-descriptions-item>
+        <el-descriptions-item label="状态">{{ detail.status === "OPEN" ? "开放" : "已关闭" }}</el-descriptions-item>
       </el-descriptions>
       <VenueNavPanel
         v-if="venue"

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 评论区、签名墙和个人记录统一展示作者与时间，不泄露邮箱、电话等资料。
-import dayjs from "dayjs";
+import { formatDateTime } from "@/utils/datetime";
 import type { user as User } from "api/types";
 import { states } from "../../../api";
 import styles from "./PostList.module.scss";
@@ -28,7 +28,7 @@ const emit = defineEmits(["open"]);
         <div :class="styles.postMeta">
           <strong>{{ row.nick }}</strong>
           <time v-if="row.created" :datetime="row.created" title="发表时间">{{
-            dayjs(row.created).format("YYYY/MM/DD HH:mm")
+            formatDateTime(row.created)
           }}</time>
           <span v-if="showStatus" :class="styles.tag">{{ states[row.status] }}</span>
         </div>

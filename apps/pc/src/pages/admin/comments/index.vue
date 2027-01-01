@@ -1,25 +1,16 @@
 <script setup lang="ts">
-import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
 import { computed, ref } from "vue";
-import { EmptyState } from "shared";
+import { EmptyState, ErrorState } from "shared";
 
 import { adminService } from "../../../api";
-import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { useApprovalLabels, badgeClass, normalizeAdminData, REVIEW_LABELS } from "../utils";
+import { useAdminDesk } from "../use-admin-desk";
+import { useApprovalLabels, badgeClass, REVIEW_LABELS, showRole } from "../utils";
 import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
-const { data: deskData } = useQuery({
-  queryKey: [ADMIN_QUERY_KEY.DESK],
-  queryFn: async () => {
-    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
-    return { desk, analytics };
-  },
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
-});
-const data = computed(() => normalizeAdminData(deskData.value));
+const { data, isError, error, refetch } = useAdminDesk();
 
 const meetingId = ref("");
 const tab = ref("全部");
@@ -118,7 +109,8 @@ const approvalLabel = useApprovalLabels();
       <h1>{{ REVIEW_LABELS.comments }}</h1>
     </div>
   </div>
-  <section :class="styles.panel">
+  <ErrorState v-if="isError" :error="error" @btn-click="refetch()" />
+  <section v-else :class="styles.panel">
     <template v-if="!reviewChoices.length">
       <EmptyState description="暂无需要审批的会议" />
     </template>
@@ -147,7 +139,7 @@ const approvalLabel = useApprovalLabels();
               <div>
                 <span v-if="i.author" :class="styles.avatar">{{ i.author.slice(0, 1) }}</span>
                 <strong>{{ i.author }}</strong>
-                <el-tag round>{{ i.role }}</el-tag>
+                <el-tag v-if="showRole(i.author, i.role)" round>{{ i.role }}</el-tag>
               </div>
               <el-tag round :type="badgeClass(i.status)">{{ approvalLabel("content", i.id, i.status) }}</el-tag>
             </div>

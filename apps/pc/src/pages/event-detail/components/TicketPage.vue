@@ -3,7 +3,7 @@ import { ref, computed, watch } from "vue";
 import VueQrcode from "@chenfengyuan/vue-qrcode";
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import { EVENT_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatDateTime, formatTimeRange } from "@/utils/datetime";
 import { eventService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import type { event as Event } from "api/types";
@@ -22,7 +22,7 @@ const eventId = ref(0);
 const legacyChecked = computed(() => {
   const e = events.value.find((item) => item.event_id === eventId.value);
   const t = e?.legacy_checked;
-  return t ? dayjs(t).format("YYYY-MM-DD HH:mm") : null;
+  return t ? formatDateTime(t) : null;
 });
 const qr = ref("");
 const qrDownloadUrl = ref("");
@@ -106,7 +106,7 @@ function onQrReady(canvas: HTMLCanvasElement) {
       </el-select>
     </el-form-item>
     <EmptyState
-      v-if="!events.length"
+      v-if="!joinsLoading && !joinsError && !events.length"
       description="暂无已通过的报名"
     />
     <el-alert
@@ -120,11 +120,11 @@ function onQrReady(canvas: HTMLCanvasElement) {
       <ErrorState :error="attError" @btn-click="refetchAtt()">
       <div v-for="row in rows" :key="row.id" :class="styles.ticketSection">
       <h2>{{ row.title }}</h2>
-      <p v-if="row.starts || row.ends">{{ [row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "", row.ends ? dayjs(row.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" 至 ") }}</p>
+      <p v-if="row.starts || row.ends">{{ formatTimeRange(row.starts, row.ends) }}</p>
       <el-alert
         v-if="row.checked"
         type="success"
-        :title="`已签到 · ${dayjs(row.checked).format('YYYY-MM-DD HH:mm')}`"
+        :title="`已签到 · ${formatDateTime(row.checked)}`"
       />
       <template v-else
         ><p>
@@ -153,7 +153,7 @@ function onQrReady(canvas: HTMLCanvasElement) {
       >
     </div>
     <EmptyState
-      v-if="eventId && !rows.length"
+      v-if="!attLoading && !attError && eventId && !rows.length"
       description="该会议暂无签到议程"
     />
     <div v-if="qr" :class="styles.ticketSection">

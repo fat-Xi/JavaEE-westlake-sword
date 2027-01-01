@@ -3,6 +3,8 @@ import { locateAndHighlight } from "@/utils/location-highlight";
 import { useMutation, useQuery } from "@tanstack/vue-query";
 import { MAP_QUERY_KEY } from "api/query-key";
 import dayjs from "dayjs";
+import { formatTime, formatTimeRange } from "@/utils/datetime";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import type { UploadFile } from "element-plus";
 import { computed, nextTick, reactive, ref } from "vue";
 import { useRouter } from "vue-router";
@@ -18,6 +20,8 @@ import styles from "./index.module.scss";
 
 const router = useRouter();
 const { editor, storeEditorDraft, deleteEditorDraft } = useEditorDraft();
+const { usable: coverOf, onError: onCoverError, onLoad: onCoverLoad } = useImageFallback();
+const { usable: posterOf, onError: onPosterError, onLoad: onPosterLoad } = useImageFallback();
 
 const steps = [
   "基础信息",
@@ -32,7 +36,12 @@ const step = ref(0);
 const editCategory = ref("展商介绍");
 
 /** 可选的已发布场馆；展商只能看到 PUBLISHED，草稿与停用不会出现。 */
-const { data: venuesData } = useQuery({
+const {
+  data: venuesData,
+  isPending: venuesPending,
+  error: venuesError,
+  refetch: refetchVenues,
+} = useQuery({
   queryKey: [MAP_QUERY_KEY.VENUES, "PUBLISHED"],
   queryFn: () => mapService.Venues({ status: "PUBLISHED" })
 });
@@ -101,6 +110,10 @@ async function imageData(f: File | undefined) {
   if (!f || !f.type.startsWith("image/")) throw Error("请选择图片文件");
   if (f.size > 5 * 1024 * 1024) throw Error("图片请小于5MB");
   const b = await createImageBitmap(f);
+  if (b.width < 64 || b.height < 64) {
+    b.close();
+    throw Error("图片尺寸过小，请选择不小于 64×64 的图片");
+  }
   const c = document.createElement("canvas");
   const r = Math.min(1, 1400 / Math.max(b.width, b.height));
   c.width = b.width * r;
@@ -387,7 +400,13 @@ function closeModal() {
         <div v-if="step === 0" :class="[styles.formGrid, styles.form]">
           <div :class="styles.upload" id="field-cover">
             <strong>封面图片 *</strong>
-            <el-image v-if="editor.cover" :src="editor.cover" fit="cover" />
+            <el-image
+              v-if="coverOf(editor.cover)"
+              :src="coverOf(editor.cover)"
+              fit="cover"
+              @error="onCoverError(editor.cover)"
+              @load="onCoverLoad($event, editor.cover)"
+            />
             <span v-else :class="styles.muted">＋ 选择本地图片</span>
             <el-upload :auto-upload="false" :show-file-list="false" accept="image/png,image/jpeg,image/webp" :on-change="onCoverChange">
               <el-button>选择封面图片</el-button>
@@ -395,7 +414,13 @@ function closeModal() {
           </div>
           <div :class="styles.upload" id="field-poster">
             <strong>会议轮播海报 *</strong>
-            <el-image v-if="posterImages(editor).length" :src="posterImages(editor)[0]" fit="cover" />
+            <el-image
+              v-if="posterOf(posterImages(editor)[0])"
+              :src="posterOf(posterImages(editor)[0])"
+              fit="cover"
+              @error="onPosterError(posterImages(editor)[0])"
+              @load="onPosterLoad($event, posterImages(editor)[0])"
+            />
             <span v-else :class="styles.muted">＋ 选择本地图片</span>
             <el-upload :auto-upload="false" :show-file-list="false" multiple accept="image/png,image/jpeg,image/webp" :on-change="onPosterChange">
               <el-button>选择海报图片</el-button>
@@ -403,7 +428,14 @@ function closeModal() {
             <small>1—8 张，每张不超过 5MB。</small>
             <div :class="styles.posterList">
               <div v-for="(p, i) in posterImages(editor)" :key="i">
-                <el-image :src="p" fit="cover" />
+                <el-image
+                  v-if="posterOf(p)"
+                  :src="posterOf(p)"
+                  fit="cover"
+                  @error="onPosterError(p)"
+                  @load="onPosterLoad($event, p)"
+                />
+                <div v-else :class="styles.posterBroken">图片不可用</div>
                 <div :class="styles.actions">
                   <el-button :aria-label="'海报' + (Number(i) + 1) + '前移'" :disabled="i === 0" @click="movePoster(i, -1)">←</el-button>
                   <el-button :aria-label="'海报' + (Number(i) + 1) + '后移'" :disabled="i === posterImages(editor).length - 1" @click="movePoster(i, 1)">→</el-button>
@@ -429,12 +461,17 @@ function closeModal() {
           <el-form-item :class="styles.wide" id="field-venue" label="会场场馆">
             <el-select
               :model-value="editor.venueId ?? null"
-              placeholder="选择场馆"
+              :placeholder="venuesError ? '场馆加载失败' : venuesPending ? '正在加载场馆…' : '选择场馆'"
+              :loading="venuesPending"
+              :disabled="Boolean(venuesError)"
               clearable
               @change="onVenueChange($event as number | null)"
             >
               <el-option v-for="v in venues" :key="v.id" :value="v.id" :label="v.name" />
             </el-select>
+            <el-text v-if="venuesError" type="danger">
+              场馆列表读取失败，<el-button link type="primary" @click="refetchVenues()">重试</el-button>
+            </el-text>
           </el-form-item>
           <BoothPicker
             v-if="editor.venueId"
@@ -484,10 +521,10 @@ function closeModal() {
           </div>
           <div id="field-talks">
             <article v-for="(t, i) in editor.talks" :key="i" :class="styles.listRow">
-              <span :class="styles.time">{{ t.starts ? dayjs(t.starts).format("HH:mm") : "" }}</span>
+              <span :class="styles.time">{{ formatTime(t.starts) }}</span>
               <div>
                 <h3>{{ t.title }}</h3>
-                <p v-if="t.starts || t.ends">{{ [t.starts ? dayjs(t.starts).format("YYYY-MM-DD HH:mm") : "", t.ends ? dayjs(t.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — ") }}</p>
+                <p v-if="t.starts || t.ends">{{ formatTimeRange(t.starts, t.ends) }}</p>
                 <p v-if="t.room || t.speaker">{{ [t.room, t.speaker ? `嘉宾：${t.speaker}` : ""].filter(Boolean).join(" · ") }}</p>
                 <p v-if="t.tags">{{ t.tags }}</p>
               </div>

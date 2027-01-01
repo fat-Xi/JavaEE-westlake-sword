@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { formatDateTime, formatMonthDay } from "@/utils/datetime";
 import dayjs from "dayjs";
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -152,7 +153,7 @@ function closeDetail() {
             <div>
               <strong>{{ detail.nick }}</strong>
               <span v-if="detail.author_role === 'EXHIBITOR'" :class="styles.badge">认证展商</span>
-              <br v-if="detail.created" /><small v-if="detail.created">{{ dayjs(detail.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+              <br v-if="detail.created" /><small v-if="detail.created">{{ formatDateTime(detail.created, true) }}</small>
             </div>
           </div>
           <div :class="styles.actions">
@@ -168,7 +169,7 @@ function closeDetail() {
         <h1>{{ detail.title }}</h1>
         <span :class="styles.tag">{{ detail.topic }}</span>
         <span v-if="detail.featured" :class="styles.tag">精选</span>
-        <span v-if="detail.pin_until" :class="styles.tag">置顶至 {{ dayjs(detail.pin_until).format("MM/DD") }}</span>
+        <span v-if="detail.pin_until" :class="styles.tag">置顶至 {{ formatMonthDay(detail.pin_until) }}</span>
         <p :class="styles.body">{{ detail.body }}</p>
         <div :class="styles.images">
           <el-image
@@ -199,7 +200,7 @@ function closeDetail() {
             <div :class="styles.author">
               <el-avatar :class="styles.avatar" :size="38" :src="c.avatar || '/avatar.svg'" />
               <div>
-                <strong>{{ c.nick }}</strong><br v-if="c.created" /><small v-if="c.created">{{ dayjs(c.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+                <strong>{{ c.nick }}</strong><br v-if="c.created" /><small v-if="c.created">{{ formatDateTime(c.created, true) }}</small>
               </div>
             </div>
             <small v-if="c.reply_to">回复 {{ c.reply_to }}</small>

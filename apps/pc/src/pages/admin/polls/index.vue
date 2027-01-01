@@ -1,26 +1,17 @@
 <script setup lang="ts">
-import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatTimeRange } from "@/utils/datetime";
 import { computed, ref } from "vue";
-import { EmptyState } from "shared";
+import { EmptyState, ErrorState } from "shared";
 
 import { adminService } from "../../../api";
-import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { useApprovalLabels, badgeClass, normalizeAdminData, REVIEW_LABELS } from "../utils";
+import { useAdminDesk } from "../use-admin-desk";
+import { useApprovalLabels, badgeClass, REVIEW_LABELS, showRole } from "../utils";
 import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
-const { data: deskData } = useQuery({
-  queryKey: [ADMIN_QUERY_KEY.DESK],
-  queryFn: async () => {
-    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
-    return { desk, analytics };
-  },
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
-});
-const data = computed(() => normalizeAdminData(deskData.value));
+const { data, isError, error, refetch } = useAdminDesk();
 
 const meetingId = ref("");
 const tab = ref("待审核");
@@ -101,7 +92,8 @@ const approvalLabel = useApprovalLabels();
       <h1>{{ REVIEW_LABELS.polls }}</h1>
     </div>
   </div>
-  <section :class="styles.panel">
+  <ErrorState v-if="isError" :error="error" @btn-click="refetch()" />
+  <section v-else :class="styles.panel">
     <template v-if="!reviewChoices.length">
       <EmptyState description="暂无需要审批的会议" />
     </template>
@@ -130,24 +122,37 @@ const approvalLabel = useApprovalLabels();
               <div>
                 <span v-if="i.author" :class="styles.avatar">{{ i.author.slice(0, 1) }}</span>
                 <strong>{{ i.author }}</strong>
-                <el-tag round>{{ i.role }}</el-tag>
+                <el-tag v-if="showRole(i.author, i.role)" round>{{ i.role }}</el-tag>
               </div>
               <el-tag round :type="badgeClass(i.status)">{{ approvalLabel("interaction", i.id, i.status) }}</el-tag>
             </div>
             <p v-if="data.talks.find((t) => t.id === i.talk)?.title" :class="styles.muted">
               议程：{{ data.talks.find((t) => t.id === i.talk)?.title }}
             </p>
-            <p v-if="i.question" :class="styles.note">投票题目：{{ i.question }}</p>
+            <p v-if="i.question && !i.questions?.length" :class="styles.note">投票题目：{{ i.question }}</p>
             <h3>{{ i.body }}</h3>
 
-            <template v-if="i.options">
-              <div :class="styles.grid">
-                <div v-for="(o, n) in i.options" :key="n" :class="styles.feature">
-                  {{ String.fromCharCode(65 + Number(n)) }} · {{ o }}
+            <template v-if="i.questions?.length">
+              <article v-for="(q, qi) in i.questions" :key="qi" :class="styles.note">
+                <p>
+                  {{ i.questions.length > 1 ? `${qi + 1}. ` : "" }}{{ q.title }}
+                  <span :class="styles.muted">
+                    · {{ q.type === "MULTI" ? "多选" : "单选" }} · 最少 {{ q.min ?? 1 }} 项、最多 {{ q.max ?? 1 }} 项
+                  </span>
+                </p>
+                <div :class="styles.grid">
+                  <div v-for="(o, n) in q.options" :key="n" :class="styles.feature">
+                    {{ String.fromCharCode(65 + Number(n)) }} · {{ o }}
+                  </div>
                 </div>
-              </div>
-              <p v-if="i.starts || i.ends" :class="styles.muted">{{ [i.starts ? dayjs(i.starts).format("YYYY/MM/DD HH:mm:ss") : "", i.ends ? dayjs(i.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ") }}</p>
+              </article>
             </template>
+            <div v-else-if="i.options" :class="styles.grid">
+              <div v-for="(o, n) in i.options" :key="n" :class="styles.feature">
+                {{ String.fromCharCode(65 + Number(n)) }} · {{ o }}
+              </div>
+            </div>
+            <p v-if="i.starts || i.ends" :class="styles.muted">{{ formatTimeRange(i.starts, i.ends, true) }}</p>
 
             <el-alert
               v-if="i.reason"

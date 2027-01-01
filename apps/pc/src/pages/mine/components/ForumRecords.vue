@@ -4,13 +4,18 @@ import { useSession } from "../../../composables/use-session";
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useMutation } from "@tanstack/vue-query";
-import dayjs from "dayjs";
+import { formatDateTime } from "@/utils/datetime";
 import type { forum as Forum } from "api/types";
 import { forumService } from "../../../api";
-import { EmptyState } from "shared";
+import { EmptyState, ErrorState } from "shared";
 import styles from "./ForumRecords.module.scss";
-const props = defineProps<{ mode: string; data: Forum.ForumMine; forumRoute?: string }>();
-const emit = defineEmits(["changed"]);
+const props = defineProps<{
+  mode: string;
+  data: Forum.ForumMine;
+  forumRoute?: string;
+  error?: Error | null;
+}>();
+const emit = defineEmits(["changed", "retry"]);
 const { user } = useSession();
 const router = useRouter();
 
@@ -54,6 +59,13 @@ const posts = computed(() => {
     (p) => filter.value === "ALL" || p.status === filter.value,
   );
 });
+const recordCount = computed(() => {
+  if (props.mode === "forumFollows") return props.data.follows?.length ?? 0;
+  if (props.mode === "forumFollowers") return props.data.followers?.length ?? 0;
+  if (props.mode === "forumBlocks") return props.data.blocks?.length ?? 0;
+  if (props.mode === "forumHidden") return props.data.hidden?.length ?? 0;
+  return posts.value.length;
+});
 type ActVars =
   | { kind: "deletePost"; id: number }
   | { kind: "withdrawPost"; id: number }
@@ -84,9 +96,15 @@ function remove(p: Forum.ForumPost) {
 <template>
   <section>
     <div :class="styles.row">
-      <h2>{{ titles[mode] }}</h2>
-      <el-button @click="emit('changed')">刷新记录</el-button>
+      <h2>{{ titles[mode] }} · {{ recordCount }} 条</h2>
+      <el-button @click="emit('changed')">刷新</el-button>
     </div>
+    <ErrorState
+      v-if="props.error"
+      :error="props.error"
+      @btn-click="emit('retry')"
+    />
+    <template v-else>
     <template v-if="['forumPosts', 'forumLikes', 'forumSaves'].includes(mode)">
       <div v-if="mode === 'forumPosts'" :class="styles.recordFilters">
         <el-button
@@ -117,7 +135,7 @@ function remove(p: Forum.ForumPost) {
             <strong>{{ p.nick }}</strong
             ><span v-if="p.author_role === 'EXHIBITOR'" :class="styles.recordRole"
               >展商</span
-            ><small v-if="p.topic || p.created">{{ [p.topic, p.created ? dayjs(p.created).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" · ") }}</small>
+            ><small v-if="p.topic || p.created">{{ [p.topic, formatDateTime(p.created)].filter(Boolean).join(" · ") }}</small>
           </div>
         </div>
         <p v-if="p.event_title" :class="styles.forumEvent">
@@ -175,11 +193,8 @@ function remove(p: Forum.ForumPost) {
           <div>
             <strong>{{ a.nick }}</strong
             ><span v-if="a.role === 'EXHIBITOR'" :class="styles.recordRole">展商</span
-            ><small
-              >{{ a.role === "EXHIBITOR" ? "展商" : "参会者"
-              }}{{
-                mode === "forumFollowers" && a.following ? " · 互相关注" : ""
-              }}</small
+            ><small v-if="mode === 'forumFollowers' && a.following"
+              >互相关注</small
             >
           </div>
         </div>
@@ -239,17 +254,19 @@ function remove(p: Forum.ForumPost) {
         :key="p.id"
         :class="styles.nativeRecord"
       >
+        <div :class="styles.row">
+          <h3>{{ p.title }}</h3>
+        </div>
         <div :class="styles.recordAuthor">
           <el-avatar :size="44" :src="p.avatar || '/avatar.svg'" />
           <div>
             <strong>{{ p.nick }}</strong
             ><span v-if="p.author_role === 'EXHIBITOR'" :class="styles.recordRole"
               >展商</span
-            ><small v-if="p.created">{{ dayjs(p.created).format("YYYY-MM-DD HH:mm") }}</small>
+            ><small v-if="p.created">{{ formatDateTime(p.created) }}</small>
           </div>
         </div>
-        <div :class="styles.row">
-          <h3>{{ p.title }}</h3>
+        <div :class="styles.actions">
           <el-button
             type="danger"
             plain
@@ -270,6 +287,7 @@ function remove(p: Forum.ForumPost) {
         v-if="!data.hidden?.length"
         description="暂无不感兴趣的文章"
       />
+    </template>
     </template>
   </section>
 </template>

@@ -43,9 +43,9 @@ export interface VisitRequest {
   page: string;
 }
 
-/** 签到场次核销结果（GET /attendance/{id}/results）。 */
+/** 签到场次核销结果（GET /attendance/{id}/results）；`attended` 为 false 表示已报名但未签到。 */
 export interface AttendanceResultsResponse {
-  rows: Array<{ nick: string; checked: string; staff: string }>;
+  rows: Array<{ nick: string; checked: string | null; staff: string | null; attended: boolean }>;
   eligible: number;
 }
 

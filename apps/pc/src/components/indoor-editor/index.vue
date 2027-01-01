@@ -2114,6 +2114,7 @@ async function confirmClearImage() {
 
 const buildingDialog = ref(false);
 const editingBuilding = ref<MapModel.Building | null>(null);
+const buildingFormError = ref("");
 const buildingForm = reactive({
   name: "",
   points: [] as [number, number][],
@@ -2179,6 +2180,7 @@ function openCreateBuilding() {
   buildingForm.poiLat = 0;
   buildingForm.poiName = "";
   buildingSnapshot.value = buildingSignature();
+  buildingFormError.value = "";
   buildingDialog.value = true;
 }
 
@@ -2191,6 +2193,7 @@ function openEditBuilding(item: MapModel.Building) {
   buildingForm.poiName = item.poi_name;
   // 快照必须回读之后再取，否则拿新建时的空签名做基准，一打开就显示「已改动」。
   buildingSnapshot.value = buildingSignature();
+  buildingFormError.value = "";
   buildingDialog.value = true;
 }
 
@@ -2246,7 +2249,9 @@ const { mutate: createBuilding, isPending: creatingBuilding } = useMutation({
     if (saved.venueId === props.venueId) buildingId.value = saved.id;
     ElMessage.success(saved.created ? "建筑已创建" : "建筑已保存");
   },
-  onError: (err: Error) => ElMessage.error(err.message)
+  onError: (err: Error) => {
+    buildingFormError.value = err.message;
+  }
 });
 
 const { mutate: removeBuilding, isPending: removingBuilding } = useMutation({
@@ -2350,25 +2355,26 @@ async function confirmRemoveBuilding(item: MapModel.Building) {
 }
 
 function submitBuilding() {
+  buildingFormError.value = "";
   // 建筑正在删除：保存只会拿到 404，表单里还是旧轮廓，用户会以为改上去了。
   if (removingBuilding.value) {
-    ElMessage.info("建筑正在删除，请稍候");
+    buildingFormError.value = "建筑正在删除，请稍候";
     return;
   }
   if (!buildingForm.name.trim()) {
-    ElMessage.error("请填写建筑名称");
+    buildingFormError.value = "请填写建筑名称";
     return;
   }
   if (buildingForm.points.length < 3) {
-    ElMessage.error("请在卫星影像上沿建筑外墙至少描 3 个点");
+    buildingFormError.value = "请在卫星影像上沿建筑外墙至少描 3 个点";
     return;
   }
   if (buildingForm.poiLng === 0 || buildingForm.poiLat === 0) {
-    ElMessage.error("请搜索并选中高德建筑 POI，作为这栋楼的导航落点");
+    buildingFormError.value = "请搜索并选中高德建筑 POI，作为这栋楼的导航落点";
     return;
   }
   if (!insideFootprint(buildingForm.points, buildingForm.poiLng, buildingForm.poiLat)) {
-    ElMessage.error("定位点落在轮廓外，请重新选点或调整轮廓");
+    buildingFormError.value = "定位点落在轮廓外，请重新选点或调整轮廓";
     return;
   }
   createBuilding();
@@ -2376,6 +2382,7 @@ function submitBuilding() {
 
 const floorDialog = ref(false);
 const editingFloor = ref<MapModel.Floor | null>(null);
+const floorFormError = ref("");
 const floorForm = reactive({ name: "", level: 1, width: 100, depth: 100, height: 4 });
 
 /**
@@ -2519,6 +2526,7 @@ function openCreateFloor() {
   floorForm.depth = size.depth;
   floorForm.height = 4;
   floorSnapshot.value = floorSignature();
+  floorFormError.value = "";
   floorDialog.value = true;
 }
 
@@ -2533,6 +2541,7 @@ function openEditFloor(item: MapModel.Floor) {
   floorForm.height = Number(item.height_meters);
   // 回读之后再取快照，否则基准是上一次的表单，一打开就判成已改动。
   floorSnapshot.value = floorSignature();
+  floorFormError.value = "";
   floorDialog.value = true;
 }
 
@@ -2610,27 +2619,30 @@ const { mutate: saveFloor, isPending: savingFloor } = useMutation({
     }
     ElMessage.success("楼层已保存");
   },
-  onError: (err: Error) => ElMessage.error(err.message)
+  onError: (err: Error) => {
+    floorFormError.value = err.message;
+  }
 });
 
 function submitFloor() {
+  floorFormError.value = "";
   // 楼层或所属建筑正在删除：保存只会拿到 404，弹窗里还是旧尺寸。
   if (removingFloor.value || removingBuilding.value) {
-    ElMessage.info("楼层/建筑正在删除，请稍候");
+    floorFormError.value = "楼层/建筑正在删除，请稍候";
     return;
   }
   if (!floorForm.name.trim()) {
-    ElMessage.error("请填写楼层名称");
+    floorFormError.value = "请填写楼层名称";
     return;
   }
   // 校验实际提交值：开轮廓时宽深由轮廓换算，手填框已隐藏，校验它没有意义。
   const size = floorSize.value;
   if (size.width <= 0 || size.depth <= 0 || floorForm.height <= 0) {
-    ElMessage.error("面宽、进深、层高都必须大于 0");
+    floorFormError.value = "面宽、进深、层高都必须大于 0";
     return;
   }
   if (floorUseFootprint.value && !footprintUsable.value) {
-    ElMessage.error("建筑轮廓不可用，请关闭「沿用建筑轮廓」后手动填写尺寸");
+    floorFormError.value = "建筑轮廓不可用，请关闭「沿用建筑轮廓」后手动填写尺寸";
     return;
   }
   saveFloor();
@@ -3322,6 +3334,14 @@ watch(historyLocked, (locked) => {
       :before-close="closeBuildingDialog"
       @closed="editingBuilding = null"
     >
+      <el-alert
+        v-if="buildingFormError"
+        type="error"
+        :title="buildingFormError"
+        show-icon
+        closable
+        @close="buildingFormError = ''"
+      />
       <el-form label-width="90px">
         <el-form-item label="名称">
           <el-input v-model="buildingForm.name" placeholder="如：A 馆" />
@@ -3368,6 +3388,14 @@ watch(historyLocked, (locked) => {
       destroy-on-close
       :before-close="closeFloorDialog"
     >
+      <el-alert
+        v-if="floorFormError"
+        type="error"
+        :title="floorFormError"
+        show-icon
+        closable
+        @close="floorFormError = ''"
+      />
       <el-form label-width="90px">
         <el-form-item label="名称">
           <el-input v-model="floorForm.name" placeholder="如：1 层" />

@@ -1,26 +1,16 @@
 <script setup lang="ts">
-import { useMutation, useQuery } from "@tanstack/vue-query";
-import { ADMIN_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { useMutation } from "@tanstack/vue-query";
+import { formatDate, formatDateTime } from "@/utils/datetime";
 import { computed, onMounted, ref, watch } from "vue";
-import { EmptyState } from "shared";
+import { EmptyState, ErrorState } from "shared";
 
 import { adminService } from "../../../api";
-import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { category, normalizeAdminData } from "../utils";
+import { useAdminDesk } from "../use-admin-desk";
+import { category } from "../utils";
 import type { AdminLogView } from "../utils";
 import styles from "./index.module.scss";
 
-const { data: deskData } = useQuery({
-  queryKey: [ADMIN_QUERY_KEY.DESK],
-  queryFn: async () => {
-    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
-    return { desk, analytics };
-  },
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
-});
-const data = computed(() => normalizeAdminData(deskData.value));
+const { data, isError, error, refetch } = useAdminDesk();
 
 const logCategories = ["全部", "报名", "会议", "问答", "账户", "权限", "系统"];
 const logActors = ["全部", "管理员", "参会者", "展商", "工作人员", "历史账户"];
@@ -44,7 +34,7 @@ const logRows = computed(() =>
     (l) =>
       (logCategory.value === "全部" || category(l) === logCategory.value) &&
       (logActor.value === "全部" || l.role === logActor.value) &&
-      (!logDay.value || dayjs(l.time).format("YYYY-MM-DD") === logDay.value) &&
+      (!logDay.value || formatDate(l.time) === logDay.value) &&
       `${l.actor} ${l.action} ${l.target}`.includes(query.value),
   ),
 );
@@ -66,7 +56,8 @@ watch(data, () => {
       <h1>每一次操作，都有迹可循。</h1>
     </div>
   </div>
-  <section :class="styles.panel">
+  <ErrorState v-if="isError" :error="error" @btn-click="refetch()" />
+  <section v-else :class="styles.panel">
     <div :class="[styles.toolbar, styles.filterBar]">
       <el-form-item label="分类">
         <el-select v-model="logCategory" :class="styles.filterSelect" @change="logPage = 1">
@@ -100,13 +91,16 @@ watch(data, () => {
         <!-- @vue-generic {AdminLogView} -->
         <el-table-column label="操作人" width="180">
           <template #default="{ row }">
-            {{ row.actor }}<br v-if="row.role" /><small v-if="row.role">{{ row.role }}</small>
+            <div :class="styles.action">
+              <strong>{{ row.actor }}</strong>
+              <el-tag v-if="row.role" round>{{ row.role }}</el-tag>
+            </div>
           </template>
         </el-table-column>
         <!-- @vue-generic {AdminLogView} -->
         <el-table-column label="时间" width="200">
           <template #default="{ row }">
-            {{ dayjs(row.time).format("YYYY/MM/DD HH:mm:ss") }}<br /><small>日志#{{ row.id }}</small>
+            {{ formatDateTime(row.time, true) }}<br /><small>日志#{{ row.id }}</small>
           </template>
         </el-table-column>
         <!-- @vue-generic {AdminLogView} -->

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { ref, computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useMutation } from "@tanstack/vue-query";
 import type { FormInstance, FormRules, InputInstance } from "element-plus";
 
 import { authService } from "../../api";
-import ProfileFields from "../../components/ProfileFields.vue";
+import ProfileFields, { profileRules } from "../../components/ProfileFields.vue";
 import { homeRoute } from "../../composables/use-session";
 import { useAuthStore } from "shared";
 
@@ -30,13 +30,20 @@ const form = ref({
 });
 const formRef = ref<FormInstance>();
 const passwordInputRef = ref<InputInstance>();
-const formRules: FormRules = {
+// 提交失败的错误位：账号密码错误、账号已存在都不是某个字段的格式问题，
+// 无字段可挂，必须留在表单内可回看，不能只飘一条会消失的 toast。
+const submitError = ref("");
+const baseRules: FormRules = {
   name: [{ required: true, message: "请输入账号", trigger: "blur" }],
   password: [
     { required: true, message: "请输入密码", trigger: "blur" },
     { min: 8, max: 50, message: "密码长度 8~50 位", trigger: "blur" },
   ],
 };
+// 注册态才校验资料字段，登录态不拦「资料为空」。
+const formRules = computed<FormRules>(() =>
+  mode.value === "register" ? { ...baseRules, ...profileRules } : baseRules,
+);
 
 const { mutate: registerUser, isPending: isRegistering } = useMutation({
   mutationFn: () => authService.Register(form.value),
@@ -44,7 +51,9 @@ const { mutate: registerUser, isPending: isRegistering } = useMutation({
     mode.value = "login";
     ElMessage.success("注册成功");
   },
-  onError: (e: Error) => ElMessage.error(e.message),
+  onError: (e: Error) => {
+    submitError.value = e.message;
+  },
 });
 const { mutate: loginUser, isPending: isLoggingIn } = useMutation({
   mutationFn: () => authService.Login(form.value),
@@ -58,9 +67,12 @@ const { mutate: loginUser, isPending: isLoggingIn } = useMutation({
       router.push(homeRoute());
     }
   },
-  onError: (e: Error) => ElMessage.error(e.message),
+  onError: (e: Error) => {
+    submitError.value = e.message;
+  },
 });
 async function login() {
+  submitError.value = "";
   form.value.name = form.value.name.trim();
   const valid = await formRef.value?.validate().catch(() => false);
   if (!valid) return;
@@ -128,6 +140,14 @@ async function login() {
                 @keyup.enter="login"
               />
             </el-form-item>
+            <el-alert
+              v-if="submitError"
+              type="error"
+              :title="submitError"
+              show-icon
+              closable
+              @close="submitError = ''"
+            />
             <el-button
               :class="styles.submit"
               type="primary"
@@ -139,7 +159,7 @@ async function login() {
           </el-form>
           <el-button
             link
-            @click="mode = mode === 'login' ? 'register' : 'login'"
+            @click="mode = mode === 'login' ? 'register' : 'login'; submitError = ''"
           >
             {{ mode === "login" ? "还没有账号？去注册" : "已有账号，去登录" }}
           </el-button>

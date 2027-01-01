@@ -4,7 +4,7 @@ import { useSession } from "../../../composables/use-session";
 import { ref, computed, watch, nextTick, onBeforeUnmount } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { EVENT_QUERY_KEY, USER_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatDateTime } from "@/utils/datetime";
 import { eventService, userService, states } from "../../../api";
 import type { event as Event, user as User } from "api/types";
 import { EmptyState } from "shared";
@@ -314,7 +314,7 @@ watch(
             >
               删除</el-button
             ><strong>{{ p.nick || p.name }}</strong
-            ><small v-if="p.created">{{ dayjs(p.created).format("YYYY/MM/DD HH:mm") }}</small>
+            ><small v-if="p.created">{{ formatDateTime(p.created) }}</small>
             <div
               v-if="p.reply_to_id || p.title === '评论回复'"
               :class="styles.replyContext"

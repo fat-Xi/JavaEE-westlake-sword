@@ -3,7 +3,7 @@
 import { computed, ref, watch } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { EVENT_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatDateTime, formatTimeRange } from "@/utils/datetime";
 import { eventService } from "../../api";
 import type { event as EventApi } from "api/types";
 import { REFRESH_INTERVAL } from "../../constants/refresh-interval";
@@ -110,7 +110,6 @@ const { mutate: submitScan, isPending: isSubmittingScan } = useMutation({
     }),
   onSuccess: async (data) => {
     result.value = { ...data, title: current.value?.title };
-    ElMessage.success(data.message || "签到成功");
     await queryClient.invalidateQueries({
       queryKey: [EVENT_QUERY_KEY.CHECKIN_RESULTS, sessionId.value],
     });
@@ -119,7 +118,6 @@ const { mutate: submitScan, isPending: isSubmittingScan } = useMutation({
   onError: (e: Error) => {
     result.value = null;
     error.value = e.message;
-    ElMessage.error(e.message);
   },
 });
 function submit(text: string) {
@@ -201,9 +199,9 @@ watch(
               <span :class="styles.tag">正在签到</span>
               <h3>{{ current.title }}</h3>
               <p v-if="current.meeting || current.room">{{ [current.meeting, current.room].filter(Boolean).join(" · ") }}</p>
-              <p v-if="current.starts || current.ends">签到时间：{{ [current.starts ? dayjs(current.starts).format("YYYY-MM-DD HH:mm") : "", current.ends ? dayjs(current.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — ") }}</p>
+              <p v-if="current.starts || current.ends">签到时间：{{ formatTimeRange(current.starts, current.ends) }}</p>
               <p v-if="current.talk_starts || current.talk_ends" :class="styles.muted">
-                议程时间：{{ [current.talk_starts ? dayjs(current.talk_starts).format("YYYY-MM-DD HH:mm") : "", current.talk_ends ? dayjs(current.talk_ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — ") }}
+                议程时间：{{ formatTimeRange(current.talk_starts, current.talk_ends) }}
               </p>
             </div>
             <div :class="styles.metrics">
@@ -274,7 +272,7 @@ watch(
                       <tr v-for="row in rows" :key="row.name">
                         <td>{{ row.nick }}</td>
                         <td>{{ row.real_name }}</td>
-                        <td>{{ row.checked ? dayjs(row.checked).format("YYYY-MM-DD HH:mm") : "" }}</td>
+                        <td>{{ formatDateTime(row.checked) }}</td>
                         <td>{{ row.staff }}</td>
                       </tr>
                     </tbody>

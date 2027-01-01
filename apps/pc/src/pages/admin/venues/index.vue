@@ -176,7 +176,6 @@ const { mutate: save, isPending: isSaving } = useMutation({
   },
   onError: (err: Error) => {
     formError.value = err.message;
-    ElMessage.error(err.message);
   }
 });
 
