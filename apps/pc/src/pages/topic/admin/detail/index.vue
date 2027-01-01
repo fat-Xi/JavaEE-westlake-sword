@@ -8,6 +8,7 @@ import { EmptyState, ErrorState } from "shared";
 
 import { FORUM_QUERY_KEY } from "api/query-key";
 import { forumService } from "../../../../api";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import { useSession } from "../../../../composables/use-session";
 import styles from "./index.module.scss";
 
@@ -26,6 +27,7 @@ const router = useRouter();
 const route = useRoute();
 const queryClient = useQueryClient();
 const { user } = useSession();
+const { usable: imgOf, onError: onImgError, onLoad: onImgLoad } = useImageFallback();
 
 const postId = Number(route.params.id);
 const commentPage = ref(1);
@@ -41,6 +43,7 @@ const {
 const loadError = computed(() =>
   detailIsError.value ? detailError.value?.message ?? "帖子暂不可查看" : "",
 );
+const usableImages = computed(() => (detail.value?.images ?? []).filter((src) => imgOf(src)));
 
 const { data: commentsData } = useQuery({
   queryKey: [FORUM_QUERY_KEY.COMMENTS, postId, commentPage] as const,
@@ -171,16 +174,20 @@ function closeDetail() {
         <span v-if="detail.featured" :class="styles.tag">精选</span>
         <span v-if="detail.pin_until" :class="styles.tag">置顶至 {{ formatMonthDay(detail.pin_until) }}</span>
         <p :class="styles.body">{{ detail.body }}</p>
-        <div :class="styles.images">
-          <el-image
-            v-for="(src, i) in detail.images"
-            :key="i"
-            :src="src"
-            fit="contain"
-            :preview-src-list="detail.images"
-            :initial-index="i"
-            preview-teleported
-          />
+        <div v-if="detail.images.length" :class="styles.images">
+          <template v-for="src in detail.images" :key="src">
+            <el-image
+              v-if="imgOf(src)"
+              :src="imgOf(src)"
+              fit="contain"
+              :preview-src-list="usableImages"
+              :initial-index="usableImages.indexOf(src)"
+              preview-teleported
+              @error="onImgError(src)"
+              @load="onImgLoad($event, src)"
+            />
+            <div v-else :class="styles.imageBroken">图片无法显示</div>
+          </template>
         </div>
         <section v-if="detail.event_title" :class="styles.panel">
           <strong>关联会议：{{ detail.event_title }}</strong>

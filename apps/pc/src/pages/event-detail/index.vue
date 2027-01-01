@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { locateAndHighlight } from "@/utils/location-highlight";
 import { formatDateTime, formatTimeRange, formatTimeRangeParts } from "@/utils/datetime";
+import { useImageFallback } from "@/composables/use-image-fallback";
 // 未通过报名者仅加载基本信息；受限资料和视频由后端再次核验。
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { EmptyState, ErrorState, LoadingContainer, useStoredUrlQuery } from "shared";
@@ -22,6 +23,7 @@ import type { MapNavTalk } from "../../components/map-navigator/types";
 import styles from "./index.module.scss";
 const props = defineProps({ eventId: Number });
 const queryClient = useQueryClient();
+const { usable: imgOf, onError: onImgError, onLoad: onImgLoad } = useImageFallback();
 const planRevision = ref(0);
 // 数据层：活动与报名态先行拉取，其余受限内容待审核通过后按需启用。
 const {
@@ -685,13 +687,16 @@ watch([talksData, postsData, questionsData], async () => {
             </el-button>
             <div v-if="postOpen === post.id">
               <el-image
-                v-if="post.image"
-                :src="post.image"
+                v-if="imgOf(post.image)"
+                :src="imgOf(post.image)"
                 :class="styles.postImage"
                 fit="contain"
                 :preview-src-list="[post.image]"
                 preview-teleported
+                @error="onImgError(post.image)"
+                @load="onImgLoad($event, post.image)"
               />
+              <div v-else-if="post.image" :class="styles.postBroken">图片无法显示</div>
               <p v-if="post.body" :class="styles.preBlock">{{ post.body }}</p>
               <a v-if="post.url" :href="post.url" target="_blank" rel="noopener"
                 >下载资料</a

@@ -216,11 +216,14 @@ const approvalLabel = useApprovalLabels();
           <p v-if="r.product">{{ r.product }}</p>
           <p v-if="r.body" :class="styles.pre">{{ r.body }}</p>
           <el-image
-            v-if="r.image"
+            v-if="coverOf(r.image)"
             :class="styles.detailMaterial"
-            :src="r.image"
+            :src="coverOf(r.image)"
             fit="contain"
+            @error="onCoverError(r.image)"
+            @load="onCoverLoad($event, r.image)"
           />
+          <div v-else-if="r.image" :class="styles.materialBroken">图片无法显示</div>
           <p v-for="(f, j) in r.files || []" :key="j">
             <a :href="f.data" :download="f.name">↓ {{ f.name }}</a>
           </p>

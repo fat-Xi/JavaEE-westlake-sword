@@ -5,6 +5,7 @@ import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { useMutation } from "@tanstack/vue-query";
 import { formatDateTime } from "@/utils/datetime";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import type { forum as Forum } from "api/types";
 import { forumService } from "../../../api";
 import { EmptyState, ErrorState } from "shared";
@@ -18,6 +19,7 @@ const props = defineProps<{
 const emit = defineEmits(["changed", "retry"]);
 const { user } = useSession();
 const router = useRouter();
+const { usable: imgOf, onError: onImgError, onLoad: onImgLoad } = useImageFallback();
 
 function showForum(
   postId: number | null = null,
@@ -142,13 +144,17 @@ function remove(p: Forum.ForumPost) {
           关联会议：{{ p.event_title }}
         </p>
         <p v-if="p.body" :class="styles.forumSnippet">{{ p.body }}</p>
-        <div :class="styles.forumThumbs">
-          <el-image
-            v-for="(image, i) in p.images"
-            :key="i"
-            :src="image"
-            fit="contain"
-          />
+        <div v-if="p.images.length" :class="styles.forumThumbs">
+          <template v-for="image in p.images" :key="image">
+            <el-image
+              v-if="imgOf(image)"
+              :src="imgOf(image)"
+              fit="contain"
+              @error="onImgError(image)"
+              @load="onImgLoad($event, image)"
+            />
+            <div v-else :class="styles.thumbBroken">图片无法显示</div>
+          </template>
         </div>
         <div :class="styles.forumCounts">
           <span>{{ p.likes }} 获赞</span><span>{{ p.saves }} 收藏</span

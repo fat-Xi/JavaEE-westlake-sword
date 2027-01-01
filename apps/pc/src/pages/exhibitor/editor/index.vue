@@ -22,6 +22,7 @@ const router = useRouter();
 const { editor, storeEditorDraft, deleteEditorDraft } = useEditorDraft();
 const { usable: coverOf, onError: onCoverError, onLoad: onCoverLoad } = useImageFallback();
 const { usable: posterOf, onError: onPosterError, onLoad: onPosterLoad } = useImageFallback();
+const { usable: materialOf, onError: onMaterialError, onLoad: onMaterialLoad } = useImageFallback();
 
 const steps = [
   "基础信息",
@@ -660,7 +661,15 @@ function closeModal() {
             <el-upload :auto-upload="false" :show-file-list="false" accept="image/*" :on-change="onMaterialImageChange">
               <el-button>选择配图</el-button>
             </el-upload>
-            <el-image v-if="modal.materialDraft.image" :src="modal.materialDraft.image" fit="cover" :class="styles.materialImage" />
+            <el-image
+              v-if="materialOf(modal.materialDraft.image)"
+              :src="materialOf(modal.materialDraft.image)"
+              fit="cover"
+              :class="styles.materialImage"
+              @error="onMaterialError(modal.materialDraft.image)"
+              @load="onMaterialLoad($event, modal.materialDraft.image)"
+            />
+            <div v-else-if="modal.materialDraft.image" :class="styles.materialBroken">图片不可用</div>
           </el-form-item>
           <el-form-item label="附件">
             <el-upload :auto-upload="false" :show-file-list="false" multiple :on-change="onFileChange">

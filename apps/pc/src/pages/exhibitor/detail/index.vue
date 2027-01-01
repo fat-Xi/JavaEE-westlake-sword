@@ -404,7 +404,15 @@ useIntervalFn(() => {
             <p v-if="x.product">{{ x.product }}</p>
             <el-collapse>
               <el-collapse-item title="查看资料">
-                <el-image v-if="x.image" :class="styles.previewAttachment" :src="x.image" fit="contain" />
+                <el-image
+                  v-if="imageOf(x.image)"
+                  :class="styles.previewAttachment"
+                  :src="imageOf(x.image)"
+                  fit="contain"
+                  @error="onImageError(x.image)"
+                  @load="onImageLoad($event, x.image)"
+                />
+                <div v-else-if="x.image" :class="styles.previewBroken">图片无法显示</div>
                 <p v-if="x.body" :class="styles.pre">{{ x.body }}</p>
                 <div v-for="(f, j) in x.files" :key="j" :class="styles.fileItem">
                   <span v-if="f.name || f.size">▤ {{ [f.name, f.size].filter(Boolean).join(" · ") }}</span>

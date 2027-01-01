@@ -299,6 +299,18 @@
   margin-top: 10px;
 }
 
+.materialBroken {
+  display: grid;
+  place-items: center;
+  width: 88px;
+  height: 66px;
+  border-radius: 10px;
+  margin-top: 10px;
+  background: #eef1f8;
+  color: #8291a8;
+  font-size: 12px;
+}
+
 .errorNote {
   color: #b35968;
   font-size: 13px;

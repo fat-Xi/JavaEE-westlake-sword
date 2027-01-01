@@ -142,6 +142,18 @@
   }
 }
 
+.materialBroken {
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 110px;
+  border-radius: 10px;
+  background: #eef1f8;
+  color: #8290a6;
+  font-size: 12px;
+  text-align: center;
+}
+
 .booth {
   padding: 18px 20px;
   margin: 0 0 12px;
