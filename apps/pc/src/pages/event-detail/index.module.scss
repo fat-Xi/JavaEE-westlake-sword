@@ -84,6 +84,13 @@
   border-color: #408e99;
 }
 
+.tabsHint {
+  margin: -6px 0 4px;
+  font-size: 13px;
+  color: #6b7891;
+  text-align: center;
+}
+
 .meetingContent {
   max-width: 1120px;
   margin: 12px auto 22px;
@@ -92,7 +99,6 @@
   background: white;
   border-radius: 24px;
   padding: 32px;
-  min-height: 380px;
   animation: attendeeEnter 0.45s ease both;
 
   &:has([data-interaction-panel]) {
@@ -147,6 +153,19 @@
       border-color: #ada0fa;
     }
   }
+}
+
+.postBroken {
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 110px;
+  border-radius: 10px;
+  background: #eef1f8;
+  color: #8290a6;
+  font-size: 12px;
+  text-align: center;
+  margin-bottom: 15px;
 }
 
 .postImage {
@@ -228,6 +247,14 @@
 
   h3 {
     font-size: 15px;
+  }
+
+  .questionHint {
+    display: block;
+    margin: 8px 0 0;
+    color: #6b7a8c;
+    font-size: 12px;
+    line-height: 1.6;
   }
 
   blockquote {
@@ -340,6 +367,14 @@
     width: 240px;
     max-width: 100%;
     margin-bottom: 10px;
+  }
+}
+
+.composerClosed {
+  p {
+    margin: 0;
+    color: #6b7a8c;
+    font-size: 13px;
   }
 }
 

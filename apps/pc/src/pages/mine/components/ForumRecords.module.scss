@@ -157,6 +157,18 @@
   }
 }
 
+.thumbBroken {
+  display: grid;
+  place-items: center;
+  width: min(185px, 100%);
+  height: 125px;
+  border-radius: 12px;
+  background: #eef1f8;
+  color: #8290a6;
+  font-size: 12px;
+  text-align: center;
+}
+
 .forumCounts {
   display: flex;
   gap: 14px;

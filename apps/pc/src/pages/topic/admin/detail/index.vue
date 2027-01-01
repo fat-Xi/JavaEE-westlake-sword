@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { formatDateTime, formatMonthDay } from "@/utils/datetime";
 import dayjs from "dayjs";
 import { computed, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -7,6 +8,7 @@ import { EmptyState, ErrorState } from "shared";
 
 import { FORUM_QUERY_KEY } from "api/query-key";
 import { forumService } from "../../../../api";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import { useSession } from "../../../../composables/use-session";
 import styles from "./index.module.scss";
 
@@ -25,6 +27,7 @@ const router = useRouter();
 const route = useRoute();
 const queryClient = useQueryClient();
 const { user } = useSession();
+const { usable: imgOf, onError: onImgError, onLoad: onImgLoad } = useImageFallback();
 
 const postId = Number(route.params.id);
 const commentPage = ref(1);
@@ -40,6 +43,7 @@ const {
 const loadError = computed(() =>
   detailIsError.value ? detailError.value?.message ?? "帖子暂不可查看" : "",
 );
+const usableImages = computed(() => (detail.value?.images ?? []).filter((src) => imgOf(src)));
 
 const { data: commentsData } = useQuery({
   queryKey: [FORUM_QUERY_KEY.COMMENTS, postId, commentPage] as const,
@@ -152,7 +156,7 @@ function closeDetail() {
             <div>
               <strong>{{ detail.nick }}</strong>
               <span v-if="detail.author_role === 'EXHIBITOR'" :class="styles.badge">认证展商</span>
-              <br v-if="detail.created" /><small v-if="detail.created">{{ dayjs(detail.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+              <br v-if="detail.created" /><small v-if="detail.created">{{ formatDateTime(detail.created, true) }}</small>
             </div>
           </div>
           <div :class="styles.actions">
@@ -168,18 +172,22 @@ function closeDetail() {
         <h1>{{ detail.title }}</h1>
         <span :class="styles.tag">{{ detail.topic }}</span>
         <span v-if="detail.featured" :class="styles.tag">精选</span>
-        <span v-if="detail.pin_until" :class="styles.tag">置顶至 {{ dayjs(detail.pin_until).format("MM/DD") }}</span>
+        <span v-if="detail.pin_until" :class="styles.tag">置顶至 {{ formatMonthDay(detail.pin_until) }}</span>
         <p :class="styles.body">{{ detail.body }}</p>
-        <div :class="styles.images">
-          <el-image
-            v-for="(src, i) in detail.images"
-            :key="i"
-            :src="src"
-            fit="contain"
-            :preview-src-list="detail.images"
-            :initial-index="i"
-            preview-teleported
-          />
+        <div v-if="detail.images.length" :class="styles.images">
+          <template v-for="src in detail.images" :key="src">
+            <el-image
+              v-if="imgOf(src)"
+              :src="imgOf(src)"
+              fit="contain"
+              :preview-src-list="usableImages"
+              :initial-index="usableImages.indexOf(src)"
+              preview-teleported
+              @error="onImgError(src)"
+              @load="onImgLoad($event, src)"
+            />
+            <div v-else :class="styles.imageBroken">图片无法显示</div>
+          </template>
         </div>
         <section v-if="detail.event_title" :class="styles.panel">
           <strong>关联会议：{{ detail.event_title }}</strong>
@@ -199,7 +207,7 @@ function closeDetail() {
             <div :class="styles.author">
               <el-avatar :class="styles.avatar" :size="38" :src="c.avatar || '/avatar.svg'" />
               <div>
-                <strong>{{ c.nick }}</strong><br v-if="c.created" /><small v-if="c.created">{{ dayjs(c.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+                <strong>{{ c.nick }}</strong><br v-if="c.created" /><small v-if="c.created">{{ formatDateTime(c.created, true) }}</small>
               </div>
             </div>
             <small v-if="c.reply_to">回复 {{ c.reply_to }}</small>

@@ -7,6 +7,7 @@ import { FORUM_QUERY_KEY } from "api/query-key";
 import { forumService } from "../../../api";
 import type { forum as Forum } from "api/types";
 import { useSession } from "../../../composables/use-session";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import { EmptyState } from "shared";
 import styles from "./index.module.scss";
 
@@ -30,6 +31,8 @@ interface TopicVars {
 const router = useRouter();
 const queryClient = useQueryClient();
 const { user } = useSession();
+const { usable: imgOf, onError: onImgError, onLoad: onImgLoad } = useImageFallback();
+const usableImages = (list: string[]) => list.filter((src) => imgOf(src));
 
 const newTopicName = ref("");
 
@@ -181,15 +184,19 @@ function topicState(name: string, active: boolean) {
           </small>
           <p :class="styles.body">{{ p.draft.body }}</p>
           <div :class="styles.images">
-            <el-image
-              v-for="(src, i) in p.draft.images"
-              :key="i"
-              :src="src"
-              fit="contain"
-              :preview-src-list="p.draft.images"
-              :initial-index="i"
-              preview-teleported
-            />
+            <template v-for="src in p.draft.images" :key="src">
+              <el-image
+                v-if="imgOf(src)"
+                :src="imgOf(src)"
+                fit="contain"
+                :preview-src-list="usableImages(p.draft.images)"
+                :initial-index="usableImages(p.draft.images).indexOf(src)"
+                preview-teleported
+                @error="onImgError(src)"
+                @load="onImgLoad($event, src)"
+              />
+              <div v-else :class="styles.imageBroken">图片无法显示</div>
+            </template>
           </div>
           <div :class="styles.actions">
             <el-button type="primary" :disabled="isReviewing" @click="review(p.id, true)">通过并公开</el-button>

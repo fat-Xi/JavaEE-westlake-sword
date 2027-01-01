@@ -2,7 +2,7 @@
 import { useInfiniteQuery, useQueryClient } from "@tanstack/vue-query";
 import { LIVE_QUERY_KEY } from "api/query-key";
 import type { live as Live } from "api/types";
-import dayjs from "dayjs";
+import { formatMonthDayTime, formatTimeRange } from "@/utils/datetime";
 import { computed, ref, watch } from "vue";
 
 import { liveService } from "../../../../../api";
@@ -89,9 +89,7 @@ function toggle(record: Live.LiveRecord) {
 }
 
 function recordTime(record: Live.LiveRecord) {
-  if (!record.started_at) return "";
-  const started = dayjs(record.started_at).format("YYYY/MM/DD HH:mm:ss");
-  return record.ended_at ? `${started} — ${dayjs(record.ended_at).format("HH:mm:ss")}` : started;
+  return formatTimeRange(record.started_at, record.ended_at, true);
 }
 
 function recordDuration(record: Live.LiveRecord) {
@@ -104,7 +102,7 @@ function recordDuration(record: Live.LiveRecord) {
 }
 
 function messageTime(value: string) {
-  return dayjs(value).format("MM/DD HH:mm:ss");
+  return formatMonthDayTime(value, true);
 }
 </script>
 

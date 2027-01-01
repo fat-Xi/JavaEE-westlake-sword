@@ -1,26 +1,17 @@
 <script setup lang="ts">
-import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatDateTime } from "@/utils/datetime";
 import { computed, onMounted, ref } from "vue";
-import { EmptyState } from "shared";
+import { EmptyState, ErrorState } from "shared";
 
 import { adminService } from "../../../api";
-import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { useApprovalLabels, badgeClass, normalizeAdminData, state } from "../utils";
+import { useAdminDesk } from "../use-admin-desk";
+import { useApprovalLabels, badgeClass, state } from "../utils";
 import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
-const { data: deskData } = useQuery({
-  queryKey: [ADMIN_QUERY_KEY.DESK],
-  queryFn: async () => {
-    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
-    return { desk, analytics };
-  },
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
-});
-const data = computed(() => normalizeAdminData(deskData.value));
+const { data, isError, error, refetch } = useAdminDesk();
 
 const tab = ref("待审核");
 
@@ -71,10 +62,11 @@ const eventTitle = (id: number) =>
       <h1>参会报名，有序处理。</h1>
     </div>
   </div>
-  <section :class="styles.panel">
+  <ErrorState v-if="isError" :error="error" @btn-click="refetch()" />
+  <section v-else :class="styles.panel">
     <div :class="styles.toolbar">
       <div :class="styles.tabs">
-        <el-segmented v-model="tab" :options="['待审核', '已通过', '已驳回', '全部']" />
+        <el-segmented v-model="tab" :options="['待审核', '已通过', '已驳回', '已取消', '全部']" />
       </div>
     </div>
     <article v-for="j in joinRows" :key="j.id" :class="[styles.item, styles.row]">
@@ -82,7 +74,7 @@ const eventTitle = (id: number) =>
         <strong>{{ j.name }}</strong>
         <el-tag round :type="badgeClass(state(j.status))">{{ approvalLabel("join", j.id, state(j.status)) }}</el-tag>
         <p v-if="eventTitle(j.event_id)">{{ eventTitle(j.event_id) }}</p>
-        <small v-if="j.created">申请时间：{{ dayjs(j.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+        <small v-if="j.created">申请时间：{{ formatDateTime(j.created, true) }}</small>
         <el-alert v-if="j.reason" type="warning" :title="j.reason" />
       </div>
       <div v-if="j.status === 'PENDING'" :class="styles.actions">

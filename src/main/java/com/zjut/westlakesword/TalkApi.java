@@ -136,6 +136,10 @@ public class TalkApi {
     var t = store.one("SELECT * FROM talks WHERE id=? FOR UPDATE", id);
     auth.approved(s, Store.num(t, "event_id"));
     Api.check(
+      store.count("SELECT COUNT(*) FROM talks WHERE id=? AND ends>NOW()", id) > 0,
+      "议程已结束，无法加入日程"
+    );
+    Api.check(
       store.count(
         "SELECT COUNT(*) FROM plans WHERE user_id=? AND talk_id=?",
         user,

@@ -1,30 +1,24 @@
 <script setup lang="ts">
-import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
+import { useMutation, useQueryClient } from "@tanstack/vue-query";
 import { ADMIN_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatDateTime, formatTimeRange, formatYear } from "@/utils/datetime";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import { computed, onMounted, ref, watch } from "vue";
-import { EmptyState } from "shared";
+import { EmptyState, ErrorState } from "shared";
 
 import { adminService } from "../../../api";
-import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { useApprovalLabels, badgeClass, normalizeAdminData, posterImages } from "../utils";
+import { useAdminDesk } from "../use-admin-desk";
+import { useApprovalLabels, badgeClass, posterImages } from "../utils";
+import type { AdminMeetingView } from "../utils";
 import styles from "./index.module.scss";
 
 const queryClient = useQueryClient();
-const { data: deskData } = useQuery({
-  queryKey: [ADMIN_QUERY_KEY.DESK],
-  queryFn: async () => {
-    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
-    return { desk, analytics };
-  },
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
-});
-const data = computed(() => normalizeAdminData(deskData.value));
+const { data, isError, error, refetch } = useAdminDesk();
 
 const tab = ref("待审核");
 const detailId = ref<string | number | null>(null);
 const detailTab = ref(0);
+const { usable: coverOf, onError: onCoverError, onLoad: onCoverLoad } = useImageFallback();
 
 const { mutate: trackVisit } = useMutation({
   mutationFn: (page: string) => adminService.Visit({ page }),
@@ -54,8 +48,8 @@ const detailRows = computed<[string, string][]>(() => {
     ["会议类型", m.type],
     ["封面标题", m.coverTitle],
     ["地点", m.place ?? ""],
-    ["开始时间", m.starts ? dayjs(m.starts).format("YYYY/MM/DD HH:mm:ss") : ""],
-    ["结束时间", m.ends ? dayjs(m.ends).format("YYYY/MM/DD HH:mm:ss") : ""],
+    ["开始时间", formatDateTime(m.starts, true)],
+    ["结束时间", formatDateTime(m.ends, true)],
     ["预计人数", m.capacity ? `${m.capacity} 人` : ""],
   ];
   return rows.filter(([, v]) => String(v).trim() !== "");
@@ -64,6 +58,11 @@ const detailRows = computed<[string, string][]>(() => {
 function openMeetingDetail(id: string | number) {
   detailId.value = id;
   detailTab.value = 0;
+}
+
+/** 议程数：已落库会议从 talks 表统计，待审核会议只能取 payload 草稿（此时尚未写入 talks 表）。 */
+function talkCount(m: AdminMeetingView) {
+  return (m.talks || []).length || data.value.talks.filter((t) => t.event === m.id).length;
 }
 
 const { mutateAsync: reviewAsync } = useMutation({
@@ -145,10 +144,12 @@ const approvalLabel = useApprovalLabels();
 
       <template v-if="detailTab === 0">
         <el-image
-          v-if="currentMeeting.cover"
+          v-if="coverOf(currentMeeting.cover)"
           :class="styles.detailCover"
-          :src="currentMeeting.cover"
+          :src="coverOf(currentMeeting.cover)"
           fit="cover"
+          @error="onCoverError(currentMeeting.cover)"
+          @load="onCoverLoad($event, currentMeeting.cover)"
         />
         <el-descriptions :column="1" :class="styles.infoDesc">
           <el-descriptions-item
@@ -160,12 +161,16 @@ const approvalLabel = useApprovalLabels();
         <template v-if="posterImages(currentMeeting).length">
           <h3>轮播海报 · {{ posterImages(currentMeeting).length }} 张</h3>
           <div :class="styles.grid">
-            <el-image
-              v-for="(v, i) in posterImages(currentMeeting)"
-              :key="i"
-              :class="styles.detailPoster"
-              :src="v"
-            />
+            <template v-for="v in posterImages(currentMeeting)" :key="v">
+              <el-image
+                v-if="coverOf(v)"
+                :class="styles.detailPoster"
+                :src="coverOf(v)"
+                @error="onCoverError(v)"
+                @load="onCoverLoad($event, v)"
+              />
+              <div v-else :class="styles.posterBroken">图片无法显示</div>
+            </template>
           </div>
         </template>
         <h3 v-if="currentMeeting.booths?.length">展位占用 · {{ currentMeeting.booths.length }} 个</h3>
@@ -175,9 +180,9 @@ const approvalLabel = useApprovalLabels();
             <el-tag v-if="b.conflicts.length" round type="warning">时段冲突</el-tag>
             <el-tag v-else round type="success">无冲突</el-tag>
           </div>
-          <p v-if="b.starts || b.ends" :class="styles.boothTime">{{ [b.starts ? dayjs(b.starts).format("YYYY/MM/DD HH:mm") : "", b.ends ? dayjs(b.ends).format("HH:mm") : ""].filter(Boolean).join(" — ") }}</p>
+          <p v-if="b.starts || b.ends" :class="styles.boothTime">{{ formatTimeRange(b.starts, b.ends) }}</p>
           <p v-for="(c, i) in b.conflicts" :key="i" :class="styles.boothConflict">
-            与「{{ c.title }}」{{ [c.starts ? dayjs(c.starts).format("MM/DD HH:mm") : "", c.ends ? dayjs(c.ends).format("HH:mm") : ""].filter(Boolean).join(" — ") }} 重叠
+            与「{{ c.title }}」{{ formatTimeRange(c.starts, c.ends) }} 重叠
           </p>
         </div>
       </template>
@@ -195,11 +200,10 @@ const approvalLabel = useApprovalLabels();
 
       <template v-else-if="detailTab === 2">
         <div v-for="(t, i) in currentMeeting.talks || []" :key="i" :class="styles.agenda">
-          <b v-if="t.starts || t.ends">{{ [t.starts ? dayjs(t.starts).format("HH:mm") : "", t.ends ? "— " + dayjs(t.ends).format("HH:mm") : ""].filter(Boolean).join(" ") }}</b>
+          <b v-if="t.starts || t.ends">{{ formatTimeRange(t.starts, t.ends) }}</b>
           <div>
             <h3>{{ t.title }}</h3>
             <p v-if="t.room || t.speaker || t.tags">{{ [t.room, t.speaker, t.tags].filter(Boolean).join(" · ") }}</p>
-            <small v-if="t.starts || t.ends">{{ [t.starts ? dayjs(t.starts).format("YYYY/MM/DD HH:mm:ss") : "", t.ends ? dayjs(t.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ") }}</small>
           </div>
         </div>
         <EmptyState v-if="!(currentMeeting.talks || []).length" description="尚未填写议程" />
@@ -216,11 +220,14 @@ const approvalLabel = useApprovalLabels();
           <p v-if="r.product">{{ r.product }}</p>
           <p v-if="r.body" :class="styles.pre">{{ r.body }}</p>
           <el-image
-            v-if="r.image"
+            v-if="coverOf(r.image)"
             :class="styles.detailMaterial"
-            :src="r.image"
+            :src="coverOf(r.image)"
             fit="contain"
+            @error="onCoverError(r.image)"
+            @load="onCoverLoad($event, r.image)"
           />
+          <div v-else-if="r.image" :class="styles.materialBroken">图片无法显示</div>
           <p v-for="(f, j) in r.files || []" :key="j">
             <a :href="f.data" :download="f.name">↓ {{ f.name }}</a>
           </p>
@@ -242,6 +249,10 @@ const approvalLabel = useApprovalLabels();
     </section>
   </template>
 
+  <template v-else-if="isError">
+    <ErrorState :error="error" @btn-click="refetch()" />
+  </template>
+
   <template v-else>
     <div :class="styles.heading">
       <div>
@@ -251,22 +262,22 @@ const approvalLabel = useApprovalLabels();
     </div>
     <div :class="styles.toolbar">
       <div :class="styles.tabs">
-        <el-segmented v-model="tab" :options="['待审核', '已通过', '已驳回', '全部']" />
+        <el-segmented v-model="tab" :options="['待审核', '已通过', '已驳回', '已撤销', '已关闭', '全部']" />
       </div>
     </div>
     <div :class="[styles.grid, styles.enter]">
       <article v-for="m in meetingRows" :key="m.id" :class="styles.card">
         <div :class="styles.cover">
-          <small v-if="m.type || m.starts">{{ [m.type, m.starts ? dayjs(m.starts).format("YYYY") : ""].filter(Boolean).join(" / ") }}</small>
+          <small v-if="m.type || m.starts">{{ [m.type, formatYear(m.starts)].filter(Boolean).join(" / ") }}</small>
           <h2>{{ m.coverTitle }}</h2>
         </div>
         <div :class="styles.cardBody">
           <el-tag round :type="badgeClass(m.status)">{{ approvalLabel("meeting", m.requestId, m.status) }}</el-tag>
           <h3>{{ m.title }}</h3>
           <p v-if="m.owner || m.place">{{ [m.owner, m.place].filter(Boolean).join(" · ") }}</p>
-          <p v-if="m.starts || m.ends">{{ [m.starts ? dayjs(m.starts).format("YYYY/MM/DD HH:mm:ss") : "", m.ends ? dayjs(m.ends).format("YYYY/MM/DD HH:mm:ss") : ""].filter(Boolean).join(" — ") }}</p>
+          <p v-if="m.starts || m.ends">{{ formatTimeRange(m.starts, m.ends, true) }}</p>
           <div :class="styles.row">
-            <small>{{ [m.capacity ? m.capacity + ' 人' : '', data.talks.filter((t) => t.event === m.id).length + ' 个议程'].filter(Boolean).join(' · ') }}</small>
+            <small>{{ [m.capacity ? m.capacity + ' 人' : '', talkCount(m) + ' 个议程'].filter(Boolean).join(' · ') }}</small>
             <el-button @click="openMeetingDetail(m.id)">查看全部资料</el-button>
           </div>
         </div>

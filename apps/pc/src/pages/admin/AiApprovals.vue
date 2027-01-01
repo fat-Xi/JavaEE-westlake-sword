@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from "vue";
+import { formatBeijingDateTime } from "@/utils/datetime";
 import { api } from "../../api";
 
 type Item = { id: number; label: string };
@@ -48,6 +49,7 @@ const current = ref<Review | null>(null);
 const reason = ref("");
 const action = ref("keep");
 const saving = ref(false);
+const recheckError = ref("");
 
 const decisions: Record<string, string> = {
   PASS: "通过",
@@ -102,12 +104,7 @@ function resultLabel(row: Review) {
 
 function beijingTime(value: string) {
   // 数据库的 DATETIME 已按北京时间保存，无时区标记时按 +08:00 解析。
-  const iso = value.replace(" ", "T");
-  const time = new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(iso) ? iso : iso + "+08:00");
-  return Number.isNaN(time.getTime()) ? value : new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
-  }).format(time);
+  return formatBeijingDateTime(value);
 }
 
 function describe(row: Review) {
@@ -185,11 +182,13 @@ function open(row: Review) {
   current.value = row;
   reason.value = "";
   action.value = "keep";
+  recheckError.value = "";
   detailOpen.value = true;
 }
 
 async function recheck() {
   if (!current.value || !reason.value.trim()) return;
+  recheckError.value = "";
   saving.value = true;
   try {
     await api(base + "/records/" + current.value.id + "/recheck", "POST", {
@@ -200,7 +199,7 @@ async function recheck() {
     detailOpen.value = false;
     await refreshRecords();
   } catch (e) {
-    ElMessage.error(e instanceof Error ? e.message : "保存复核失败");
+    recheckError.value = e instanceof Error ? e.message : "保存复核失败";
   } finally {
     saving.value = false;
   }
@@ -327,6 +326,14 @@ onMounted(async () => {
       <div v-if="current.mode !== 'RECHECK'" class="recheck">
         <h3>人工复核</h3>
         <p class="muted">维持原记录或标记需人工介入。如需改判，请到对应业务页处理，避免重复发布和通知。</p>
+        <el-alert
+          v-if="recheckError"
+          type="error"
+          :title="recheckError"
+          show-icon
+          closable
+          @close="recheckError = ''"
+        />
         <el-select v-model="action" aria-label="复核结论">
           <el-option value="keep" label="维持原记录" />
           <el-option value="escalate" label="转人工介入" />

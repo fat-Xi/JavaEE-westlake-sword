@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { locateAndHighlight } from "@/utils/location-highlight";
+import { formatDateTime, formatTimeRange, formatTimeRangeParts } from "@/utils/datetime";
+import { useImageFallback } from "@/composables/use-image-fallback";
 // 未通过报名者仅加载基本信息；受限资料和视频由后端再次核验。
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import dayjs from "dayjs";
-import { EmptyState, useStoredUrlQuery } from "shared";
+import { EmptyState, ErrorState, LoadingContainer, useStoredUrlQuery } from "shared";
 import { ref, computed, nextTick, watch } from "vue";
 import { EVENT_QUERY_KEY } from "api/query-key";
 import { eventService, states } from "../../api";
@@ -22,9 +23,16 @@ import type { MapNavTalk } from "../../components/map-navigator/types";
 import styles from "./index.module.scss";
 const props = defineProps({ eventId: Number });
 const queryClient = useQueryClient();
+const { usable: imgOf, onError: onImgError, onLoad: onImgLoad } = useImageFallback();
 const planRevision = ref(0);
 // 数据层：活动与报名态先行拉取，其余受限内容待审核通过后按需启用。
-const { data: eventData } = useQuery({
+const {
+  data: eventData,
+  isError: eventFailed,
+  error: eventError,
+  isLoading: eventLoading,
+  refetch: refetchEvent,
+} = useQuery({
   queryKey: [EVENT_QUERY_KEY.DETAIL, props.eventId] as const,
   queryFn: () => {
     if (props.eventId == null) throw Error("缺少活动ID");
@@ -187,6 +195,18 @@ const visibleQuestions = computed(() => {
 const ticketOpen = ref(false),
   contentArea = ref<HTMLElement | null>(null);
 const statusLabel = (s: string) => states[s];
+const questionsEmptyText = computed(() => {
+  if (questionFilter.value === "我的提问") {
+    return questionState.value === "ALL"
+      ? "你还没有提交过提问"
+      : "当前筛选条件下没有你的提问";
+  }
+  return questionState.value === "ALL"
+    ? stage(event.value) === "已结束"
+      ? "本场会议没有留下提问记录"
+      : "暂无提问，来提出第一个问题"
+    : "当前筛选条件下暂无提问";
+});
 function meetingPosters(row: Event.Event) {
   try {
     const images = JSON.parse(row.posters || "[]");
@@ -201,7 +221,6 @@ const slides = computed(() =>
           ...event.value,
           id: "poster-" + i,
           poster,
-          imageOnly: !!poster,
           action: "查看活动详情 ↓",
         })),
         ...(approved.value
@@ -239,6 +258,14 @@ const tabs = computed<[string, string][]>(() => [
   ["comments", "评论区"],
   ["wall", "签名墙"],
 ]);
+// tab 的可用性由「报名是否通过」决定，但禁用态本身说不出原因，原因必须由文案承载。
+const tabsHint = computed(() => {
+  if (approved.value || !event.value) return "";
+  if (stage(event.value) === "已结束") return "会议已结束，互动内容仅供已报名参会者查阅";
+  return join.value?.status === "PENDING"
+    ? "报名审核中，通过后即可参与提问、投票、评论与签名"
+    : "报名通过后可参与提问、投票、评论与签名";
+});
 watch(tab, async () => {
   await nextTick();
   locateAndHighlight(contentArea.value, { behavior: "smooth", block: "start" });
@@ -306,12 +333,41 @@ const stage = (row: { starts: string; ends: string } | null | undefined) => {
       ? "已结束"
       : "正在进行";
 };
+/**
+ * 签到入口的可用性：是否存在可签到议程、以及议程是否处于签到时间窗，
+ * 都必须在按钮上直接表达，不能等用户点开弹层才告知「暂无签到议程」。
+ */
+const { data: attendanceData } = useQuery({
+  queryKey: [EVENT_QUERY_KEY.ATTENDANCE, props.eventId] as const,
+  queryFn: () => {
+    if (props.eventId == null) throw Error("缺少活动ID");
+    return eventService.Attendance(props.eventId);
+  },
+  enabled: () => !!props.eventId && approved.value,
+  staleTime: REFRESH_INTERVAL,
+});
+const checkinState = computed<"加载中" | "无议程" | "未开始" | "已结束" | "可签到">(() => {
+  const rows = attendanceData.value;
+  if (!rows) return "加载中";
+  const now = Date.now();
+  const usable = rows.filter((r) => r.enabled);
+  if (!usable.length) return "无议程";
+  if (usable.some((r) => new Date(r.starts).getTime() <= now && new Date(r.ends).getTime() > now))
+    return "可签到";
+  return usable.every((r) => new Date(r.starts).getTime() > now) ? "未开始" : "已结束";
+});
+/** 议程时间轴窄列上下两行：跨天议程两端带月日，避免被压成看似零时长的「14:08 — 14:08」。 */
+const talkTimeParts = computed(() =>
+  new Map(talks.value.map((t) => [t.id, formatTimeRangeParts(t.starts, t.ends)])),
+);
+const talkTime = (talk: { id: number }) =>
+  talkTimeParts.value.get(talk.id) ?? { head: "", tail: "" };
 /** 活动信息行：只拼接实际存在的字段，缺省的一律不出现。 */
 const eventMeta = computed(() => {
   const row = event.value;
   if (!row) return "";
   return [
-    row.starts ? dayjs(row.starts).format("YYYY-MM-DD HH:mm") : "",
+    formatTimeRange(row.starts, row.ends),
     row.place,
     stage(row),
   ]
@@ -353,13 +409,27 @@ const { mutate: togglePlan, isPending: isPlanPending } = useMutation({
 });
 function locateLinkedContent() {
   const hash = location.hash;
-  const id = /^#(?:post|question|talk)-[0-9]+$/.test(hash)
-    ? hash.slice(1)
-    : approved.value && urlQuery.value.talk
-      ? "talk-" + urlQuery.value.talk
-      : "";
+  const id = /^#(?:post|question|talk)-[0-9]+$/.test(hash) ? hash.slice(1) : "";
   if (id) locateAndHighlight(document.getElementById(id));
 }
+
+// ?talk= 深链：目标存在才切到议程 tab 并定位；不存在时保留用户原本请求的 tab 并明确告知，
+// 避免「既丢掉原 tab、又给出一屏不含目标的列表」的静默劫持。
+watch(
+  talksData,
+  async (rows) => {
+    if (!rows || !urlQuery.value.talk) return;
+    const target = "talk-" + urlQuery.value.talk;
+    if (!rows.some((talk) => String(talk.id) === String(urlQuery.value.talk))) {
+      ElMessage.warning("该议程已不存在");
+      return;
+    }
+    tab.value = "talks";
+    await nextTick();
+    locateAndHighlight(document.getElementById(target));
+  },
+  { immediate: true },
+);
 
 // 活动与报名态就绪后，执行一次性的 tab 校正与深链定位。
 let initialized = false;
@@ -373,7 +443,6 @@ watch(
     const postSource = /^#post-(\d+)$/.exec(location.hash);
     if (postSource && tab.value === "content")
       postOpen.value = Number(postSource[1]);
-    if (urlQuery.value.talk && approved.value) tab.value = "talks";
     if (urlQuery.value.attendance && approved.value) ticketOpen.value = true;
     await nextTick();
     locateLinkedContent();
@@ -387,7 +456,19 @@ watch([talksData, postsData, questionsData], async () => {
 });
 </script>
 <template>
-  <section v-if="event" :class="styles.meetingPage">
+  <ErrorState
+    v-if="eventFailed"
+    :error="eventError?.message || '活动读取失败，请稍后重试'"
+    @btn-click="refetchEvent()"
+  />
+  <LoadingContainer v-else :loading="eventLoading">
+    <ErrorState
+      v-if="!event"
+      error="活动不存在或已下线"
+      btn-text="返回活动列表"
+      @btn-click="$router.push('/events')"
+    />
+    <section v-else :class="styles.meetingPage">
     <div :class="styles.meetingStage">
       <EventCarousel :slides="slides" @open="showContent" />
     </div>
@@ -418,17 +499,30 @@ watch([talksData, postsData, questionsData], async () => {
               ? "✓ 已报名"
               : join?.status === "PENDING"
                 ? "审核中"
-                : "立即报名"
+                : stage(event) === "已结束"
+                  ? "报名已截止"
+                  : "立即报名"
           }}</el-button
         ><el-button
           :class="styles.checkButton"
-          :disabled="!approved"
+          :disabled="!approved || checkinState !== '可签到'"
           @click="ticketOpen = true"
         >
-          签到
+          {{
+            !approved
+              ? "签到"
+              : checkinState === "无议程"
+                ? "暂无签到"
+                : checkinState === "未开始"
+                  ? "签到未开始"
+                  : checkinState === "已结束"
+                    ? "签到已结束"
+                    : "签到"
+          }}
         </el-button>
       </div>
     </div>
+    <p v-if="tabsHint" :class="styles.tabsHint">{{ tabsHint }}</p>
     <div ref="contentArea" :class="styles.meetingContent">
       <template v-if="tab === 'intro'"
         ><span :class="styles.eyebrow">ABOUT THE SUMMIT</span>
@@ -454,7 +548,7 @@ watch([talksData, postsData, questionsData], async () => {
             >
               <template #title>
                 <span :class="styles.mediaToggleTitle">
-                  {{ [mediaLabel(item), item.title, item.starts ? dayjs(item.starts).format("HH:mm") : ""].filter(Boolean).join("　") }}
+                  {{ [mediaLabel(item), item.title, formatTimeRange(item.starts, item.ends)].filter(Boolean).join("　") }}
                 </span>
               </template>
               <template
@@ -511,8 +605,8 @@ watch([talksData, postsData, questionsData], async () => {
           :class="styles.prototypeTimeline"
         >
           <div v-if="talk.starts || talk.ends">
-            <b v-if="talk.starts">{{ dayjs(talk.starts).format("HH:mm") }}</b
-            ><br v-if="talk.starts && talk.ends" /><small v-if="talk.ends">{{ talk.starts ? "— " : "" }}{{ dayjs(talk.ends).format("HH:mm") }}</small>
+            <b v-if="talkTime(talk).head">{{ talkTime(talk).head }}</b
+            ><br v-if="talkTime(talk).head && talkTime(talk).tail" /><small v-if="talkTime(talk).tail">{{ talkTime(talk).head ? "— " : "" }}{{ talkTime(talk).tail }}</small>
           </div>
           <div>
             <el-tag type="primary" round>{{ stage(talk) }}</el-tag>
@@ -520,7 +614,7 @@ watch([talksData, postsData, questionsData], async () => {
             <p v-if="talk.room || talk.speaker || talk.tags">{{ [talk.room, talk.speaker ? `嘉宾：${talk.speaker}` : "", talk.tags].filter(Boolean).join(" · ") }}</p>
             <div :class="styles.actionRow">
               <el-button
-                :disabled="isPlanPending"
+                :disabled="isPlanPending || stage(talk) === '已结束'"
                 @click="
                   togglePlan({
                     talkId: talk.id,
@@ -531,9 +625,11 @@ watch([talksData, postsData, questionsData], async () => {
                 "
               >
                 {{
-                  plans.some((p) => p.id === talk.id)
-                    ? "✓ 已加入日程"
-                    : "＋ 加入日程"
+                  stage(talk) === "已结束"
+                    ? "议程已结束"
+                    : plans.some((p) => p.id === talk.id)
+                      ? "✓ 已加入日程"
+                      : "＋ 加入日程"
                 }}</el-button
               ><el-button @click="navigateToTalk(talk.id, Number(talk.map_shape_id ?? 0))">
                 地图导航
@@ -591,13 +687,16 @@ watch([talksData, postsData, questionsData], async () => {
             </el-button>
             <div v-if="postOpen === post.id">
               <el-image
-                v-if="post.image"
-                :src="post.image"
+                v-if="imgOf(post.image)"
+                :src="imgOf(post.image)"
                 :class="styles.postImage"
                 fit="contain"
                 :preview-src-list="[post.image]"
                 preview-teleported
+                @error="onImgError(post.image)"
+                @load="onImgLoad($event, post.image)"
               />
+              <div v-else-if="post.image" :class="styles.postBroken">图片无法显示</div>
               <p v-if="post.body" :class="styles.preBlock">{{ post.body }}</p>
               <a v-if="post.url" :href="post.url" target="_blank" rel="noopener"
                 >下载资料</a
@@ -691,14 +790,20 @@ watch([talksData, postsData, questionsData], async () => {
               />
               <h3>{{ q.name }}</h3>
               <small v-if="q.created || q.talk_title"
-                >{{ [q.created ? dayjs(q.created).format("YYYY/MM/DD HH:mm") : "", q.talk_title].filter(Boolean).join(" · ") }}</small
+                >{{ [formatDateTime(q.created), q.talk_title].filter(Boolean).join(" · ") }}</small
               >
             </div>
             <p>{{ q.body }}</p>
             <el-tag v-if="q.status !== 'APPROVED'" :type="q.status === 'REJECTED' ? 'danger' : 'info'" round>{{ statusLabel(q.status) }}</el-tag>
             <el-tag v-if="q.featured" type="warning" round>精选</el-tag>
             <el-tag v-if="q.closed" type="info" round>已关闭</el-tag>
+            <small v-if="q.status === 'PENDING'" :class="styles.questionHint">
+              审核通过后才会展示给展商与其他参会者；审核期间仅你本人可见。
+            </small>
             <small v-if="q.status === 'REJECTED' && q.reason">驳回原因：{{ q.reason }}</small>
+            <small v-if="q.status === 'REJECTED' && !q.reason" :class="styles.questionHint">
+              该提问未通过审核，未对外展示；可调整表述后重新提交。
+            </small>
             <blockquote v-if="q.answer">主办方答复：{{ q.answer }}</blockquote>
             <QuestionThread
               v-if="q.status === 'APPROVED'"
@@ -709,10 +814,15 @@ watch([talksData, postsData, questionsData], async () => {
           </article>
           <EmptyState
             v-if="!visibleQuestions.length"
-            description="暂无提问"
+            :description="questionsEmptyText"
           />
         </div>
-        <el-tag v-if="stage(event) === '已结束'" round>会议已结束</el-tag>
+        <div
+          v-if="stage(event) === '已结束'"
+          :class="[styles.communityComposer, styles.questionComposer, styles.composerClosed]"
+        >
+          <p>会议已结束，提问征集已关闭；已发布的提问与主办方答复仍可查阅。</p>
+        </div>
         <el-form
           v-else
           :class="[styles.communityComposer, styles.questionComposer]"
@@ -767,5 +877,6 @@ watch([talksData, postsData, questionsData], async () => {
     >
       <TicketPage :meeting-id="eventId" />
     </el-dialog>
-  </section>
+    </section>
+  </LoadingContainer>
 </template>

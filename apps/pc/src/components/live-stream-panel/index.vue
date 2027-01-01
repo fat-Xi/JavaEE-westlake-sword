@@ -2,7 +2,7 @@
 import { LIVE_QUERY_KEY } from "api/query-key";
 import type { live as Live } from "api/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import dayjs from "dayjs";
+import { formatTime } from "@/utils/datetime";
 import { computed, nextTick, ref, watch } from "vue";
 
 import { liveService } from "../../api";
@@ -117,7 +117,7 @@ function send() {
 }
 
 function messageTime(value: string) {
-  return value ? dayjs(value).format("HH:mm") : "";
+  return formatTime(value);
 }
 
 /** 弹幕是否属于举办方（后端 SQL 比较结果为 1/0）。 */

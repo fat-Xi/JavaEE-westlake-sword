@@ -3,8 +3,9 @@ import { ref, computed } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { USER_QUERY_KEY } from "api/query-key";
 
-import dayjs from "dayjs";
+import { formatDateTime } from "../utils/datetime";
 import { userService } from "../api";
+import type { user as User } from "api/types";
 import { REFRESH_INTERVAL } from "../constants/refresh-interval";
 const queryClient = useQueryClient();
 const open = ref(false);
@@ -17,6 +18,11 @@ const { data: notesData, error: notesError, refetch } = useQuery({
 });
 const rows = computed(() => notesData.value ?? []);
 const error = computed(() => notesError.value?.message ?? "");
+// 跳转目标由 ref_type/ref_id 派生，禁止从 body 文案里反解主键。
+function link(n: User.NoteRow) {
+  if (n.ref_type === "post" && n.ref_id != null) return "/?forumPost=" + n.ref_id;
+  return "";
+}
 function toggle() {
   open.value = !open.value;
   // 保持原「打开即刷新」行为：展开菜单时立即拉最新通知。
@@ -51,12 +57,8 @@ const { mutate: mark, isPending: isMarking } = useMutation({
       <p v-if="!rows.length && !error">暂无消息</p>
       <article v-for="n in rows" :key="n.id" :class="{ unread: !n.seen }">
         <p>{{ n.body }}</p>
-        <a
-          v-if="/广场帖子#(\d+)/.test(n.body)"
-          :href="'/?forumPost=' + (n.body.match(/广场帖子#(\d+)/)?.[1] ?? '')"
-          >查看广场内容</a
-        >
-        <small v-if="n.created">{{ dayjs(n.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+        <a v-if="link(n)" :href="link(n)">查看详情</a>
+        <small v-if="n.created">{{ formatDateTime(n.created, true) }}</small>
       </article>
     </section>
   </div>
@@ -120,12 +122,20 @@ const { mutate: mark, isPending: isMarking } = useMutation({
   padding: 4px 7px !important;
 }
 .notification-menu article {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
   padding: 13px 0;
   border-bottom: 1px solid #edf0f5;
 }
 .notification-menu p {
-  margin: 4px 0;
+  margin: 0;
   font-size: 13px;
+}
+.notification-menu article a {
+  font-size: 12px;
+  color: #6f5bd0;
 }
 .notification-menu small {
   color: #8291a8;

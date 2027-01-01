@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/vue-query";
 import { api } from "../../api";
 /** admin 工作台共享的纯工具函数与静态常量（无状态、无副作用） */
 import dayjs from "dayjs";
+import { formatDate } from "@/utils/datetime";
 import type { admin as Admin, exhibitor as Exhibitor, map as MapModel } from "api/types";
 
 export const ROLES: Record<string, string> = {
@@ -18,6 +19,7 @@ export const STATUS_LABELS: Record<string, string> = {
   WITHDRAWN: "已撤销",
   REMOVED: "已删除",
   CLOSED: "已关闭",
+  CANCELLED: "已取消",
 };
 
 export const REPORT_LABELS: Record<string, string> = {
@@ -39,6 +41,11 @@ export const LOG_ACTORS = ["全部", "管理员", "参会者", "展商", "工作
 /** 审核状态码 → 中文文案，未知状态原样返回 */
 export function state(s: string): string {
   return STATUS_LABELS[s] || s;
+}
+
+/** 昵称与角色名同名时（演示账号昵称常等于角色），角色徽标不应重复展示同一文字 */
+export function showRole(author: string | undefined, role: string | undefined): boolean {
+  return !!role && author !== role;
 }
 
 /** 会议所处阶段：已结束 / 未开始 / 进行中 */
@@ -98,8 +105,8 @@ export function growth(value: number | string, previous: number | string, since:
 /** 提取会议海报列表：优先 posters，其次单张 poster */
 export function posterImages(m: AdminMeetingView | null | undefined): string[] {
   if (!m) return [];
-  const posters = m.posters;
-  if (Array.isArray(posters) && posters.length) return posters;
+  const posters = Array.isArray(m.posters) ? m.posters : parseJSON<string[]>(m.posters, []);
+  if (posters.length) return posters;
   return m.poster ? [m.poster] : [];
 }
 
@@ -178,12 +185,23 @@ export interface AdminItemView {
   talk?: number | null;
   reason?: string;
   options?: string[];
+  questions?: AdminQuestionView[];
   starts?: string;
   ends?: string;
   featured?: boolean;
   closed?: boolean;
   votes?: number;
   [key: string]: unknown;
+}
+
+/** 问卷式投票的题目结构（展商侧 payload 里 `questions[]` 的元素）。 */
+export interface AdminQuestionView {
+  title?: string;
+  type?: string;
+  required?: boolean;
+  min?: number;
+  max?: number;
+  options?: string[];
 }
 
 /** 展商互动 payload（JSON 字符串）中实际读取的字段。 */
@@ -195,6 +213,7 @@ interface InteractionPayload {
   question?: string;
   talkId?: number;
   options?: string[];
+  questions?: AdminQuestionView[];
   starts?: string;
   ends?: string;
 }
@@ -295,24 +314,28 @@ export function normalizeAdminData(
         role: "参会者",
         status: state(r.status),
       })),
-    ...(desk?.interactions ?? []).map((r) => {
-      const p = parseJSON<InteractionPayload>(r.payload, {});
-      return {
-        ...p,
-        id: "i" + r.id,
-        source: "interaction",
-        sourceId: r.id,
-        event: r.event_id,
-        kind: r.kind === "ANSWER" ? "qa" : r.kind === "POLL" ? "polls" : "check",
-        role: "展商",
-        author: r.author,
-        status: state(r.status),
-        reason: r.reason,
-        body: p.answer || p.title || p.talkTitle,
-        question: p.questionText || p.question,
-        talk: p.talkId,
-      };
-    }),
+    ...(desk?.interactions ?? [])
+      .filter((r) => r.status !== "WITHDRAWN")
+      .map((r) => {
+        const p = parseJSON<InteractionPayload>(r.payload, {});
+        const first = Array.isArray(p.questions) ? p.questions[0] : undefined;
+        return {
+          ...p,
+          id: "i" + r.id,
+          source: "interaction",
+          sourceId: r.id,
+          event: r.event_id,
+          kind: r.kind === "ANSWER" ? "qa" : r.kind === "POLL" ? "polls" : "check",
+          role: "展商",
+          author: r.author,
+          status: state(r.status),
+          reason: r.reason,
+          body: p.answer || p.title || p.talkTitle,
+          question: p.questionText || p.question || first?.title,
+          options: p.options ?? first?.options,
+          talk: p.talkId,
+        };
+      }),
   ];
 
   const logs: AdminLogView[] = (desk?.logs ?? []).map((l) => ({
@@ -325,9 +348,7 @@ export function normalizeAdminData(
   }));
 
   const traffic = Array.from({ length: 7 }, (_, i) => {
-    const key = dayjs()
-      .subtract(6 - i, "day")
-      .format("YYYY-MM-DD");
+    const key = formatDate(dayjs().subtract(6 - i, "day").toISOString());
     return (desk?.traffic ?? []).find((r) => r.day === key)?.views || 0;
   });
 

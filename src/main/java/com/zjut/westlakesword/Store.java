@@ -75,7 +75,7 @@ public class Store {
     return value;
   }
 
-  /** 校验原始 PNG/JPEG 字节：可解码且宽高均不超过 1600，返回 MIME。 */
+  /** 校验原始 PNG/JPEG 字节：可解码且宽高均在 64~1600 之间，返回 MIME。 */
   public static String imageBytes(byte[] bytes) throws java.io.IOException {
     var input = javax.imageio.ImageIO.createImageInputStream(
       new java.io.ByteArrayInputStream(bytes)
@@ -89,6 +89,10 @@ public class Store {
         Api.check(
           reader.getWidth(0) <= 1600 && reader.getHeight(0) <= 1600,
           "图片尺寸过大"
+        );
+        Api.check(
+          reader.getWidth(0) >= 64 && reader.getHeight(0) >= 64,
+          "图片尺寸过小，请选择不小于 64×64 的图片"
         );
         Api.check(reader.read(0) != null, "图片内容无效");
         String format = reader.getFormatName().toLowerCase();
@@ -163,9 +167,19 @@ public class Store {
   }
 
   public void note(long user, String body) {
+    note(user, body, null, null);
+  }
+
+  public void note(long user, String body, String refType, Long refId) {
     // 保留有效通知，长评论/提问避免超过数据库字段长度导致审核回滚。
     if (body.codePointCount(0, body.length()) > 500) body =
       body.substring(0, body.offsetByCodePoints(0, 499)) + "…";
-    db.update("INSERT INTO notes(user_id,body) VALUES(?,?)", user, body);
+    db.update(
+      "INSERT INTO notes(user_id,body,ref_type,ref_id) VALUES(?,?,?,?)",
+      user,
+      body,
+      refType,
+      refId
+    );
   }
 }

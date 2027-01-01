@@ -107,6 +107,18 @@
   }
 }
 
+.imageBroken {
+  display: grid;
+  place-items: center;
+  width: calc(33% - 7px);
+  height: 160px;
+  border-radius: 14px;
+  background: #eef1f8;
+  color: #8290a6;
+  font-size: 12px;
+  text-align: center;
+}
+
 .actions {
   display: flex;
   gap: 8px;

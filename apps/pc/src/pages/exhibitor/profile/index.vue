@@ -4,12 +4,13 @@ import { ref, computed, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { AUTH_QUERY_KEY, USER_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatDateTime } from "@/utils/datetime";
 import { authService, forumService, userService, roles, states } from "../../../api";
 import { EmptyState, ErrorState, LoadingContainer, useAuthStore } from "shared";
 import type { auth as Auth, forum as Forum } from "api/types";
+import type { FormInstance, FormRules } from "element-plus";
 import ForumRecords from "../../mine/components/ForumRecords.vue";
-import ProfileFields from "../../../components/ProfileFields.vue";
+import ProfileFields, { profileRules } from "../../../components/ProfileFields.vue";
 import styles from "./index.module.scss";
 
 const { user } = useSession();
@@ -110,7 +111,38 @@ function deleteComment(id: number) {
     .catch(() => {});
 }
 
-const password = ref({ oldPassword: "", password: "" });
+const password = ref({ oldPassword: "", password: "", confirm: "" });
+const profileFormRef = ref<FormInstance>();
+const passwordFormRef = ref<FormInstance>();
+const passwordRules: FormRules = {
+  oldPassword: [{ required: true, message: "请输入原密码", trigger: "blur" }],
+  password: [
+    { required: true, message: "请输入新密码", trigger: "blur" },
+    { min: 8, max: 50, message: "密码长度 8~50 位", trigger: "blur" },
+    {
+      validator: (_r: unknown, v: string, cb: (e?: Error) => void) =>
+        v && v === password.value.oldPassword
+          ? cb(new Error("新密码不能与原密码相同"))
+          : cb(),
+      trigger: "blur",
+    },
+  ],
+  confirm: [
+    { required: true, message: "请再次输入新密码", trigger: "blur" },
+    {
+      validator: (_r: unknown, v: string, cb: (e?: Error) => void) =>
+        v === password.value.password ? cb() : cb(new Error("两次输入的新密码不一致")),
+      trigger: "blur",
+    },
+  ],
+};
+function submitPassword() {
+  passwordFormRef.value?.validate((ok) => {
+    if (!ok) return;
+    const { oldPassword, password: next } = password.value;
+    changePassword({ oldPassword, password: next });
+  });
+}
 const { mutate: saveProfile, isPending: isSaving } = useMutation({
   mutationFn: ({ p }: { p: Auth.Profile; resubmit: boolean }) =>
     authService.UpdateProfile(p),
@@ -122,15 +154,17 @@ const { mutate: saveProfile, isPending: isSaving } = useMutation({
   onError: (e: Error) => ElMessage.error(e.message),
 });
 function save() {
-  if (profile.value)
+  profileFormRef.value?.validate((ok) => {
+    if (!ok || !profile.value) return;
     saveProfile({
       p: profile.value,
       resubmit: user.value?.status === "REJECTED",
     });
+  });
 }
 
 const { mutate: changePassword, isPending: isChangingPassword } = useMutation({
-  mutationFn: () => authService.ChangePassword(password.value),
+  mutationFn: (p: Auth.ChangePasswordRequest) => authService.ChangePassword(p),
   onSuccess: () => {
     window.dispatchEvent(new Event("session-ended"));
     ElMessage.success("密码已修改，已退出登录");
@@ -226,7 +260,13 @@ async function refreshRecords() {
 
         <template v-if="tab === 'profile'">
           <p>{{ [user.name ? `账号：${user.name}` : "", roles[user.role] ? `身份：${roles[user.role]}` : ""].filter(Boolean).join(" · ") }}</p>
-          <el-form label-position="top" @submit.prevent>
+          <el-form
+            ref="profileFormRef"
+            :model="profile ?? {}"
+            :rules="profileRules"
+            label-position="top"
+            @submit.prevent
+          >
             <ProfileFields :model="profile" /><el-button
               type="primary"
               :disabled="isSaving"
@@ -237,28 +277,43 @@ async function refreshRecords() {
           </el-form>
           <div :class="styles.sectionBlock">
             <h2>修改密码</h2>
-            <el-form label-position="top" @submit.prevent>
+            <el-form
+              ref="passwordFormRef"
+              :model="password"
+              :rules="passwordRules"
+              label-position="top"
+              @submit.prevent
+            >
               <div :class="styles.formGrid">
-                <el-form-item label="原密码">
+                <el-form-item label="原密码" prop="oldPassword">
                   <el-input
                     v-model="password.oldPassword"
                     type="password"
-                    required
+                    maxlength="50"
                     autocomplete="current-password"
                   />
                 </el-form-item>
-                <el-form-item label="新密码">
+                <el-form-item label="新密码" prop="password">
                   <el-input
                     v-model="password.password"
                     type="password"
-                    required
-                    minlength="8"
+                    maxlength="50"
+                    show-word-limit
+                    autocomplete="new-password"
+                  />
+                </el-form-item>
+                <el-form-item label="确认新密码" prop="confirm">
+                  <el-input
+                    v-model="password.confirm"
+                    type="password"
                     maxlength="50"
                     autocomplete="new-password"
                   />
                 </el-form-item>
               </div>
-              <el-button :disabled="isChangingPassword" @click="changePassword()">修改并重新登录</el-button>
+              <el-button :disabled="isChangingPassword" @click="submitPassword()"
+                >修改并重新登录</el-button
+              >
             </el-form>
           </div>
         </template>
@@ -269,7 +324,7 @@ async function refreshRecords() {
           <ErrorState :error="notesError" @btn-click="refetchNotes()">
           <div v-for="note in notes" :key="note.id" :class="styles.row">
             <span>{{ note.seen ? "已读" : "未读" }} · {{ note.body }}</span
-            ><small v-if="note.created">{{ dayjs(note.created).format("YYYY-MM-DD HH:mm") }}</small>
+            ><small v-if="note.created">{{ formatDateTime(note.created) }}</small>
           </div>
           <EmptyState v-if="!notes.length" description="暂无消息" />
           </ErrorState>
@@ -300,7 +355,7 @@ async function refreshRecords() {
               <h3>{{ c.title }}</h3>
               <span :class="[styles.reviewLabel, styles.approved]">{{ states.APPROVED }}</span>
               <p v-if="c.body" :class="styles.pre">{{ c.body }}</p>
-              <small v-if="c.created">{{ dayjs(c.created).format("YYYY/MM/DD HH:mm") }}</small>
+              <small v-if="c.created">{{ formatDateTime(c.created) }}</small>
             </div>
             <div :class="styles.actions">
               <el-button @click="showForum(c.post_id, c.id)">查看原文</el-button>

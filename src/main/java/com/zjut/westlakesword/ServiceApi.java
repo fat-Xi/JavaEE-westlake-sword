@@ -188,8 +188,9 @@ public class ServiceApi {
     return Map.of(
       "rows",
       store.db.queryForList(
-        "SELECT u.name,COALESCE(NULLIF(p.nick,''),u.name) nick,p.real_name,m.checked,s.name staff FROM marks m JOIN users u ON u.id=m.user_id JOIN users s ON s.id=m.staff_id LEFT JOIN profiles p ON p.user_id=u.id WHERE session_id=? ORDER BY m.checked DESC",
-        id
+        "SELECT COALESCE(NULLIF(p.nick,''),u.name) nick,p.real_name,m.checked,s.name staff,(m.session_id IS NOT NULL) attended FROM joins j JOIN users u ON u.id=j.user_id LEFT JOIN profiles p ON p.user_id=u.id LEFT JOIN marks m ON m.session_id=? AND m.user_id=u.id LEFT JOIN users s ON s.id=m.staff_id WHERE j.event_id=? AND j.status='APPROVED' AND u.role='USER' AND u.status='APPROVED' ORDER BY (m.session_id IS NOT NULL) DESC,m.checked DESC,u.name",
+        id,
+        a.get("event_id")
       ),
       "eligible",
       store.count(

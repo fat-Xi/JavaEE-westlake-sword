@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { useRoute, useRouter } from "vue-router";
-import { EmptyState, useStoredUrlQuery } from "shared";
+import { EmptyState, ErrorState, useStoredUrlQuery } from "shared";
 import { useSession } from "../../composables/use-session";
 import { ref, computed, watch } from "vue";
 import { useQuery } from "@tanstack/vue-query";
 import { AUTH_QUERY_KEY, EVENT_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatMonthDay, formatYear } from "@/utils/datetime";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import { authService, eventService } from "../../api";
 import type { event as Event } from "api/types";
 import EventCarousel from "../../components/EventCarousel.vue";
@@ -33,13 +34,19 @@ watch(
   },
 );
 const search = computed(() => urlQuery.value.q);
+const { usable: coverOf, onError: onCoverError, onLoad: onCoverLoad } = useImageFallback();
 const { data: liveEvents } = useQuery({
   queryKey: ["live-events"],
   queryFn: () => eventService.LiveEvents(),
   refetchInterval: 8000,
   select: ids => new Set(ids),
 });
-const { data: eventsData } = useQuery({
+const {
+  data: eventsData,
+  isError: eventsFailed,
+  error: eventsError,
+  refetch: refetchEvents,
+} = useQuery({
   queryKey: [EVENT_QUERY_KEY.LIST] as const,
   queryFn: () => eventService.Events(),
 });
@@ -107,6 +114,12 @@ const filtered = computed(() => {
 const listKey = computed(() =>
   [search.value, status.value, sort.value].join("|"),
 );
+// 首屏 hero（轮播 + 统计卡）必须与列表吃同一个筛选条件，否则一屏内自相矛盾：
+// 搜索/状态筛选生效时轮播只放命中会议（无命中则整块隐藏），统计卡只报命中场次；
+// 嘉宾/议程是服务端全站汇总、无法随本页筛选收窄，筛选态下不再展示以免口径打架。
+const filtering = computed(
+  () => Boolean(search.value.trim()) || status.value !== "全部",
+);
 </script>
 <template>
   <div>
@@ -115,17 +128,21 @@ const listKey = computed(() =>
       <h1>下一次灵感，在这里发生。</h1>
       <p>你好，{{ user?.nick }}。开启你的参会之旅</p>
     </section>
-    <EventCarousel :slides="rows.slice(0, 3)" @open="(r) => open(r.id)" />
+    <EventCarousel
+      v-if="!eventsFailed && (!filtering || filtered.length)"
+      :slides="(filtering ? filtered : rows).slice(0, 3)"
+      @open="(r) => open(r.id)"
+    />
     <div v-reveal :class="styles.stats">
       <div>
-        <strong>{{ String(rows.length).padStart(2, "0") }}</strong
-        ><span>场精选会议</span>
+        <strong>{{ eventsFailed ? "—" : String(filtering ? filtered.length : rows.length).padStart(2, "0") }}</strong
+        ><span>{{ filtering ? "场匹配会议" : "场精选会议" }}</span>
       </div>
-      <div>
+      <div v-if="!filtering">
         <strong>{{ summaryData ? String(summary.speakers).padStart(2, "0") : summaryFailed ? "—" : "…" }}</strong
         ><span>位行业嘉宾</span>
       </div>
-      <div>
+      <div v-if="!filtering">
         <strong>{{ summaryData ? String(summary.talks).padStart(2, "0") : summaryFailed ? "—" : "…" }}</strong
         ><span>个专题议程</span>
       </div>
@@ -149,8 +166,14 @@ const listKey = computed(() =>
       </el-button>
     </nav>
     <div :key="listKey" :class="styles.grid">
+      <ErrorState
+        v-if="eventsFailed"
+        :class="styles.empty"
+        :error="eventsError"
+        @btn-click="refetchEvents()"
+      />
       <article
-        v-for="(event, index) in filtered"
+        v-for="(event, index) in eventsFailed ? [] : filtered"
         :key="event.id"
         v-reveal
         :class="[styles.card, styles.listEnter]"
@@ -161,14 +184,16 @@ const listKey = computed(() =>
           @click="open(event.id)"
         >
           <el-image
-            v-if="event.cover"
+            v-if="coverOf(event.cover)"
             :class="styles.liveCover"
-            :src="event.cover"
+            :src="coverOf(event.cover)"
             fit="cover"
+            @error="onCoverError(event.cover)"
+            @load="onCoverLoad($event, event.cover)"
           />
           <span v-if="liveEvents?.has(event.id)" class="activity-live-label">正在直播</span>
           <small v-if="event.meeting_type || event.starts"
-            >{{ [event.meeting_type, event.starts ? dayjs(event.starts).format("YYYY") : ""].filter(Boolean).join(" / ") }}</small
+            >{{ [event.meeting_type, formatYear(event.starts)].filter(Boolean).join(" / ") }}</small
           ><span
             v-if="event.cover_title"
             :class="styles.caption"
@@ -185,7 +210,7 @@ const listKey = computed(() =>
             >{{ stage(event) }}</span
           >
           <h3>{{ event.title }}</h3>
-          <p v-if="event.starts || event.place">{{ [event.starts ? dayjs(event.starts).format("M月D日") : "", event.place].filter(Boolean).join(" · ") }}</p>
+          <p v-if="event.starts || event.place">{{ [event.starts ? formatMonthDay(event.starts) : "", event.place].filter(Boolean).join(" · ") }}</p>
           <div :class="styles.row">
             <small>◉ {{ event.views || 0 }} 次浏览</small
             ><el-button type="primary" @click="open(event.id)">查看活动</el-button>
@@ -193,7 +218,7 @@ const listKey = computed(() =>
         </div>
       </article>
       <EmptyState
-        v-if="!filtered.length"
+        v-if="!eventsFailed && !filtered.length"
         :class="styles.empty"
         description="没有匹配的会议"
       />

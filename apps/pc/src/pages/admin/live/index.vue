@@ -1,29 +1,20 @@
 <script setup lang="ts">
 import { useQuery } from "@tanstack/vue-query";
-import { ADMIN_QUERY_KEY, LIVE_QUERY_KEY } from "api/query-key";
+import { LIVE_QUERY_KEY } from "api/query-key";
 import type { live as Live } from "api/types";
-import dayjs from "dayjs";
+import { formatTime, formatTimeRange } from "@/utils/datetime";
 import { computed, ref } from "vue";
 import { EmptyState, LoadingContainer, ErrorState } from "shared";
 
-import { adminService, liveService } from "../../../api";
+import { liveService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import LiveStreamPanel from "../../../components/live-stream-panel/index.vue";
-import { normalizeAdminData, stage } from "../utils";
+import { useAdminDesk } from "../use-admin-desk";
+import { stage } from "../utils";
 import type { AdminTalkView } from "../utils";
 import styles from "./index.module.scss";
 
-const { data: deskData, isPending, error, refetch } = useQuery({
-  queryKey: [ADMIN_QUERY_KEY.DESK],
-  queryFn: async () => {
-    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
-    return { desk, analytics };
-  },
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
-});
-
-const data = computed(() => normalizeAdminData(deskData.value));
+const { data, isPending, error, refetch } = useAdminDesk();
 
 /** 仅展示已通过会议下的议程：未通过审核的会议不会开播。 */
 const liveTalks = computed(() =>
@@ -131,8 +122,7 @@ function leave() {
 }
 
 function recordTime(record: Live.LiveRecord) {
-  if (!record.started_at) return "";
-  return [dayjs(record.started_at).format("YYYY/MM/DD HH:mm:ss"), record.ended_at ? dayjs(record.ended_at).format("HH:mm:ss") : ""].filter(Boolean).join(" — ");
+  return formatTimeRange(record.started_at, record.ended_at, true);
 }
 
 function durationText(record: Live.LiveRecord) {
@@ -160,7 +150,7 @@ function durationText(record: Live.LiveRecord) {
         <div>
           <h2>{{ selected.title }}</h2>
           <p v-if="data.meetings.find((m) => m.id === selected?.event)?.title || selected.room || selected.starts || selected.ends" :class="styles.muted">
-            {{ [data.meetings.find((m) => m.id === selected?.event)?.title, selected.room, [selected.starts ? dayjs(selected.starts).format("YYYY/MM/DD HH:mm") : "", selected.ends ? dayjs(selected.ends).format("HH:mm") : ""].filter(Boolean).join(" — ")].filter(Boolean).join(" · ") }}
+            {{ [data.meetings.find((m) => m.id === selected?.event)?.title, selected.room, formatTimeRange(selected.starts, selected.ends)].filter(Boolean).join(" · ") }}
           </p>
         </div>
         <el-button @click="leave()">返回议程列表</el-button>
@@ -230,7 +220,7 @@ function durationText(record: Live.LiveRecord) {
           <!-- @vue-generic {AdminTalkView} -->
           <el-table-column label="时间 / 会场">
             <template #default="{ row }">
-              <span v-if="row.starts || row.ends">{{ [row.starts ? dayjs(row.starts).format("YYYY/MM/DD HH:mm") : "", row.ends ? dayjs(row.ends).format("HH:mm") : ""].filter(Boolean).join(" — ") }}</span><br v-if="row.room && (row.starts || row.ends)" />
+              <span v-if="row.starts || row.ends">{{ formatTimeRange(row.starts, row.ends) }}</span><br v-if="row.room && (row.starts || row.ends)" />
               <small v-if="row.room">{{ row.room }}</small>
             </template>
           </el-table-column>
@@ -263,7 +253,7 @@ function durationText(record: Live.LiveRecord) {
           <div :class="styles.recordAuthor">
             <strong>{{ message.nick }}</strong>
             <span v-if="message.organizer" :class="styles.recordOrganizer">举办方</span>
-            <time>{{ dayjs(message.created).format("HH:mm:ss") }}</time>
+            <time>{{ formatTime(message.created, true) }}</time>
           </div>
           <p>{{ message.body }}</p>
         </div>

@@ -58,6 +58,9 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  /* 「去哪儿」内容量随选择变化，空态时不该被拉到与地图同高而下方全空 */
+  align-self: start;
+  max-height: 440px;
 }
 
 .destHead {

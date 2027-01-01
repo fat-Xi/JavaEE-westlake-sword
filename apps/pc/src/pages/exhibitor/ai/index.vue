@@ -8,7 +8,11 @@ import { authService, exhibitorService } from "../../../api";
 import { profileDisplay } from "../utils";
 import styles from "./index.module.scss";
 
-const { data: profileData } = useQuery({
+const {
+  data: profileData,
+  error: profileError,
+  refetch: refetchProfile,
+} = useQuery({
   queryKey: [AUTH_QUERY_KEY.PROFILE] as const,
   queryFn: () => authService.QueryProfile(),
   staleTime: Infinity,
@@ -90,7 +94,10 @@ function askExhibitor() {
     </div>
     <section :class="styles.box">
       <div ref="feedRef" :class="styles.feed" aria-label="问答记录">
-        <p :class="styles.bubble">你好，{{ profile.nick }}。我可以帮助你检查会议资料、查看审核进度、整理互动结果。想先了解什么？</p>
+        <p v-if="profileError" :class="styles.bubble">
+          账号信息读取失败，<el-button link type="primary" @click="refetchProfile()">重试</el-button>
+        </p>
+        <p v-else :class="styles.bubble">你好，{{ profile.nick }}。我可以帮助你检查会议资料、查看审核进度、整理互动结果。想先了解什么？</p>
         <template v-for="(r, i) in aiHistory" :key="i">
           <p :class="[styles.bubble, styles.mine]">{{ r.q }}</p>
           <article :class="styles.bubble"><small>展商助手</small><p :class="styles.answer">{{ r.shown }}</p></article>

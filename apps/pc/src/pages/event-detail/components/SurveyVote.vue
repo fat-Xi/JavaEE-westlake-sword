@@ -2,7 +2,7 @@
 import { ref, computed, watch } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { EVENT_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatTimeRange } from "@/utils/datetime";
 import { eventService } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
 import type { event as Event } from "api/types";
@@ -102,7 +102,7 @@ async function submit(v: Event.SurveyRow) {
       <div :class="styles.pollTitleBlock">
         <h2>{{ v.title }}</h2>
         <small
-          >{{ [v.questions.length + " 道题", v.people + " 人已提交", [v.starts ? dayjs(v.starts).format("YYYY-MM-DD HH:mm") : "", v.ends ? dayjs(v.ends).format("YYYY-MM-DD HH:mm") : ""].filter(Boolean).join(" — "), v.submitted ? "已提交" : state(v)].filter(Boolean).join(" · ") }}</small
+          >{{ [v.questions.length + " 道题", v.people + " 人已提交", formatTimeRange(v.starts, v.ends), v.submitted ? "已提交" : state(v)].filter(Boolean).join(" · ") }}</small
         >
       </div>
       <article v-for="(q, i) in v.questions" :key="i" :class="styles.surveyQuestion">

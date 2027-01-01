@@ -1,24 +1,21 @@
 <script setup lang="ts">
 import ForumOperations from "../../ForumOperations.vue";
 import { useMutation, useQuery } from "@tanstack/vue-query";
-import { ADMIN_QUERY_KEY } from "api/query-key";
 import { computed, onMounted, ref } from "vue";
 import { useRouter } from "vue-router";
+import { ErrorState } from "shared";
 
 import { adminService, api } from "../../../api";
 import { REFRESH_INTERVAL } from "../../../constants/refresh-interval";
-import { normalizeAdminData, pendingTotal } from "../utils";
+import { useAdminDesk } from "../use-admin-desk";
+import { pendingTotal } from "../utils";
 
-const { data: deskData } = useQuery({
-  queryKey: [ADMIN_QUERY_KEY.DESK],
-  queryFn: async () => {
-    const [desk, analytics] = await Promise.all([adminService.Desk(), adminService.Analytics()]);
-    return { desk, analytics };
-  },
-  staleTime: REFRESH_INTERVAL,
-  refetchInterval: REFRESH_INTERVAL,
-});
-const data = computed(() => normalizeAdminData(deskData.value));
+const {
+  data,
+  isError: deskFailed,
+  error: deskError,
+  refetch: refetchDesk,
+} = useAdminDesk();
 const router = useRouter();
 
 const { mutate: trackVisit } = useMutation({
@@ -68,6 +65,7 @@ const points = computed(() => {
     </div>
     <p v-if="isPending" role="status">正在读取运营数据…</p>
     <p v-else-if="isError" role="alert">运营数据读取失败。 <el-button @click="refetch()">重试</el-button></p>
+    <ErrorState v-else-if="deskFailed" :error="deskError" @btn-click="refetchDesk()" />
     <template v-else-if="report">
       <div class="dashboard-metrics">
         <el-card shadow="never" class="dashboard-metric"><small>全站浏览次数</small><strong>{{ views.toLocaleString() }}</strong></el-card>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { locateAndHighlight } from "@/utils/location-highlight";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
-import dayjs from "dayjs";
+import { formatDateTime } from "@/utils/datetime";
 import type { FormInstance, FormRules } from "element-plus";
 import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -9,6 +9,7 @@ import { EmptyState, ErrorState, useStoredUrlQuery } from "shared";
 
 import { FORUM_QUERY_KEY } from "api/query-key";
 import { forumService } from "../../../api";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import { useSession } from "../../../composables/use-session";
 import styles from "./index.module.scss";
 
@@ -33,6 +34,7 @@ const router = useRouter();
 const route = useRoute();
 const queryClient = useQueryClient();
 const { user } = useSession();
+const { usable: imgOf, onError: onImgError, onLoad: onImgLoad } = useImageFallback();
 
 // 仅参会者可进入活动详情，路由守卫兜底，非 USER 点击无效。
 function open(id: number) {
@@ -64,6 +66,7 @@ const loadError = computed(() =>
     ? detailError.value?.message ?? "帖子暂不可查看"
     : "",
 );
+const usableImages = computed(() => (detail.value?.images ?? []).filter((src) => imgOf(src)));
 
 // 评论列表：commentPage 变化即触发 refetch 翻页，详情加载成功后才拉取。
 const { data: commentsData } = useQuery({
@@ -241,7 +244,7 @@ onMounted(() => {
             <div>
               <strong>{{ detail.nick }}</strong>
               <span v-if="detail.author_role === 'EXHIBITOR'" :class="styles.badge">认证展商</span>
-              <br v-if="detail.created" /><small v-if="detail.created">{{ dayjs(detail.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+              <br v-if="detail.created" /><small v-if="detail.created">{{ formatDateTime(detail.created, true) }}</small>
             </div>
           </div>
           <div v-if="detail.user_id !== user.id" :class="styles.actions">
@@ -260,16 +263,20 @@ onMounted(() => {
         <span :class="styles.tag">{{ detail.topic }}</span>
         <span v-if="detail.featured" :class="styles.tag">精选</span>
         <p :class="styles.body">{{ detail.body }}</p>
-        <div :class="styles.images">
-          <el-image
-            v-for="(src, i) in detail.images"
-            :key="i"
-            :src="src"
-            fit="contain"
-            :preview-src-list="detail.images"
-            :initial-index="i"
-            preview-teleported
-          />
+        <div v-if="detail.images.length" :class="styles.images">
+          <template v-for="src in detail.images" :key="src">
+            <el-image
+              v-if="imgOf(src)"
+              :src="imgOf(src)"
+              fit="contain"
+              :preview-src-list="usableImages"
+              :initial-index="usableImages.indexOf(src)"
+              preview-teleported
+              @error="onImgError(src)"
+              @load="onImgLoad($event, src)"
+            />
+            <div v-else :class="styles.imageBroken">图片无法显示</div>
+          </template>
         </div>
         <section v-if="detail.event_id && detail.event_title" :class="styles.panel">
           <strong>关联会议：{{ detail.event_title }}</strong>
@@ -321,7 +328,7 @@ onMounted(() => {
             <div :class="styles.author">
               <el-avatar :class="styles.avatar" :size="38" :src="c.avatar || '/avatar.svg'" />
               <div>
-                <strong>{{ c.nick }}</strong><br v-if="c.created" /><small v-if="c.created">{{ dayjs(c.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+                <strong>{{ c.nick }}</strong><br v-if="c.created" /><small v-if="c.created">{{ formatDateTime(c.created, true) }}</small>
               </div>
             </div>
             <small v-if="c.reply_to">回复 {{ c.reply_to }}</small>

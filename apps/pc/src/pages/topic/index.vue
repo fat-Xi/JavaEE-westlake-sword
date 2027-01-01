@@ -2,14 +2,15 @@
 import { computed, onMounted, ref } from "vue";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/vue-query";
 import { useRouter } from "vue-router";
-import { EmptyState, useStoredUrlQuery } from "shared";
+import { EmptyState, ErrorState, LoadingContainer, useStoredUrlQuery } from "shared";
 
 import { FORUM_QUERY_KEY } from "api/query-key";
-import dayjs from "dayjs";
+import { formatDateTime } from "@/utils/datetime";
 import type { FormInstance, FormRules, UploadFile } from "element-plus";
 import { forumService } from "../../api";
 import type { forum as Forum } from "api/types";
 import { useSession } from "../../composables/use-session";
+import { useImageFallback } from "@/composables/use-image-fallback";
 import styles from "./index.module.scss";
 
 interface TopicRow {
@@ -60,6 +61,12 @@ const router = useRouter();
 const queryClient = useQueryClient();
 const { user } = useSession();
 
+const { usable: imgOf, onError: onImgError, onLoad: onImgLoad } = useImageFallback();
+
+function visibleImages(images: string[]) {
+  return images.filter((src) => imgOf(src));
+}
+
 // 仅参会者可进入活动详情，路由守卫兜底，非 USER 点击无效。
 function open(id: number) {
   const u = user.value;
@@ -76,13 +83,22 @@ const query = ref("");
 const queryInput = ref("");
 
 // 话题列表（与 admin 页共享 queryKey 缓存）。
-const { data: topicsData } = useQuery({
+const {
+  data: topicsData,
+  error: topicsError,
+  refetch: refetchTopics,
+} = useQuery({
   queryKey: [FORUM_QUERY_KEY.TOPICS] as const,
   queryFn: () => forumService.Topics(),
 });
 const topics = computed<TopicRow[]>(() => topicsData.value ?? []);
 
-const { data: feedData } = useQuery({
+const {
+  data: feedData,
+  isPending: feedPending,
+  error: feedError,
+  refetch: refetchFeed,
+} = useQuery({
   queryKey: [FORUM_QUERY_KEY.FEED, page, sort, scope, topic, query] as const,
   queryFn: () =>
     forumService.Posts({
@@ -105,6 +121,8 @@ const hotTopics = computed(() =>
 // 编辑器状态。
 const editing = ref<PostDraft>({ title: "", body: "", images: [], topicId: null, eventId: "" });
 const editorOpen = ref(false);
+// 弹层内写失败的错误位：弹层不关闭时用户视线仍在弹层内，不能只靠页面顶部 toast。
+const postError = ref("");
 const postFormRef = ref<FormInstance>();
 const postRules: FormRules = {
   title: [{ required: true, message: "请填写标题", trigger: "blur" }],
@@ -198,6 +216,10 @@ async function onImagesChange(uploadFile: UploadFile) {
     )
       throw Error("请选择5MB以内的PNG/JPEG");
     const bitmap = await createImageBitmap(file);
+    if (bitmap.width < 64 || bitmap.height < 64) {
+      bitmap.close();
+      throw Error("图片尺寸过小，请选择不小于 64×64 的图片");
+    }
     const canvas = document.createElement("canvas");
     const scale = Math.min(1, 1400 / Math.max(bitmap.width, bitmap.height));
     canvas.width = Math.round(bitmap.width * scale);
@@ -226,11 +248,14 @@ const { mutate: submitPost, isPending: isSavingPost } = useMutation({
     await queryClient.invalidateQueries({ queryKey: [FORUM_QUERY_KEY.FEED] });
     ElMessage.success("已提交审核");
   },
-  onError: (e: Error) => ElMessage.error(e.message),
+  onError: (e: Error) => {
+    postError.value = e.message;
+  },
 });
 async function savePost() {
   const valid = await postFormRef.value?.validate().catch(() => false);
   if (!valid) return;
+  postError.value = "";
   submitPost();
 }
 
@@ -338,6 +363,8 @@ onMounted(() => {
           </div>
         </section>
 
+        <LoadingContainer :loading="feedPending" text="正在加载帖子…">
+        <ErrorState :error="feedError" @btn-click="refetchFeed()">
         <article v-for="p in feed.rows" :key="p.id" :class="styles.post">
           <div :class="styles.row">
             <div :class="styles.author">
@@ -345,7 +372,7 @@ onMounted(() => {
               <div>
                 <strong>{{ p.nick }}</strong>
                 <span v-if="p.author_role === 'EXHIBITOR'" :class="styles.badge">认证展商</span>
-                <br v-if="p.created" /><small v-if="p.created">{{ dayjs(p.created).format("YYYY/MM/DD HH:mm:ss") }}</small>
+                <br v-if="p.created" /><small v-if="p.created">{{ formatDateTime(p.created, true) }}</small>
               </div>
             </div>
             <div>
@@ -364,16 +391,18 @@ onMounted(() => {
             <span :class="styles.badge">关联会议</span>
             <el-button :class="styles.text" @click="open(p.event_id)">{{ p.event_title }}</el-button>
           </p>
-          <div :class="styles.images">
+          <div v-if="visibleImages(p.images).length" :class="styles.images">
             <el-image
-              v-for="(src, i) in p.images"
-              :key="i"
+              v-for="(src, i) in visibleImages(p.images)"
+              :key="src"
               :src="src"
               fit="contain"
               loading="lazy"
-              :preview-src-list="p.images"
+              :preview-src-list="visibleImages(p.images)"
               :initial-index="i"
               preview-teleported
+              @error="onImgError(src)"
+              @load="onImgLoad($event, src)"
             />
           </div>
           <div :class="styles.row">
@@ -409,18 +438,21 @@ onMounted(() => {
           />
           <small>{{ feed.total }} 条</small>
         </div>
+        </ErrorState>
+        </LoadingContainer>
       </div>
 
       <aside :class="styles.sidebar">
         <section :class="styles.panel">
           <h3>近7天热门话题</h3>
-          <template v-if="hotTopics.length">
+          <ErrorState v-if="topicsError" :error="topicsError" @btn-click="refetchTopics()" />
+          <template v-else-if="hotTopics.length">
             <p v-for="(t, i) in hotTopics" :key="t.id">
               <el-button :class="styles.text" @click="filterTopic(t.id)">{{ Number(i) + 1 }}. {{ t.name }}</el-button>
               <br /><small>{{ t.posts }} 帖子 · {{ t.likes }} 点赞 · {{ t.comments }} 评论</small>
             </p>
           </template>
-          <p v-else :class="styles.muted">暂无热门话题</p>
+          <p v-else :class="styles.muted">近 7 天暂无被互动的话题</p>
         </section>
       </aside>
     </div>
@@ -430,6 +462,14 @@ onMounted(() => {
       :title="editing?.id ? '修改帖子' : '发布帖子'"
       width="min(760px, 95vw)"
     >
+      <el-alert
+        v-if="postError"
+        type="error"
+        :title="postError"
+        show-icon
+        closable
+        @close="postError = ''"
+      />
       <el-form
         ref="postFormRef"
         :model="editing"
@@ -475,8 +515,15 @@ onMounted(() => {
           </el-upload>
         </el-form-item>
         <div :class="[styles.images, styles.formImages]">
-          <div v-for="(src, i) in editing.images" :key="i">
-            <el-image :src="src" fit="contain" />
+          <div v-for="(src, i) in editing.images" :key="src">
+            <el-image
+              v-if="imgOf(src)"
+              :src="src"
+              fit="contain"
+              @error="onImgError(src)"
+              @load="onImgLoad($event, src)"
+            />
+            <div v-else :class="styles.imageBroken">图片无法显示</div>
             <el-button text type="danger" @click="removeImage(i)">移除</el-button>
           </div>
         </div>

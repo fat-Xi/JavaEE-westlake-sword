@@ -482,7 +482,7 @@ public class Api {
   @GetMapping("/notes")
   public List<Map<String, Object>> notes(HttpSession session) {
     return store.db.queryForList(
-      "SELECT * FROM notes WHERE user_id=? ORDER BY id DESC LIMIT 1",
+      "SELECT * FROM notes WHERE user_id=? ORDER BY id DESC LIMIT 50",
       auth.id(session)
     );
   }

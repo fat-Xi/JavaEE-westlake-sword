@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@tanstack/vue-query";
 import { EXHIBITOR_QUERY_KEY } from "api/query-key";
 import type { exhibitor as Exhibitor } from "api/types";
 import type { UploadFile } from "element-plus";
-import dayjs from "dayjs";
+import { formatTimeRange } from "@/utils/datetime";
 import { computed, ref } from "vue";
 import { useRouter } from "vue-router";
 import { EmptyState, ErrorState, LoadingContainer, useStoredUrlQuery } from "shared";
@@ -80,12 +80,7 @@ const {
 const schedule = computed(() => {
   const t = talk.value;
   if (!t) return "";
-  return [
-    t.starts ? dayjs(t.starts).format("YYYY/MM/DD HH:mm") : "",
-    t.ends ? dayjs(t.ends).format("HH:mm") : "",
-  ]
-    .filter(Boolean)
-    .join(" — ");
+  return formatTimeRange(t.starts, t.ends);
 });
 
 const canStart = computed(
